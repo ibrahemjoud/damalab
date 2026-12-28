@@ -76,3 +76,90 @@ dissolved CO2 amounts and total pressure within 2 % relative, and pH
 within 0.01 units. Observed DamaLab values for the same inputs are pH
 `4.3467`, gas CO2 `5.399760e-03` mol, dissolved C `4.600240e-03` mol,
 ionic strength `4.536163e-05` mol/kg, and total pressure `1.338577e+04` Pa.
+
+## Fe/O2 redox equilibrium (`fe_o2_redox.pqi`, `fe_o2_redox.tsv`)
+
+- Database: `phreeqc.dat` (SHA-256
+  `59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10`).
+- Run:
+
+```sh
+phreeqc fe_o2_redox.pqi fe_o2_redox.out \
+  /path/to/data/imported/usgs-phreeqc-3.8.6-17100/phreeqc.dat
+```
+
+`fe_o2_redox.pqi` defines 1 kg water at 25 C with `Fe(2) 0.001` mol/kgw,
+`Cl 0.002` mol/kgw, `pH 7 charge`, and a fixed-volume `GAS_PHASE` of 0.1 L
+containing `O2(g)` at initial partial pressure `0.244632` atm (initial gas
+amount 0.001 mol in PHREEQC's gas phase printout). PHREEQC equilibrates Fe
+redox with O2(g) and produces the final state. Key values from
+`fe_o2_redox.tsv`:
+
+- pH: `3.449925622424`, pe: `17.13330967933`
+- ionic strength: `2.718513017410e-03` mol/kg
+- O2(aq) molality: `1.789027975854e-04` mol/kg
+- gas O2 final moles: `5.712117445561e-04` mol
+- Fe+3 molality: `3.691626002420e-05`
+- Fe+2 molality: `2.202895340097e-09`
+- FeOH+2 molality: `5.220653314674e-04`
+- Fe(OH)2+ molality: `4.111340717763e-04`
+- Fe(OH)3 molality: `1.410161907047e-07`
+- Fe2(OH)2+4 molality: `1.167450045640e-05`
+- Fe3(OH)4+5 molality: `1.587145120448e-06`
+- FeCl+2 molality: `1.634787549511e-06`
+- FeCl2+ molality: `1.163081145382e-08`
+- FeCl3 molality: `2.072422891190e-12`
+
+DamaLab's curated Fe/O2 redox pack uses the same Fe/O2/H2O reaction derived
+from `phreeqc.dat` lines 520 and 218, Davies activity for all ions, and an
+ideal gas at `p/(1 bar)`. The test compares pH within 0.01, ionic strength
+within 2 %, gas and dissolved O2 within 2 %, and major Fe species within 5 %
+(observed differences: pH 0.0022, ionic strength 0.04 %, gas O2 0.35 %,
+O2(aq) 1.06 %, Fe+3 2.7 %, FeOH+2 0.21 %, Fe(OH)2+ 0.11 %). The differences
+come from PHREEQC's extended Debye-Huckel ion parameters and 1 atm gas
+standard pressure versus DamaLab's Davies model and 1 bar gas standard.
+The test also checks closed-system redox stoichiometry: O2 consumed equals
+Fe(III) formed divided by four. Nitrogen, sulfur and carbon redox couples
+are explicitly disabled in the curated pack with visible notes and are not
+included in the solver.
+
+## CO2 heat reference (`co2_heat.pqi`, `co2_heat.tsv`)
+
+- Database: `phreeqc.dat` (SHA-256
+  `59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10`).
+- Run:
+
+```sh
+phreeqc co2_heat.pqi co2_heat.out \
+  /path/to/data/imported/usgs-phreeqc-3.8.6-17100/phreeqc.dat
+```
+
+`co2_heat.pqi` defines 1 kg pure water at 25 C (`pH 7 charge`) with a
+fixed-volume 1 L `GAS_PHASE` initially containing `CO2(g)` at partial
+pressure `0.244632` atm (PHREEQC initial gas 0.0100123838736 mol after its
+Peng-Robinson gas calculation). `USER_PUNCH` records PHREEQC
+`DELTA_H_SPECIES("OH-")`, `DELTA_H_SPECIES("HCO3-")`,
+`DELTA_H_SPECIES("CO2")`, and `DELTA_H_PHASE("CO2(g)")`, and sums the total
+solution + gas enthalpy in the basis gauge (`H2O`, `H+`, `CO3-2` = 0):
+
+- `DELTA_H_SPECIES("OH-")` = `+56.36166422640` kJ/mol
+- `DELTA_H_SPECIES("HCO3-")` = `-14.90227022240` kJ/mol
+- `DELTA_H_SPECIES("CO2")` = `-24.01323313267` kJ/mol
+- `DELTA_H_PHASE("CO2(g)")` = `-19.98193844662` kJ/mol (dissolution)
+- final total relative enthalpy = `-0.1312523950863` kJ
+- initial gas enthalpy = `n0 * (h_CO2 - h_gas_dissolution)` =
+  `-0.0403628699044` kJ
+- reference enthalpy change = `-90.8895251819` J (exothermic)
+
+DamaLab's gas pack retains PHREEQC `-delta_h` values (bicarbonate -3.561
+kcal/mol, aqueous CO2 -5.738 kcal/mol, CO2(g) dissolution -4.776 kcal/mol)
+and derives water autoprotolysis enthalpy from the PHREEQC analytical logK
+expression (`+56.3589273386` kJ/mol). Only the solvent water heat capacity
+(75.3505574529 J/(mol K)) is evaluated from NASA CEA `thermo.inp` H2O(L) at
+298.15 K; solute partial molar heat capacities are not included. For the
+same 0.01 mol initial gas in 1 L at 25 C, DamaLab gives
+`delta H = -91.512416` J (0.69 % from the PHREEQC reference; the difference
+is dominated by 1 bar versus 1 atm gas standard pressure shifting the gas/
+aqueous split). The test tolerance is 2 % relative, and additionally checks
+adiabatic and heat-loss temperature estimates against the independent
+formula using the reported heat capacity.

@@ -25,7 +25,7 @@ fn load(relative: &str) -> DataPack {
 #[test]
 fn curated_m4_co2_gas_pack_is_valid_and_has_expected_provenance() {
     let pack = load("data/generated/damalab-m4-co2-gas-davies-25c/pack.json");
-    assert_eq!(pack.schema_version, 6);
+    assert_eq!(pack.schema_version, 7);
     assert_eq!(pack.pack.origin, Origin::Generated);
     assert!(validate_pack(&pack).is_ok());
     let equilibrium = pack.equilibrium.as_ref().unwrap();
@@ -102,13 +102,23 @@ fn curated_m4_co2_gas_pack_is_valid_and_has_expected_provenance() {
         .collect();
     assert_eq!(
         source_ids,
-        vec!["usgs-phreeqc-3.8.6-17100", "damalab-m4-model-assumptions"]
+        vec![
+            "usgs-phreeqc-3.8.6-17100",
+            "nasa-cea-v3.3.4",
+            "damalab-m4-model-assumptions"
+        ]
     );
-    assert_eq!(pack.transformations.len(), 1);
+    assert_eq!(pack.transformations.len(), 2);
     assert_eq!(pack.transformations[0].input_file, "phreeqc.dat");
     assert_eq!(
         pack.transformations[0].input_sha256,
         "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10"
+    );
+    assert_eq!(pack.transformations[1].source, "nasa-cea-v3.3.4");
+    assert_eq!(pack.transformations[1].input_file, "thermo.inp");
+    assert_eq!(
+        pack.transformations[1].input_sha256,
+        "fa7746572952d74e249e818a82a35c113829742fb421a308e167185528884363"
     );
     assert!(
         equilibrium
@@ -117,12 +127,62 @@ fn curated_m4_co2_gas_pack_is_valid_and_has_expected_provenance() {
             .unwrap_or("")
             .contains("no Peng-Robinson, no water vapour")
     );
+
+    // Reaction and gas enthalpies retained for heat calculations.
+    let by_reaction: BTreeMap<&str, &sim_data::EquilibriumLogKRecord> = equilibrium
+        .log_k_models
+        .iter()
+        .map(|record| (record.reaction.as_str(), record))
+        .collect();
+    let water_enthalpy = by_reaction["water_autoprotolysis"]
+        .reaction_enthalpy
+        .as_ref()
+        .unwrap();
+    assert_eq!(water_enthalpy.unit, sim_data::Unit::JoulePerMole);
+    assert!((water_enthalpy.value - 56_358.927_338_558_02).abs() < 1.0e-6);
+    assert!(
+        water_enthalpy
+            .note
+            .as_deref()
+            .unwrap_or("")
+            .contains("Derived")
+    );
+    let bicarbonate_enthalpy = by_reaction["bicarbonate_formation"]
+        .reaction_enthalpy
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        bicarbonate_enthalpy.unit,
+        sim_data::Unit::KilocaloriePerMole
+    );
+    assert!((bicarbonate_enthalpy.value - (-3.561)).abs() < 1.0e-12);
+    let co2_enthalpy = by_reaction["co2_formation"]
+        .reaction_enthalpy
+        .as_ref()
+        .unwrap();
+    assert_eq!(co2_enthalpy.unit, sim_data::Unit::KilocaloriePerMole);
+    assert!((co2_enthalpy.value - (-5.738)).abs() < 1.0e-12);
+    let gas_enthalpy = gas.reaction_enthalpy.as_ref().unwrap();
+    assert_eq!(gas_enthalpy.unit, sim_data::Unit::KilocaloriePerMole);
+    assert!((gas_enthalpy.value - (-4.776)).abs() < 1.0e-12);
+    let heat_capacity = equilibrium.solvent_heat_capacity.as_ref().unwrap();
+    assert_eq!(heat_capacity.unit, sim_data::Unit::JoulePerMoleKelvin);
+    assert_eq!(heat_capacity.source, "nasa-cea-v3.3.4");
+    assert!((heat_capacity.value - 75.350_557_452_930_62).abs() < 1.0e-9);
+    assert_eq!(
+        heat_capacity.temperature_range,
+        TemperatureRange::Valid {
+            min_k: 273.15,
+            max_k: 373.15
+        }
+    );
 }
 
 #[test]
 fn m4_co2_gas_pack_matches_reproducible_curation_from_phreeqc_pack() {
     let source = load("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json");
-    let regenerated = curate_m4_co2_gas_pack(&source).unwrap();
+    let nasa = load("data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json");
+    let regenerated = curate_m4_co2_gas_pack(&source, &nasa).unwrap();
     let committed = load("data/generated/damalab-m4-co2-gas-davies-25c/pack.json");
     assert_eq!(regenerated, committed);
 }
@@ -150,6 +210,32 @@ fn prepared_m4_co2_gas_pack_builds_model_with_one_ideal_gas() {
     assert!((gas.terms[0].1 - 1.0).abs() < 1.0e-12);
     assert_eq!(prepared.activity.name(), "Davies");
     assert_eq!(prepared.model.accuracy, sim_core::AccuracyLabel::Unknown);
+    let enthalpy_of = |id: &str| {
+        prepared
+            .model
+            .species
+            .iter()
+            .find(|species| species.id == id)
+            .unwrap()
+            .standard_enthalpy_j_per_mol
+            .unwrap()
+    };
+    assert!((enthalpy_of("H2O") - 0.0).abs() < 1.0e-12);
+    assert!((enthalpy_of("H+") - 0.0).abs() < 1.0e-12);
+    assert!((enthalpy_of("CO3-2") - 0.0).abs() < 1.0e-12);
+    assert!((enthalpy_of("OH-") - 56_358.927_338_558_02).abs() < 1.0e-6);
+    assert!((enthalpy_of("HCO3-") - (-3.561 * 4_184.0)).abs() < 1.0e-6);
+    assert!((enthalpy_of("CO2(aq)") - (-5.738 * 4_184.0)).abs() < 1.0e-6);
+    let gas_enthalpy = prepared.model.gases[0].standard_enthalpy_j_per_mol.unwrap();
+    let expected_gas = -5.738 * 4_184.0 - (-4.776 * 4_184.0);
+    assert!(
+        (gas_enthalpy - expected_gas).abs() < 1.0e-6,
+        "gas enthalpy {gas_enthalpy} vs {expected_gas}"
+    );
+    assert_eq!(
+        prepared.model.solvent_molar_heat_capacity_j_per_mol_k,
+        Some(75.350_557_452_930_62)
+    );
 }
 
 #[test]

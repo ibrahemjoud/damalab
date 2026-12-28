@@ -18,9 +18,9 @@ pub use decay_scenario::{
     parse_scenario_json, parse_scenario_toml, run_decay_scenario,
 };
 pub use equilibrium_scenario::{
-    EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, InitialGas,
-    InitialSolid, ReagentAddition, format_equilibrium_report, parse_equilibrium_scenario_json,
-    parse_equilibrium_scenario_toml, run_equilibrium_scenario,
+    EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, HeatModeScenario,
+    HeatScenario, InitialGas, InitialSolid, ReagentAddition, format_equilibrium_report,
+    parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, run_equilibrium_scenario,
 };
 
 /// Supported raw dataset conversion kinds.

@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::digest::is_sha256_hex;
-use crate::formula::{Formula, element_symbol};
+use crate::formula::{Formula, atomic_number, element_symbol};
 use crate::import::{FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportRecord, Modifications};
 use crate::models::{NasaTransportProperty, SourceModelRecord, phreeqc_option_problem};
 use crate::schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, ElementRecord, EquilibriumModel,
     EquilibriumValue, Origin, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
-    REFERENCE_TEMPERATURE_K, ReactionRecord, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord,
-    StoichiometricTerm, TemperatureRange, Uncertainty,
+    REFERENCE_TEMPERATURE_K, ReactionRecord, RedoxCoupleStatus, SUPPORTED_SCHEMA_VERSION, Source,
+    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty,
 };
 use crate::units::{Dimension, Unit};
 
@@ -284,7 +284,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5 packs are not accepted",
+                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5/v6 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -537,6 +537,11 @@ impl Validator {
                     "note must not be empty when present",
                 );
             }
+            self.validate_reaction_enthalpy(
+                &format!("{path}.reaction_enthalpy"),
+                record.reaction_enthalpy.as_ref(),
+                sources,
+            );
         }
         for reaction in &pack.reactions {
             if !seen_log_k.contains(reaction.id.as_str()) || equilibrium.log_k_models.is_empty() {
@@ -730,6 +735,11 @@ impl Validator {
                     "note must not be empty when present",
                 );
             }
+            self.validate_reaction_enthalpy(
+                &format!("{path}.reaction_enthalpy"),
+                phase.reaction_enthalpy.as_ref(),
+                sources,
+            );
         }
 
         let mut gas_ids = BTreeSet::new();
@@ -860,6 +870,136 @@ impl Validator {
                     "note must not be empty when present",
                 );
             }
+            self.validate_reaction_enthalpy(
+                &format!("{path}.reaction_enthalpy"),
+                gas.reaction_enthalpy.as_ref(),
+                sources,
+            );
+        }
+
+        let reaction_ids: BTreeSet<&str> = pack
+            .reactions
+            .iter()
+            .map(|reaction| reaction.id.as_str())
+            .collect();
+        let mut redox_ids = BTreeSet::new();
+        for (index, couple) in equilibrium.redox_couples.iter().enumerate() {
+            let path = format!("equilibrium.redox_couples[{index}]");
+            require_non_empty(&mut self.report, format!("{path}.id"), &couple.id);
+            if !couple.id.trim().is_empty() && !redox_ids.insert(couple.id.as_str()) {
+                self.report.push(
+                    format!("{path}.id"),
+                    format!("duplicate redox couple id `{}`", couple.id),
+                );
+            }
+            require_non_empty(&mut self.report, format!("{path}.name"), &couple.name);
+            if couple.elements.is_empty() {
+                self.report.push(
+                    format!("{path}.elements"),
+                    "redox couple requires at least one element symbol",
+                );
+            }
+            let mut seen_elements = BTreeSet::new();
+            for (element_index, element) in couple.elements.iter().enumerate() {
+                let element_path = format!("{path}.elements[{element_index}]");
+                if atomic_number(element).is_none() {
+                    self.report
+                        .push(element_path, format!("unknown element symbol `{element}`"));
+                } else if !seen_elements.insert(element.as_str()) {
+                    self.report.push(
+                        element_path,
+                        format!("duplicate element symbol `{element}`"),
+                    );
+                }
+            }
+            self.check_source(format!("{path}.source"), &couple.source, sources);
+            match couple.status {
+                RedoxCoupleStatus::Enabled => {
+                    if couple.reaction_ids.is_empty() {
+                        self.report.push(
+                            format!("{path}.reaction_ids"),
+                            "enabled redox couple must reference at least one reaction",
+                        );
+                    }
+                    let mut seen_reactions = BTreeSet::new();
+                    for (reaction_index, reaction_id) in couple.reaction_ids.iter().enumerate() {
+                        let reaction_path = format!("{path}.reaction_ids[{reaction_index}]");
+                        if !reaction_ids.contains(reaction_id.as_str()) {
+                            self.report
+                                .push(reaction_path, format!("unknown reaction `{reaction_id}`"));
+                        } else if !seen_reactions.insert(reaction_id.as_str()) {
+                            self.report
+                                .push(reaction_path, format!("duplicate reaction `{reaction_id}`"));
+                        }
+                    }
+                }
+                RedoxCoupleStatus::Disabled => {
+                    if !couple.reaction_ids.is_empty() {
+                        self.report.push(
+                            format!("{path}.reaction_ids"),
+                            "disabled redox couple must not reference active reactions",
+                        );
+                    }
+                    let has_note = couple
+                        .note
+                        .as_deref()
+                        .is_some_and(|note| !note.trim().is_empty());
+                    if !has_note {
+                        self.report.push(
+                            format!("{path}.note"),
+                            "disabled redox couple requires a visible explanatory note",
+                        );
+                    }
+                }
+            }
+            if let Some(note) = &couple.note
+                && note.trim().is_empty()
+            {
+                self.report.push(
+                    format!("{path}.note"),
+                    "note must not be empty when present",
+                );
+            }
+        }
+
+        if let Some(capacity) = &equilibrium.solvent_heat_capacity {
+            let path = "equilibrium.solvent_heat_capacity";
+            if let Some(value) = self.validate_equilibrium_value(
+                path,
+                capacity,
+                Dimension::EnergyPerAmountPerTemperature,
+                sources,
+            ) && value <= 0.0
+            {
+                self.report.push(
+                    format!("{path}.value"),
+                    "solvent molar heat capacity must be positive",
+                );
+            }
+            self.require_reference_temperature(
+                &format!("{path}.temperature_range"),
+                &capacity.temperature_range,
+            );
+        }
+    }
+
+    fn validate_reaction_enthalpy(
+        &mut self,
+        path: &str,
+        value: Option<&EquilibriumValue>,
+        sources: &BTreeMap<String, Source>,
+    ) {
+        if let Some(enthalpy) = value {
+            let _ = self.validate_equilibrium_value(
+                path,
+                enthalpy,
+                Dimension::EnergyPerAmount,
+                sources,
+            );
+            self.require_reference_temperature(
+                &format!("{path}.temperature_range"),
+                &enthalpy.temperature_range,
+            );
         }
     }
 
@@ -2620,7 +2760,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 6"));
+        assert!(has_issue(&report, "schema_version", "expected 7"));
     }
 
     #[test]
@@ -2674,7 +2814,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 6
+schema_version = 7
 
 [pack]
 id = "test"

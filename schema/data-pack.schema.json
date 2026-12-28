@@ -294,6 +294,17 @@
             "null"
           ]
         },
+        "reaction_enthalpy": {
+          "description": "Optional dissolution reaction enthalpy at 298.15 K (J/mol-energy\ndimension) for `gas + lhs = rhs`, with provenance; used for heat.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rhs": {
           "description": "Aqueous dissolution products.",
           "type": "array",
@@ -359,6 +370,17 @@
           "description": "Reaction identifier from `DataPack::reactions`.",
           "type": "string"
         },
+        "reaction_enthalpy": {
+          "description": "Optional reaction enthalpy at 298.15 K (J/mol-energy dimension) with\nprovenance; used for heat calculations.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "source": {
           "description": "Declared source identifier.",
           "type": "string"
@@ -392,7 +414,7 @@
       ]
     },
     "EquilibriumModel": {
-      "description": "Solver-ready aqueous equilibrium block in a schema v6 data pack.",
+      "description": "Solver-ready aqueous equilibrium block in a schema v7 data pack.",
       "type": "object",
       "properties": {
         "activity_model": {
@@ -441,6 +463,24 @@
           "items": {
             "$ref": "#/$defs/EquilibriumPhaseRecord"
           }
+        },
+        "redox_couples": {
+          "description": "Redox-couple metadata (enabled couples and disabled slow couples).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EquilibriumRedoxCoupleRecord"
+          }
+        },
+        "solvent_heat_capacity": {
+          "description": "Optional molar heat capacity of the solvent at 298.15 K with\nprovenance; used for heat-loss/adiabatic temperature estimates.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "solvent_molar_mass": {
           "description": "Solvent molar mass with provenance.",
@@ -511,6 +551,17 @@
             "null"
           ]
         },
+        "reaction_enthalpy": {
+          "description": "Optional dissolution reaction enthalpy at 298.15 K (J/mol-energy\ndimension) for `solid + lhs = rhs`, with provenance; used for heat.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "rhs": {
           "description": "Aqueous dissolution products.",
           "type": "array",
@@ -549,6 +600,63 @@
         "model",
         "uncertainty",
         "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
+    "EquilibriumRedoxCoupleRecord": {
+      "description": "Redox-couple metadata record.\n\nEnabled redox couples are implemented by the pack's aqueous species and\nbalanced reactions referenced in `reaction_ids`. Disabled couples document\npathways intentionally not enabled and require a visible explanatory note.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "elements": {
+          "description": "Element symbols involved in the couple.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "description": "Stable couple identifier.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable couple name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Explanatory note; mandatory and shown visibly when disabled.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reaction_ids": {
+          "description": "Reaction identifiers in `DataPack::reactions` implementing an enabled\ncouple (empty for disabled couples).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "description": "Declared source/policy identifier.",
+          "type": "string"
+        },
+        "status": {
+          "description": "Enabled/disabled status.",
+          "$ref": "#/$defs/RedoxCoupleStatus"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "elements",
+        "status",
         "source",
         "accuracy"
       ]
@@ -1178,6 +1286,21 @@
         "lhs",
         "rhs",
         "source"
+      ]
+    },
+    "RedoxCoupleStatus": {
+      "description": "Status of a redox couple declared by the data pack.",
+      "oneOf": [
+        {
+          "description": "Enabled for equilibrium calculation if its reactions/species are present.",
+          "type": "string",
+          "const": "enabled"
+        },
+        {
+          "description": "Explicitly disabled (for example a kinetically blocked couple); its\nnote must be shown to the user.",
+          "type": "string",
+          "const": "disabled"
+        }
       ]
     },
     "ReferenceState": {
@@ -2430,6 +2553,11 @@
           "description": "Kilojoule per mole.",
           "type": "string",
           "const": "kJ/mol"
+        },
+        {
+          "description": "Kilocalorie per mole (thermochemical calorie, 1 kcal = 4.184 kJ).",
+          "type": "string",
+          "const": "kcal/mol"
         },
         {
           "description": "Joule per mole kelvin.",

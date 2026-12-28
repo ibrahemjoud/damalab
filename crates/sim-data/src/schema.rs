@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 6;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 7;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -658,6 +658,10 @@ pub struct EquilibriumLogKRecord {
     /// Optional explanatory note (source tokens, precedence decisions).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Optional reaction enthalpy at 298.15 K (J/mol-energy dimension) with
+    /// provenance; used for heat calculations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction_enthalpy: Option<EquilibriumValue>,
 }
 
 /// Aqueous activity-coefficient model and its sourced parameters.
@@ -720,6 +724,10 @@ pub struct EquilibriumPhaseRecord {
     /// Optional explanatory note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Optional dissolution reaction enthalpy at 298.15 K (J/mol-energy
+    /// dimension) for `solid + lhs = rhs`, with provenance; used for heat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction_enthalpy: Option<EquilibriumValue>,
 }
 
 /// Pure ideal-gas phase component record.
@@ -757,9 +765,53 @@ pub struct EquilibriumGasRecord {
     /// Optional explanatory note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Optional dissolution reaction enthalpy at 298.15 K (J/mol-energy
+    /// dimension) for `gas + lhs = rhs`, with provenance; used for heat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction_enthalpy: Option<EquilibriumValue>,
 }
 
-/// Solver-ready aqueous equilibrium block in a schema v6 data pack.
+/// Status of a redox couple declared by the data pack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RedoxCoupleStatus {
+    /// Enabled for equilibrium calculation if its reactions/species are present.
+    Enabled,
+    /// Explicitly disabled (for example a kinetically blocked couple); its
+    /// note must be shown to the user.
+    Disabled,
+}
+
+/// Redox-couple metadata record.
+///
+/// Enabled redox couples are implemented by the pack's aqueous species and
+/// balanced reactions referenced in `reaction_ids`. Disabled couples document
+/// pathways intentionally not enabled and require a visible explanatory note.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumRedoxCoupleRecord {
+    /// Stable couple identifier.
+    pub id: String,
+    /// Human-readable couple name.
+    pub name: String,
+    /// Element symbols involved in the couple.
+    pub elements: Vec<String>,
+    /// Enabled/disabled status.
+    pub status: RedoxCoupleStatus,
+    /// Reaction identifiers in `DataPack::reactions` implementing an enabled
+    /// couple (empty for disabled couples).
+    #[serde(default)]
+    pub reaction_ids: Vec<String>,
+    /// Declared source/policy identifier.
+    pub source: String,
+    /// Accuracy label.
+    pub accuracy: AccuracyLabel,
+    /// Explanatory note; mandatory and shown visibly when disabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Solver-ready aqueous equilibrium block in a schema v7 data pack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EquilibriumModel {
@@ -785,6 +837,13 @@ pub struct EquilibriumModel {
     /// Pure ideal-gas components allowed in a fixed-volume gas phase.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gases: Vec<EquilibriumGasRecord>,
+    /// Redox-couple metadata (enabled couples and disabled slow couples).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redox_couples: Vec<EquilibriumRedoxCoupleRecord>,
+    /// Optional molar heat capacity of the solvent at 298.15 K with
+    /// provenance; used for heat-loss/adiabatic temperature estimates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub solvent_heat_capacity: Option<EquilibriumValue>,
     /// Standard-state and convention note shown in reports.
     pub standard_state_note: String,
     /// Optional explanatory note.

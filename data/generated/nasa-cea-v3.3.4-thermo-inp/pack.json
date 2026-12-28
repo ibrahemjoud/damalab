@@ -1,5 +1,5 @@
 {
-  "schema_version": 6,
+  "schema_version": 7,
   "pack": {
     "id": "nasa-cea-v3.3.4-thermo-inp",
     "name": "Converted thermo.inp from nasa-cea-v3.3.4",

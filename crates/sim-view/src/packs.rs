@@ -14,6 +14,9 @@ pub const M4_PACK_KEY: &str = "damalab-m4-agcl-davies-25c";
 /// Key of the curated M4 CO2 fixed-volume gas-equilibrium pack.
 pub const M4_GAS_PACK_KEY: &str = "damalab-m4-co2-gas-davies-25c";
 
+/// Key of the curated M4 Fe/O2 redox pack.
+pub const M4_REDOX_PACK_KEY: &str = "damalab-m4-fe-o2-redox-davies-25c";
+
 /// One generated pack embedded into the application binary.
 #[derive(Debug, Clone, Copy)]
 pub struct EmbeddedPack {
@@ -77,6 +80,11 @@ pub const EMBEDDED_PACKS: &[EmbeddedPack] = &[
         key: M4_GAS_PACK_KEY,
         label: "DamaLab M4 — CO2 fixed-volume gas equilibrium (Davies, ideal gas, 25 °C)",
         json: include_str!("../../../data/generated/damalab-m4-co2-gas-davies-25c/pack.json"),
+    },
+    EmbeddedPack {
+        key: M4_REDOX_PACK_KEY,
+        label: "DamaLab M4 — Fe/O2 redox with disabled slow couples (Davies, 25 °C)",
+        json: include_str!("../../../data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json"),
     },
 ];
 

@@ -101,6 +101,9 @@ pub enum Unit {
     /// Kilojoule per mole.
     #[serde(rename = "kJ/mol")]
     KilojoulePerMole,
+    /// Kilocalorie per mole (thermochemical calorie, 1 kcal = 4.184 kJ).
+    #[serde(rename = "kcal/mol")]
+    KilocaloriePerMole,
     /// Joule per mole kelvin.
     #[serde(rename = "J/(mol*K)")]
     JoulePerMoleKelvin,
@@ -198,6 +201,7 @@ impl Unit {
             Self::Megaelectronvolt => "MeV",
             Self::JoulePerMole => "J/mol",
             Self::KilojoulePerMole => "kJ/mol",
+            Self::KilocaloriePerMole => "kcal/mol",
             Self::JoulePerMoleKelvin => "J/(mol*K)",
             Self::KilojoulePerMoleKelvin => "kJ/(mol*K)",
             Self::JoulePerKilogramKelvin => "J/(kg*K)",
@@ -239,7 +243,9 @@ impl Unit {
             | Self::Electronvolt
             | Self::Kiloelectronvolt
             | Self::Megaelectronvolt => Dimension::Energy,
-            Self::JoulePerMole | Self::KilojoulePerMole => Dimension::EnergyPerAmount,
+            Self::JoulePerMole | Self::KilojoulePerMole | Self::KilocaloriePerMole => {
+                Dimension::EnergyPerAmount
+            }
             Self::JoulePerMoleKelvin | Self::KilojoulePerMoleKelvin => {
                 Dimension::EnergyPerAmountPerTemperature
             }
@@ -283,6 +289,7 @@ impl Unit {
             Self::Megaelectronvolt => 1.602_176_634e-13,
             Self::JoulePerMole => 1.0,
             Self::KilojoulePerMole => 1.0e3,
+            Self::KilocaloriePerMole => 4_184.0,
             Self::JoulePerMoleKelvin => 1.0,
             Self::KilojoulePerMoleKelvin => 1.0e3,
             Self::JoulePerKilogramKelvin => 1.0,
@@ -340,6 +347,7 @@ mod tests {
     fn conversion_factors() {
         assert!((Unit::Bar.to_si(1.0) - 1.0e5).abs() < 1.0e-9);
         assert!((Unit::KilojoulePerMole.to_si(2.0) - 2_000.0).abs() < 1.0e-9);
+        assert!((Unit::KilocaloriePerMole.to_si(-3.561) - (-3.561 * 4_184.0)).abs() < 1.0e-9);
         assert!((Unit::Litre.to_si(1.0) - 1.0e-3).abs() < 1.0e-12);
         assert!((Unit::MolPerLitre.to_si(1.0) - 1.0e3).abs() < 1.0e-9);
         assert!((Unit::JulianYear.to_si(1.0) - 31_557_600.0).abs() < 1.0e-6);

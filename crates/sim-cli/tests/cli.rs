@@ -252,11 +252,11 @@ fn schema_commands_print_expected_schemas() {
 }
 
 #[test]
-fn validate_accepts_v6_pack_and_rejects_v1() {
+fn validate_accepts_v7_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 6
+schema_version = 7
 
 [pack]
 id = "synthetic-cli-pack"
@@ -290,7 +290,7 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 6", "schema_version = 1"),
+        pack.replace("schema_version = 7", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
@@ -653,6 +653,7 @@ fn curate_m4_co2_gas_command_reproduces_committed_pack() {
         .arg("curate")
         .arg("m4-co2-gas")
         .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg("data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json")
         .arg(&output_path)
         .output()
         .unwrap();
@@ -709,4 +710,123 @@ volume_m3 = 0.001
     );
     let ph = extract_ph_report(&stdout);
     assert!((ph - 4.35).abs() <= 0.01, "CO2 gas pH = {ph}\n{stdout}");
+}
+
+#[test]
+fn curate_m4_fe_o2_redox_command_reproduces_committed_pack() {
+    let dir = TempDir::new("curate-m4-fe-o2-redox");
+    let output_path = dir.path().join("pack.json");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("curate")
+        .arg("m4-fe-o2-redox")
+        .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg(&output_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reproduced = fs::read_to_string(&output_path).unwrap();
+    let committed = fs::read_to_string(
+        repo_root.join("data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json"),
+    )
+    .unwrap();
+    assert_eq!(reproduced, committed);
+}
+
+#[test]
+fn equilibrium_command_reports_redox_and_disabled_couples() {
+    let dir = TempDir::new("eq-redox");
+    let scenario = dir.path().join("fe_o2.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "FeCl2"
+amount_mol = 0.001
+
+[gas_phase]
+volume_m3 = 0.0001
+
+[[gas_phase.initial]]
+gas = "o2_gas"
+amount_mol = 0.001
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("converged = true"), "{stdout}");
+    assert!(stdout.contains("redox couples:"), "{stdout}");
+    assert!(stdout.contains("fe_oxygen [enabled]"), "{stdout}");
+    assert!(stdout.contains("nitrogen [DISABLED]"), "{stdout}");
+    assert!(stdout.contains("sulfur [DISABLED]"), "{stdout}");
+    assert!(stdout.contains("carbon [DISABLED]"), "{stdout}");
+    assert!(
+        stdout.contains("DISABLED: no sourced kinetic rate law"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("o2_gas"), "{stdout}");
+    let ph = extract_ph_report(&stdout);
+    assert!((ph - 3.45).abs() <= 0.01, "Fe/O2 redox pH = {ph}\n{stdout}");
+}
+
+#[test]
+fn equilibrium_command_reports_adiabatic_heat_estimate() {
+    let dir = TempDir::new("eq-heat");
+    let scenario = dir.path().join("co2_heat.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[gas_phase]
+volume_m3 = 0.001
+
+[[gas_phase.initial]]
+gas = "co2_gas"
+amount_mol = 0.01
+
+[heat]
+mode = "adiabatic"
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m4-co2-gas-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("converged = true"), "{stdout}");
+    assert!(stdout.contains("heat:"), "{stdout}");
+    assert!(stdout.contains("mode = adiabatic"), "{stdout}");
+    assert!(stdout.contains("system delta H = -91.512416 J"), "{stdout}");
+    assert!(
+        stdout.contains("estimated final temperature = 298.171880 K"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("heat accuracy = unknown"), "{stdout}");
 }

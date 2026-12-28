@@ -18,10 +18,10 @@ use crate::models::{
 };
 use crate::schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumGasRecord, EquilibriumLogKRecord,
-    EquilibriumModel, EquilibriumPhaseRecord, EquilibriumValue, Log10KModelRecord, Origin,
-    PackMetadata, Phase, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord,
-    ReferenceState, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm,
-    TemperatureRange, Uncertainty, WaterActivityModelRecord,
+    EquilibriumModel, EquilibriumPhaseRecord, EquilibriumRedoxCoupleRecord, EquilibriumValue,
+    Log10KModelRecord, Origin, PackMetadata, Phase, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
+    ReactionRecord, RedoxCoupleStatus, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
+    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
 };
 use crate::units::Unit;
 use crate::validate::{validate_import_record, validate_pack};
@@ -182,6 +182,7 @@ pub fn build_aqueous_input_full(
         initial_solids_mol,
         gas_volume_m3,
         initial_gases_mol,
+        heat_mode: sim_core::equilibrium::HeatMode::Isothermal,
     })
 }
 
@@ -247,6 +248,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             charge: record.charge,
             composition,
             is_solvent: species_index[record.id.as_str()] == solvent_index,
+            standard_enthalpy_j_per_mol: None,
         });
     }
 
@@ -256,6 +258,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         .map(|record| (record.reaction.as_str(), record))
         .collect();
     let mut reactions = Vec::with_capacity(pack.reactions.len());
+    let mut reaction_nets: Vec<Vec<(usize, f64)>> = Vec::with_capacity(pack.reactions.len());
     for reaction in &pack.reactions {
         let log_k_record = log_k_by_reaction
             .get(reaction.id.as_str())
@@ -293,6 +296,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             .into_iter()
             .filter(|(_, coefficient)| coefficient.abs() > 1.0e-12)
             .collect();
+        reaction_nets.push(terms.clone());
         let accuracy = log_k_record.accuracy.to_core();
         model_accuracy = model_accuracy.weakest(accuracy);
         reactions.push(ReactionEquilibrium {
@@ -358,6 +362,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             log10_k,
             temperature_range,
             accuracy,
+            standard_enthalpy_j_per_mol: None,
         });
     }
 
@@ -415,6 +420,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             log10_k,
             temperature_range,
             accuracy,
+            standard_enthalpy_j_per_mol: None,
         });
     }
 
@@ -425,6 +431,128 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             .ok_or_else(|| format!("basis species `{id}` is not declared"))?;
         basis_species.push(index);
     }
+
+    // Derive species enthalpies relative to the declared basis-species gauge
+    // (basis species enthalpy = 0) from sourced reaction enthalpies.
+    let mut species_enthalpy: Vec<Option<f64>> = vec![None; species.len()];
+    for &index in &basis_species {
+        species_enthalpy[index] = Some(0.0);
+    }
+    let reaction_enthalpies: Vec<Option<f64>> = pack
+        .reactions
+        .iter()
+        .map(|reaction| {
+            log_k_by_reaction
+                .get(reaction.id.as_str())
+                .and_then(|record| record.reaction_enthalpy.as_ref())
+                .map(|value| value.unit.to_si(value.value))
+                .filter(|value| value.is_finite())
+        })
+        .collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (net, enthalpy) in reaction_nets.iter().zip(reaction_enthalpies.iter()) {
+            let Some(delta_h) = enthalpy else {
+                continue;
+            };
+            let unknown: Vec<(usize, f64)> = net
+                .iter()
+                .filter(|(index, coefficient)| {
+                    coefficient.abs() > 1.0e-12 && species_enthalpy[*index].is_none()
+                })
+                .copied()
+                .collect();
+            if unknown.len() != 1 {
+                continue;
+            }
+            let (unknown_index, unknown_coefficient) = unknown[0];
+            let mut known_sum = 0.0;
+            let mut known_ok = true;
+            for &(index, coefficient) in net {
+                if index == unknown_index || coefficient.abs() <= 1.0e-12 {
+                    continue;
+                }
+                match species_enthalpy[index] {
+                    Some(value) => known_sum += coefficient * value,
+                    None => {
+                        known_ok = false;
+                        break;
+                    }
+                }
+            }
+            if !known_ok {
+                continue;
+            }
+            let value = (delta_h - known_sum) / unknown_coefficient;
+            if value.is_finite() {
+                species_enthalpy[unknown_index] = Some(value);
+                changed = true;
+            }
+        }
+    }
+    for (item, enthalpy) in species.iter_mut().zip(species_enthalpy.iter()) {
+        item.standard_enthalpy_j_per_mol = *enthalpy;
+    }
+    for (phase, record) in phases.iter_mut().zip(equilibrium.phases.iter()) {
+        let Some(delta_h) = record
+            .reaction_enthalpy
+            .as_ref()
+            .map(|value| value.unit.to_si(value.value))
+            .filter(|value| value.is_finite())
+        else {
+            continue;
+        };
+        let mut aqueous_enthalpy = 0.0;
+        let mut complete = true;
+        for &(species_index, coefficient) in &phase.terms {
+            match species_enthalpy.get(species_index).copied().flatten() {
+                Some(value) => aqueous_enthalpy += coefficient * value,
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if complete {
+            let solid_enthalpy = aqueous_enthalpy - delta_h;
+            if solid_enthalpy.is_finite() {
+                phase.standard_enthalpy_j_per_mol = Some(solid_enthalpy);
+            }
+        }
+    }
+    for (gas, record) in gases.iter_mut().zip(equilibrium.gases.iter()) {
+        let Some(delta_h) = record
+            .reaction_enthalpy
+            .as_ref()
+            .map(|value| value.unit.to_si(value.value))
+            .filter(|value| value.is_finite())
+        else {
+            continue;
+        };
+        let mut aqueous_enthalpy = 0.0;
+        let mut complete = true;
+        for &(species_index, coefficient) in &gas.terms {
+            match species_enthalpy.get(species_index).copied().flatten() {
+                Some(value) => aqueous_enthalpy += coefficient * value,
+                None => {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if complete {
+            let gas_enthalpy = aqueous_enthalpy - delta_h;
+            if gas_enthalpy.is_finite() {
+                gas.standard_enthalpy_j_per_mol = Some(gas_enthalpy);
+            }
+        }
+    }
+    let solvent_molar_heat_capacity_j_per_mol_k = equilibrium
+        .solvent_heat_capacity
+        .as_ref()
+        .map(|value| value.unit.to_si(value.value))
+        .filter(|value| value.is_finite());
 
     model_accuracy = model_accuracy.weakest(equilibrium.solvent_molar_mass.accuracy.to_core());
     let solvent_molar_mass = equilibrium
@@ -475,6 +603,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         basis_species,
         solvent_index,
         solvent_molar_mass,
+        solvent_molar_heat_capacity_j_per_mol_k,
         model_accuracy,
         equilibrium.standard_state_note.clone(),
     )
@@ -805,6 +934,7 @@ pub fn curate_m3_equilibrium_pack(
                 "{}; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens.",
                 water_log_k.note
             )),
+            reaction_enthalpy: None,
         },
         EquilibriumLogKRecord {
             reaction: "hcl_association".to_owned(),
@@ -821,6 +951,7 @@ pub fn curate_m3_equilibrium_pack(
                 "{}{}; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens.",
                 hcl_log_k.note, hcl_precedence_note
             )),
+            reaction_enthalpy: None,
         },
         EquilibriumLogKRecord {
             reaction: "acetic_acid_dissociation".to_owned(),
@@ -839,6 +970,7 @@ pub fn curate_m3_equilibrium_pack(
                 "Derived log10 K = -Delta G0/(R T ln 10) at 298.15 K from CHNOSZ organic_aq.csv: G(CH3COOH,aq) = {acetic_acid_g} cal/mol (line {}), G(CH3COO-,aq) = {acetate_g} cal/mol (line {}), G(H+,aq) = 0 standard-state convention; Delta G0 = {delta_g_cal_per_mol} cal/mol; R = {GAS_CONSTANT_J_PER_MOL_K} J/(mol K), 1 cal = {THERMOCHEMICAL_CALORIE_J} J; result = {log10_k_acetic:.15}. Original source values are unchanged in the imported CSV; only 298.15 K is validated in M3 and CHNOSZ states no per-record uncertainty.",
                 acetic_acid.source_line, acetate.source_line
             )),
+            reaction_enthalpy: None,
         },
     ];
 
@@ -907,6 +1039,8 @@ pub fn curate_m3_equilibrium_pack(
         log_k_models,
         phases: Vec::new(),
         gases: Vec::new(),
+        redox_couples: Vec::new(),
+        solvent_heat_capacity: None,
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range."
             .to_owned(),
         note: Some(
@@ -1321,6 +1455,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
                 "{}; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty.",
                 selected.note
             )),
+            reaction_enthalpy: None,
         });
     }
 
@@ -1379,6 +1514,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
             "PHREEQC wateq4f.dat phase `{phase_source_name}` line {phase_line}: AgCl(s) = Ag+ + Cl-; {}; pure solid unit activity; only 298.15 K is validated.",
             phase_log_k.note
         )),
+        reaction_enthalpy: None,
     };
 
     let equilibrium = EquilibriumModel {
@@ -1447,6 +1583,8 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         log_k_models,
         phases: vec![phase],
         gases: Vec::new(),
+        redox_couples: Vec::new(),
+        solvent_heat_capacity: None,
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage."
             .to_owned(),
         note: Some(
@@ -1507,8 +1645,12 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
 }
 
 /// Build the M4 CO2 gas-equilibrium model from the approved source-faithful
-/// `phreeqc.dat` pack.
-pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String> {
+/// `phreeqc.dat` pack and the approved NASA CEA `thermo.inp` pack (for the
+/// H2O(L) heat capacity used in heat estimates).
+pub fn curate_m4_co2_gas_pack(
+    source_pack: &DataPack,
+    nasa_thermo_pack: &DataPack,
+) -> Result<DataPack, String> {
     let report = validate_pack(source_pack);
     if !report.is_ok() {
         return Err(format!("source pack is invalid:\n{report}"));
@@ -1516,6 +1658,8 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
     if source_pack.pack.origin != Origin::Generated {
         return Err("source pack must be a generated source-model pack".to_owned());
     }
+    let (solvent_heat_capacity, nasa_source, nasa_transformation) =
+        nasa_water_liquid_heat_capacity(nasa_thermo_pack)?;
     let water_record = find_phreeqc_species(source_pack, "H2O = OH- + H+")?;
     let (phreeqc_source_id, water_line, _water_options) = match water_record {
         SourceModelRecord::PhreeqcSpecies {
@@ -1674,6 +1818,13 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
             return Err("selected PHREEQC records come from different sources".to_owned());
         }
         let selected = selected_log_k(options, source_reaction)?;
+        let reaction_enthalpy = phreeqc_reaction_enthalpy(
+            options,
+            source_reaction,
+            &phreeqc_source_id,
+            line,
+            &selected.model,
+        )?;
         let note = format!(
             "PHREEQC phreeqc.dat line {line}: {}; source reaction `{source_reaction}`.",
             selected.note
@@ -1702,6 +1853,7 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
                 "{}; only 298.15 K validated in this M4 gas stage.",
                 selected.note
             )),
+            reaction_enthalpy,
         });
     }
 
@@ -1732,6 +1884,13 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
         _ => return Err("internal curation error: expected a PHREEQC phase record".to_owned()),
     };
     let gas_log_k = selected_log_k(gas_options, "CO2(g) = CO2(aq)")?;
+    let gas_reaction_enthalpy = phreeqc_reaction_enthalpy(
+        gas_options,
+        "CO2(g) = CO2(aq)",
+        &phreeqc_source_id,
+        gas_line,
+        &gas_log_k.model,
+    )?;
     let gases = vec![EquilibriumGasRecord {
         id: "co2_gas".to_owned(),
         name: "Carbon dioxide (g)".to_owned(),
@@ -1751,6 +1910,7 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
             "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: CO2(g) = CO2(aq); {}. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
             gas_log_k.note
         )),
+        reaction_enthalpy: gas_reaction_enthalpy,
     }];
 
     let equilibrium = EquilibriumModel {
@@ -1812,10 +1972,12 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
         log_k_models,
         phases: Vec::new(),
         gases,
+        redox_couples: Vec::new(),
+        solvent_heat_capacity: Some(solvent_heat_capacity),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage."
             .to_owned(),
         note: Some(
-            "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume."
+            "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume. Reaction enthalpies are retained from PHREEQC -delta_h or derived from the PHREEQC analytical logK expression; solvent H2O(L) molar heat capacity is evaluated from NASA CEA thermo.inp at 298.15 K."
                 .to_owned(),
         ),
     };
@@ -1836,7 +1998,7 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
             version: "1".to_owned(),
             licence: "GPL-3.0-or-later".to_owned(),
             description: Some(
-                "Generated solver-ready CO2 gas/aqueous model selecting phreeqc.dat carbonate species and CO2(g) plus explicit ideal-gas and Davies assumptions. M4 gas stage only."
+                "Generated solver-ready CO2 gas/aqueous model selecting phreeqc.dat carbonate species and CO2(g), reaction enthalpies from PHREEQC source data, and NASA CEA H2O(L) solvent heat capacity, plus explicit ideal-gas and Davies assumptions."
                     .to_owned(),
             ),
             reference_state: ReferenceState {
@@ -1845,7 +2007,784 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
             },
             origin: Origin::Generated,
         },
-        sources: vec![phreeqc_source, assumptions_source],
+        sources: vec![phreeqc_source, nasa_source, assumptions_source],
+        elements: Vec::new(),
+        species,
+        reactions,
+        source_models: Vec::new(),
+        transformations: vec![
+            TransformationRecord {
+                source: phreeqc_source_id,
+                input_file: transformation.input_file,
+                input_sha256: transformation.input_sha256,
+                method: "DamaLab M4 PHREEQC CO2 gas curation v1".to_owned(),
+                reason: "Select phreeqc.dat carbonate aqueous species and CO2(g) phase into a validated solver-ready fixed-volume gas-equilibrium model at 298.15 K; source values unchanged and source lines retained."
+                    .to_owned(),
+                original_retained: true,
+            },
+            TransformationRecord {
+                source: nasa_transformation.source,
+                input_file: nasa_transformation.input_file,
+                input_sha256: nasa_transformation.input_sha256,
+                method: "DamaLab M4 NASA CEA H2O(L) heat-capacity evaluation v1".to_owned(),
+                reason: "Select the NASA CEA thermo.inp H2O(L) polynomial interval and evaluate molar heat capacity at 298.15 K for solvent heat-capacity estimates; source coefficients remain unchanged in the source-faithful pack and source line is retained."
+                    .to_owned(),
+                original_retained: true,
+            },
+        ],
+        equilibrium: Some(equilibrium),
+    };
+    let report = validate_pack(&pack);
+    if report.is_ok() {
+        Ok(pack)
+    } else {
+        Err(format!(
+            "curated M4 CO2 gas pack failed validation:\n{report}"
+        ))
+    }
+}
+
+/// Build the M4 Fe/O2 redox-equilibrium model from the approved source-faithful
+/// `phreeqc.dat` pack.
+///
+/// The closed-system Fe(III)/Fe(II) couple is linked to O2(aq)/H2O through a
+/// balanced reaction derived from PHREEQC lines 520 and 218 (no electron
+/// species is introduced into the element/charge balance). Nitrogen, sulfur,
+/// and carbon redox couples are explicitly disabled with visible notes.
+pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, String> {
+    let report = validate_pack(source_pack);
+    if !report.is_ok() {
+        return Err(format!("source pack is invalid:\n{report}"));
+    }
+    if source_pack.pack.origin != Origin::Generated {
+        return Err("source pack must be a generated source-model pack".to_owned());
+    }
+    let water_record = find_phreeqc_species(source_pack, "H2O = OH- + H+")?;
+    let (phreeqc_source_id, _water_line, _water_options) = match water_record {
+        SourceModelRecord::PhreeqcSpecies {
+            source,
+            source_line,
+            options,
+            ..
+        } => (source.clone(), *source_line, options),
+        _ => return Err("internal curation error: expected a PHREEQC species record".to_owned()),
+    };
+    let phreeqc_source = source_pack
+        .sources
+        .iter()
+        .find(|source| source.id == phreeqc_source_id)
+        .cloned()
+        .ok_or_else(|| format!("source `{phreeqc_source_id}` is missing from source pack"))?;
+    if phreeqc_source.origin != Origin::Imported {
+        return Err("selected PHREEQC source must be an imported source".to_owned());
+    }
+    let (h_gfw, h_line) = find_master_gfw(source_pack, "H", "H+")?;
+    let (o_gfw, o_line) = find_master_gfw(source_pack, "O", "H2O")?;
+    let water_molar_mass_kg_per_mol = (2.0 * h_gfw + o_gfw) * 1.0e-3;
+    let cl_master_line = {
+        let matches: Vec<u32> = source_pack
+            .source_models
+            .iter()
+            .filter_map(|record| match record {
+                SourceModelRecord::PhreeqcMasterSpecies {
+                    section: PhreeqcMasterSection::Solution,
+                    element,
+                    species,
+                    source_line,
+                    ..
+                } if element == "Cl" && species == "Cl-" => Some(*source_line),
+                _ => None,
+            })
+            .collect();
+        match matches.as_slice() {
+            [single] => *single,
+            [] => return Err("source pack has no PHREEQC Cl- master species".to_owned()),
+            _ => return Err("source pack has multiple PHREEQC Cl- master species".to_owned()),
+        }
+    };
+
+    let assumptions_id = "damalab-m4-model-assumptions".to_owned();
+    let assumptions_source = Source {
+        id: assumptions_id.clone(),
+        title: "DamaLab M4 model assumptions (project specification, not an imported dataset)"
+            .to_owned(),
+        version: "m4-1".to_owned(),
+        licence: "GPL-3.0-or-later".to_owned(),
+        accessed: "2026-12-28".to_owned(),
+        origin: Origin::Generated,
+        reference: "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg), Equilibrium (ideal dilute standard state), gas release, and redox/disabled slow couples."
+            .to_owned(),
+        attribution: "DamaLab project model assumptions; no third-party dataset values are contained in this source entry."
+            .to_owned(),
+        upstream_version: Some("m4-1".to_owned()),
+        dataset_id: None,
+        url: None,
+        notes: Some(
+            "Aqueous activity uses Davies for all ions; fixed-volume gas uses ideal gas f = p/(1 bar) with no Peng-Robinson nonideality or water vapour; redox is equilibrium-only with no kinetic rates and timing Unknown."
+                .to_owned(),
+        ),
+    };
+    let policy_id = "damalab-m4-redox-policy".to_owned();
+    let policy_source = Source {
+        id: policy_id.clone(),
+        title: "DamaLab M4 redox policy (project specification, not an imported dataset)"
+            .to_owned(),
+        version: "m4-1".to_owned(),
+        licence: "GPL-3.0-or-later".to_owned(),
+        accessed: "2026-12-28".to_owned(),
+        origin: Origin::Generated,
+        reference: "DamaLab Build Specification (2026-12-28), Time and heat: equilibrium alone has no time; rate laws require sourced Arrhenius parameters; slow redox couples must be markable as disabled with a visible note (for example dissolved N2 does not turn into nitrate)."
+            .to_owned(),
+        attribution: "DamaLab project redox policy; no third-party dataset values are contained in this source entry."
+            .to_owned(),
+        upstream_version: Some("m4-1".to_owned()),
+        dataset_id: None,
+        url: None,
+        notes: Some(
+            "Disabled couples are not enabled by balanced equations alone; no sourced kinetic rate law is included in M4, so equilibrium timing is Unknown."
+                .to_owned(),
+        ),
+    };
+
+    let species = vec![
+        aqueous_species(
+            "H2O",
+            "Water",
+            "H2O",
+            0,
+            &format!(
+                "PHREEQC master species for O (line {o_line}) and solvent H2O (master H line {h_line})."
+            ),
+        ),
+        aqueous_species(
+            "H+",
+            "Hydrogen ion",
+            "H",
+            1,
+            &format!("PHREEQC master species H+ line {h_line}; pH = -log10(a_H+)."),
+        ),
+        aqueous_species(
+            "OH-",
+            "Hydroxide ion",
+            "OH",
+            -1,
+            "PHREEQC water autoprotolysis product line 212.",
+        ),
+        aqueous_species(
+            "O2(aq)",
+            "Dissolved oxygen",
+            "O2",
+            0,
+            "PHREEQC O(0) oxygen species O2 (master species O(0) line 19; aqueous redox reaction line 218).",
+        ),
+        aqueous_species(
+            "Fe+2",
+            "Iron(II) ion",
+            "Fe",
+            2,
+            "PHREEQC Fe master species Fe+2 (master species line 24).",
+        ),
+        aqueous_species(
+            "Fe+3",
+            "Iron(III) ion",
+            "Fe",
+            3,
+            "PHREEQC Fe(+3) master species (line 26); introduced through the derived Fe/O2/H2O reaction.",
+        ),
+        aqueous_species(
+            "Cl-",
+            "Chloride ion",
+            "Cl",
+            -1,
+            &format!("PHREEQC Cl- master species line {cl_master_line}."),
+        ),
+        aqueous_species(
+            "FeOH+",
+            "Iron(II) monohydroxide",
+            "FeOH",
+            1,
+            "PHREEQC species FeOH+ line 489.",
+        ),
+        aqueous_species(
+            "Fe(OH)2",
+            "Iron(II) dihydroxide (aqueous)",
+            "Fe(OH)2",
+            0,
+            "PHREEQC species Fe(OH)2 line 539.",
+        ),
+        aqueous_species(
+            "Fe(OH)3-",
+            "Iron(II) trihydroxide anion",
+            "Fe(OH)3",
+            -1,
+            "PHREEQC species Fe(OH)3- line 493.",
+        ),
+        aqueous_species(
+            "FeCl+",
+            "Iron(II) chloride complex",
+            "FeCl",
+            1,
+            "PHREEQC species FeCl+ line 497.",
+        ),
+        aqueous_species(
+            "FeOH+2",
+            "Iron(III) monohydroxide",
+            "FeOH",
+            2,
+            "PHREEQC species FeOH+2 line 524.",
+        ),
+        aqueous_species(
+            "Fe(OH)2+",
+            "Iron(III) dihydroxide cation",
+            "Fe(OH)2",
+            1,
+            "PHREEQC species Fe(OH)2+ line 528.",
+        ),
+        aqueous_species(
+            "Fe(OH)3",
+            "Iron(III) trihydroxide (aqueous)",
+            "Fe(OH)3",
+            0,
+            "PHREEQC species Fe(OH)3 line 532.",
+        ),
+        aqueous_species(
+            "Fe(OH)4-",
+            "Iron(III) tetrahydroxide anion",
+            "Fe(OH)4",
+            -1,
+            "PHREEQC species Fe(OH)4- line 535.",
+        ),
+        aqueous_species(
+            "Fe2(OH)2+4",
+            "Iron(III) dihydroxo dimer",
+            "Fe2(OH)2",
+            4,
+            "PHREEQC species Fe2(OH)2+4 line 542.",
+        ),
+        aqueous_species(
+            "Fe3(OH)4+5",
+            "Iron(III) tetrahydroxo trimer",
+            "Fe3(OH)4",
+            5,
+            "PHREEQC species Fe3(OH)4+5 line 545.",
+        ),
+        aqueous_species(
+            "FeCl+2",
+            "Iron(III) monochloride complex",
+            "FeCl",
+            2,
+            "PHREEQC species FeCl+2 line 548.",
+        ),
+        aqueous_species(
+            "FeCl2+",
+            "Iron(III) dichloride complex",
+            "FeCl2",
+            1,
+            "PHREEQC species FeCl2+ line 552.",
+        ),
+        aqueous_species(
+            "FeCl3",
+            "Iron(III) trichloride complex",
+            "FeCl3",
+            0,
+            "PHREEQC species FeCl3 line 555.",
+        ),
+    ];
+    let species_terms = |items: &[(&str, f64)]| -> Vec<StoichiometricTerm> {
+        items
+            .iter()
+            .map(|(id, coefficient)| StoichiometricTerm {
+                species: (*id).to_owned(),
+                coefficient: *coefficient,
+            })
+            .collect()
+    };
+
+    type ComplexSpec<'a> = (
+        &'a str,
+        &'a str,
+        &'a [(&'a str, f64)],
+        &'a [(&'a str, f64)],
+        &'a str,
+    );
+    let complex_specs: [ComplexSpec<'_>; 13] = [
+        (
+            "fe2_hydrolysis_1",
+            "Iron(II) first hydrolysis",
+            &[("Fe+2", 1.0), ("H2O", 1.0)],
+            &[("FeOH+", 1.0), ("H+", 1.0)],
+            "Fe+2 + H2O = FeOH+ + H+",
+        ),
+        (
+            "fe2_hydrolysis_2",
+            "Iron(II) second hydrolysis",
+            &[("Fe+2", 1.0), ("H2O", 2.0)],
+            &[("Fe(OH)2", 1.0), ("H+", 2.0)],
+            "Fe+2 + 2 H2O = Fe(OH)2 + 2 H+",
+        ),
+        (
+            "fe2_hydrolysis_3",
+            "Iron(II) third hydrolysis",
+            &[("Fe+2", 1.0), ("H2O", 3.0)],
+            &[("Fe(OH)3-", 1.0), ("H+", 3.0)],
+            "Fe+2 + 3 H2O = Fe(OH)3- + 3 H+",
+        ),
+        (
+            "fe2_chloride_1",
+            "Iron(II) chloride complexation",
+            &[("Fe+2", 1.0), ("Cl-", 1.0)],
+            &[("FeCl+", 1.0)],
+            "Fe+2 + Cl- = FeCl+",
+        ),
+        (
+            "fe3_hydrolysis_1",
+            "Iron(III) first hydrolysis",
+            &[("Fe+3", 1.0), ("H2O", 1.0)],
+            &[("FeOH+2", 1.0), ("H+", 1.0)],
+            "Fe+3 + H2O = FeOH+2 + H+",
+        ),
+        (
+            "fe3_hydrolysis_2",
+            "Iron(III) second hydrolysis",
+            &[("Fe+3", 1.0), ("H2O", 2.0)],
+            &[("Fe(OH)2+", 1.0), ("H+", 2.0)],
+            "Fe+3 + 2 H2O = Fe(OH)2+ + 2 H+",
+        ),
+        (
+            "fe3_hydrolysis_3",
+            "Iron(III) third hydrolysis",
+            &[("Fe+3", 1.0), ("H2O", 3.0)],
+            &[("Fe(OH)3", 1.0), ("H+", 3.0)],
+            "Fe+3 + 3 H2O = Fe(OH)3 + 3 H+",
+        ),
+        (
+            "fe3_hydrolysis_4",
+            "Iron(III) fourth hydrolysis",
+            &[("Fe+3", 1.0), ("H2O", 4.0)],
+            &[("Fe(OH)4-", 1.0), ("H+", 4.0)],
+            "Fe+3 + 4 H2O = Fe(OH)4- + 4 H+",
+        ),
+        (
+            "fe3_dimer",
+            "Iron(III) dihydroxo dimerisation",
+            &[("Fe+3", 2.0), ("H2O", 2.0)],
+            &[("Fe2(OH)2+4", 1.0), ("H+", 2.0)],
+            "2 Fe+3 + 2 H2O = Fe2(OH)2+4 + 2 H+",
+        ),
+        (
+            "fe3_trimer",
+            "Iron(III) tetrahydroxo trimerisation",
+            &[("Fe+3", 3.0), ("H2O", 4.0)],
+            &[("Fe3(OH)4+5", 1.0), ("H+", 4.0)],
+            "3 Fe+3 + 4 H2O = Fe3(OH)4+5 + 4 H+",
+        ),
+        (
+            "fe3_chloride_1",
+            "Iron(III) first chloride complexation",
+            &[("Fe+3", 1.0), ("Cl-", 1.0)],
+            &[("FeCl+2", 1.0)],
+            "Fe+3 + Cl- = FeCl+2",
+        ),
+        (
+            "fe3_chloride_2",
+            "Iron(III) second chloride complexation",
+            &[("Fe+3", 1.0), ("Cl-", 2.0)],
+            &[("FeCl2+", 1.0)],
+            "Fe+3 + 2 Cl- = FeCl2+",
+        ),
+        (
+            "fe3_chloride_3",
+            "Iron(III) third chloride complexation",
+            &[("Fe+3", 1.0), ("Cl-", 3.0)],
+            &[("FeCl3", 1.0)],
+            "Fe+3 + 3 Cl- = FeCl3",
+        ),
+    ];
+
+    let mut reactions = Vec::with_capacity(2 + complex_specs.len());
+    let mut log_k_models = Vec::with_capacity(2 + complex_specs.len());
+    // Water autoprotolysis from line 212.
+    let water = find_phreeqc_species(source_pack, "H2O = OH- + H+")?;
+    if let SourceModelRecord::PhreeqcSpecies {
+        source,
+        source_line,
+        options,
+        ..
+    } = water
+    {
+        if source != &phreeqc_source_id {
+            return Err("selected PHREEQC records come from different sources".to_owned());
+        }
+        let selected = selected_log_k(options, "H2O = OH- + H+")?;
+        reactions.push(ReactionRecord {
+            id: "water_autoprotolysis".to_owned(),
+            name: Some("Water autoprotolysis".to_owned()),
+            lhs: species_terms(&[("H2O", 1.0)]),
+            rhs: species_terms(&[("H+", 1.0), ("OH-", 1.0)]),
+            source: phreeqc_source_id.clone(),
+            properties: BTreeMap::new(),
+            note: Some(format!(
+                "PHREEQC phreeqc.dat line {source_line}: {}; source reaction `H2O = OH- + H+`.",
+                selected.note
+            )),
+        });
+        log_k_models.push(EquilibriumLogKRecord {
+            reaction: "water_autoprotolysis".to_owned(),
+            model: selected.model,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: REFERENCE_TEMPERATURE_K,
+                max_k: REFERENCE_TEMPERATURE_K,
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            source_line: Some(*source_line),
+            note: Some(format!(
+                "{}; only 298.15 K validated in this M4 redox stage.",
+                selected.note
+            )),
+            reaction_enthalpy: None,
+        });
+    }
+
+    // Derived Fe/O2/H2O redox reaction.
+    let fe_record = find_phreeqc_species(source_pack, "Fe+2 = Fe+3 + e-")?;
+    let o2_record = find_phreeqc_species(source_pack, "2 H2O = O2 + 4 H+ + 4 e-")?;
+    let (fe_line, fe_options) = match fe_record {
+        SourceModelRecord::PhreeqcSpecies {
+            source,
+            source_line,
+            options,
+            ..
+        } => {
+            if source != &phreeqc_source_id {
+                return Err("selected PHREEQC records come from different sources".to_owned());
+            }
+            (*source_line, options)
+        }
+        _ => return Err("internal curation error: expected PHREEQC Fe species record".to_owned()),
+    };
+    let (o2_line, o2_options) = match o2_record {
+        SourceModelRecord::PhreeqcSpecies {
+            source,
+            source_line,
+            options,
+            ..
+        } => {
+            if source != &phreeqc_source_id {
+                return Err("selected PHREEQC records come from different sources".to_owned());
+            }
+            (*source_line, options)
+        }
+        _ => return Err("internal curation error: expected PHREEQC O2 species record".to_owned()),
+    };
+    let parse_log_k = |options: &[PhreeqcOption], line: u32| -> Result<f64, String> {
+        let values: Vec<&PhreeqcOption> = options
+            .iter()
+            .filter(|option| option.name == "log_k")
+            .collect();
+        match values.as_slice() {
+            [option] if option.arguments.len() == 1 => option.arguments[0]
+                .parse::<f64>()
+                .map_err(|_| format!("PHREEQC line {line} has non-numeric log_k")),
+            _ => Err(format!(
+                "PHREEQC line {line} does not have exactly one log_k value"
+            )),
+        }
+    };
+    let fe_log_k = parse_log_k(fe_options, fe_line)?;
+    let o2_log_k = parse_log_k(o2_options, o2_line)?;
+    let redox_log_k = 4.0 * fe_log_k - o2_log_k;
+    if !redox_log_k.is_finite() {
+        return Err("derived Fe/O2 redox logK is not finite".to_owned());
+    }
+    reactions.push(ReactionRecord {
+        id: "fe_redox_oxygen".to_owned(),
+        name: Some("Fe(III)/Fe(II) equilibrium with O2(aq)/H2O".to_owned()),
+        lhs: species_terms(&[
+            ("Fe+2", 4.0),
+            ("O2(aq)", 1.0),
+            ("H+", 4.0),
+        ]),
+        rhs: species_terms(&[("Fe+3", 4.0), ("H2O", 2.0)]),
+        source: phreeqc_source_id.clone(),
+        properties: BTreeMap::new(),
+        note: Some(format!(
+            "Derived balanced reaction combining 4 x PHREEQC phreeqc.dat line {fe_line} `Fe+2 = Fe+3 + e-` (log_k {fe_log_k}) with the reverse of line {o2_line} `2 H2O = O2 + 4 H+ + 4 e-` (log_k {o2_log_k}); logK = 4*({fe_log_k}) - ({o2_log_k}) = {redox_log_k}. Electron is not a tracked species; element and charge balances close the system."
+        )),
+    });
+    log_k_models.push(EquilibriumLogKRecord {
+        reaction: "fe_redox_oxygen".to_owned(),
+        model: Log10KModelRecord::Constant {
+            log10_k: redox_log_k,
+        },
+        uncertainty: Uncertainty::NotStated,
+        temperature_range: TemperatureRange::Valid {
+            min_k: REFERENCE_TEMPERATURE_K,
+            max_k: REFERENCE_TEMPERATURE_K,
+        },
+        source: phreeqc_source_id.clone(),
+        accuracy: AccuracyLabel::Unknown,
+        source_line: Some(fe_line),
+        note: Some(format!(
+            "Derived at 298.15 K from PHREEQC phreeqc.dat line {fe_line} log_k {fe_log_k} and line {o2_line} log_k {o2_log_k}: logK = 4*logK(Fe) - logK(O2/H2O) = {redox_log_k}; only 298.15 K validated."
+        )),
+        reaction_enthalpy: None,
+    });
+
+    for (id, name, lhs, rhs, source_reaction) in complex_specs {
+        let record = find_phreeqc_species(source_pack, source_reaction)?;
+        let (source, line, options) = match record {
+            SourceModelRecord::PhreeqcSpecies {
+                source,
+                source_line,
+                options,
+                ..
+            } => (source, *source_line, options),
+            _ => {
+                return Err("internal curation error: expected a PHREEQC species record".to_owned());
+            }
+        };
+        if source != &phreeqc_source_id {
+            return Err("selected PHREEQC records come from different sources".to_owned());
+        }
+        let selected = selected_log_k(options, source_reaction)?;
+        reactions.push(ReactionRecord {
+            id: id.to_owned(),
+            name: Some(name.to_owned()),
+            lhs: species_terms(lhs),
+            rhs: species_terms(rhs),
+            source: phreeqc_source_id.clone(),
+            properties: BTreeMap::new(),
+            note: Some(format!(
+                "PHREEQC phreeqc.dat line {line}: {}; source reaction `{source_reaction}`.",
+                selected.note
+            )),
+        });
+        log_k_models.push(EquilibriumLogKRecord {
+            reaction: id.to_owned(),
+            model: selected.model,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: REFERENCE_TEMPERATURE_K,
+                max_k: REFERENCE_TEMPERATURE_K,
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            source_line: Some(line),
+            note: Some(format!(
+                "{}; only 298.15 K validated in this M4 redox stage.",
+                selected.note
+            )),
+            reaction_enthalpy: None,
+        });
+    }
+
+    // O2(g) from PHREEQC phase line 1217.
+    let matches: Vec<&SourceModelRecord> = source_pack
+        .source_models
+        .iter()
+        .filter(|record| {
+            matches!(
+                record,
+                SourceModelRecord::PhreeqcPhase { name, reaction, .. }
+                    if name == "O2(g)" && reaction == "O2 = O2"
+            )
+        })
+        .collect();
+    let gas_record = match matches.as_slice() {
+        [single] => *single,
+        [] => return Err("source pack does not contain the O2(g) phase".to_owned()),
+        _ => return Err("source pack contains multiple O2(g) phases".to_owned()),
+    };
+    let (gas_name, gas_line, gas_options) = match gas_record {
+        SourceModelRecord::PhreeqcPhase {
+            name,
+            source_line,
+            options,
+            ..
+        } => (name.clone(), *source_line, options),
+        _ => return Err("internal curation error: expected a PHREEQC phase record".to_owned()),
+    };
+    let gas_log_k = selected_log_k(gas_options, "O2(g) = O2(aq)")?;
+    let gases = vec![EquilibriumGasRecord {
+        id: "o2_gas".to_owned(),
+        name: "Oxygen (g)".to_owned(),
+        formula: "O2".to_owned(),
+        lhs: Vec::new(),
+        rhs: species_terms(&[("O2(aq)", 1.0)]),
+        model: gas_log_k.model,
+        uncertainty: Uncertainty::NotStated,
+        temperature_range: TemperatureRange::Valid {
+            min_k: REFERENCE_TEMPERATURE_K,
+            max_k: REFERENCE_TEMPERATURE_K,
+        },
+        source: phreeqc_source_id.clone(),
+        accuracy: AccuracyLabel::Unknown,
+        source_line: Some(gas_line),
+        note: Some(format!(
+            "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: O2(g) = O2(aq); {}. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+            gas_log_k.note
+        )),
+        reaction_enthalpy: None,
+    }];
+
+    let redox_couples = vec![
+        EquilibriumRedoxCoupleRecord {
+            id: "fe_oxygen".to_owned(),
+            name: "Fe(III)/Fe(II) with O2(aq)/O2(g)/H2O".to_owned(),
+            elements: vec!["Fe".to_owned(), "O".to_owned()],
+            status: RedoxCoupleStatus::Enabled,
+            reaction_ids: vec!["fe_redox_oxygen".to_owned()],
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(
+                "Enabled for equilibrium only; no kinetic rate law is included and timing is Unknown. Closed-system Fe/O2 redox conserves elements and charge through the balanced reaction derived from phreeqc.dat lines 520 and 218."
+                    .to_owned(),
+            ),
+        },
+        EquilibriumRedoxCoupleRecord {
+            id: "nitrogen".to_owned(),
+            name: "Nitrate/nitrite/N2/ammonium".to_owned(),
+            elements: vec!["N".to_owned()],
+            status: RedoxCoupleStatus::Disabled,
+            reaction_ids: Vec::new(),
+            source: policy_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(
+                "DISABLED: no sourced kinetic rate law is available in the approved datasets; the project specification notes dissolved N2 does not convert to nitrate. Nitrogen redox species are not included in this pack, and no pathway is enabled solely because an equation can be balanced."
+                    .to_owned(),
+            ),
+        },
+        EquilibriumRedoxCoupleRecord {
+            id: "sulfur".to_owned(),
+            name: "Sulfate/sulfide".to_owned(),
+            elements: vec!["S".to_owned()],
+            status: RedoxCoupleStatus::Disabled,
+            reaction_ids: Vec::new(),
+            source: policy_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(
+                "DISABLED: no sourced kinetic rate law or kinetic data are available in the approved datasets for this stage; sulfate/sulfide redox species are not included in this pack."
+                    .to_owned(),
+            ),
+        },
+        EquilibriumRedoxCoupleRecord {
+            id: "carbon".to_owned(),
+            name: "Carbon(+4)/carbon(-4) (CO2/CH4)".to_owned(),
+            elements: vec!["C".to_owned()],
+            status: RedoxCoupleStatus::Disabled,
+            reaction_ids: Vec::new(),
+            source: policy_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(
+                "DISABLED: no sourced kinetic rate law is available; methane/carbon(+4) redox species are not included in this pack."
+                    .to_owned(),
+            ),
+        },
+    ];
+
+    let equilibrium = EquilibriumModel {
+        id: "m4-fe-o2-redox-davies-25c".to_owned(),
+        name: "M4 Fe/O2 redox model (Davies, ideal gas, 25 C)".to_owned(),
+        solvent_species: "H2O".to_owned(),
+        solvent_molar_mass: EquilibriumValue {
+            value: water_molar_mass_kg_per_mol,
+            unit: Unit::KilogramPerMole,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::NotApplicable {
+                reason: "Molar mass of H2O is treated as temperature independent for this calculation."
+                    .to_owned(),
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(format!(
+                "Computed as 2*H gfw + O gfw from phreeqc.dat master-species records H={h_gfw} g/mol (line {h_line}) and O={o_gfw} g/mol (line {o_line})."
+            )),
+        },
+        basis_species: vec![
+            "H2O".to_owned(),
+            "H+".to_owned(),
+            "O2(aq)".to_owned(),
+            "Fe+2".to_owned(),
+            "Cl-".to_owned(),
+        ],
+        activity_model: ActivityModelRecord::Davies {
+            debye_huckel_a: EquilibriumValue {
+                value: 0.509,
+                unit: Unit::Dimensionless,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::Valid {
+                    min_k: REFERENCE_TEMPERATURE_K,
+                    max_k: REFERENCE_TEMPERATURE_K,
+                },
+                source: assumptions_id.clone(),
+                accuracy: AccuracyLabel::Estimated,
+                note: Some(
+                    "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled; source -gamma parameters not used."
+                        .to_owned(),
+                ),
+            },
+            ionic_strength_warning_threshold: EquilibriumValue {
+                value: 0.5,
+                unit: Unit::MolPerKilogram,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::NotApplicable {
+                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+                        .to_owned(),
+                },
+                source: assumptions_id.clone(),
+                accuracy: AccuracyLabel::Estimated,
+                note: Some(
+                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+                        .to_owned(),
+                ),
+            },
+            note: Some(
+                "Davies applied to all ions; source -gamma parameters not used in this curated pack."
+                    .to_owned(),
+            ),
+        },
+        water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
+        log_k_models,
+        phases: Vec::new(),
+        gases,
+        redox_couples,
+        solvent_heat_capacity: None,
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); closed-system redox conserves elements and charge without a separate electron species; T = 298.15 K only in this M4 redox stage."
+            .to_owned(),
+        note: Some(
+            "Selected phreeqc.dat water, O2(aq), O2(g), Cl-, Fe(II)/Fe(III) and complex species. Fe/O2 redox is equilibrium-only (timing Unknown); nitrogen, sulfur and carbon redox couples are explicitly disabled with visible notes. No kinetic rate law is included."
+                .to_owned(),
+        ),
+    };
+
+    let transformation = source_pack
+        .transformations
+        .iter()
+        .find(|record| record.source == phreeqc_source_id)
+        .ok_or_else(|| {
+            "source pack has no transformation record for the PHREEQC source".to_owned()
+        })?
+        .clone();
+    let pack = DataPack {
+        schema_version: SUPPORTED_SCHEMA_VERSION,
+        pack: PackMetadata {
+            id: "damalab-m4-fe-o2-redox-davies-25c".to_owned(),
+            name: "DamaLab M4 Fe/O2 redox model (25 C)".to_owned(),
+            version: "1".to_owned(),
+            licence: "GPL-3.0-or-later".to_owned(),
+            description: Some(
+                "Generated solver-ready Fe/O2 redox model selecting approved phreeqc.dat water/O2/Cl/Fe species, a derived balanced Fe/O2/H2O reaction (no electron species), and explicit disabled slow-couple metadata. Equilibrium-only; M4 redox stage."
+                    .to_owned(),
+            ),
+            reference_state: ReferenceState {
+                temperature_k: REFERENCE_TEMPERATURE_K,
+                pressure_pa: REFERENCE_PRESSURE_PA,
+            },
+            origin: Origin::Generated,
+        },
+        sources: vec![phreeqc_source, assumptions_source, policy_source],
         elements: Vec::new(),
         species,
         reactions,
@@ -1854,8 +2793,8 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
             source: phreeqc_source_id,
             input_file: transformation.input_file,
             input_sha256: transformation.input_sha256,
-            method: "DamaLab M4 PHREEQC CO2 gas curation v1".to_owned(),
-            reason: "Select phreeqc.dat carbonate aqueous species and CO2(g) phase into a validated solver-ready fixed-volume gas-equilibrium model at 298.15 K; source values unchanged and source lines retained."
+            method: "DamaLab M4 PHREEQC Fe/O2 redox curation v1".to_owned(),
+            reason: "Select phreeqc.dat water, O2(aq), O2(g), chloride and Fe(II)/Fe(III) hydrolysis/chloride species; derive the balanced Fe/O2/H2O redox reaction from source log_k lines 520 and 218; mark N/S/C couples disabled with policy notes. Source values unchanged and source lines retained."
                 .to_owned(),
             original_retained: true,
         }],
@@ -1866,7 +2805,7 @@ pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String
         Ok(pack)
     } else {
         Err(format!(
-            "curated M4 CO2 gas pack failed validation:\n{report}"
+            "curated M4 Fe/O2 redox pack failed validation:\n{report}"
         ))
     }
 }
@@ -2013,4 +2952,190 @@ fn selected_log_k(options: &[PhreeqcOption], reaction: &str) -> Result<SelectedL
     Err(format!(
         "reaction `{reaction}` has no supported logK option in PHREEQC record"
     ))
+}
+
+fn phreeqc_reaction_enthalpy(
+    options: &[PhreeqcOption],
+    reaction: &str,
+    source: &str,
+    line: u32,
+    model: &Log10KModelRecord,
+) -> Result<Option<EquilibriumValue>, String> {
+    let delta_h: Vec<&PhreeqcOption> = options
+        .iter()
+        .filter(|option| option.name == "delta_h")
+        .collect();
+    if delta_h.len() > 1 {
+        return Err(format!(
+            "reaction `{reaction}` has multiple delta_h options"
+        ));
+    }
+    if let Some(option) = delta_h.first() {
+        if option.arguments.is_empty() || option.arguments.len() > 2 {
+            return Err(format!(
+                "reaction `{reaction}` delta_h must have a value and optional unit"
+            ));
+        }
+        let value = option.arguments[0].parse::<f64>().map_err(|_| {
+            format!(
+                "reaction `{reaction}` has non-numeric delta_h `{}`",
+                option.arguments[0]
+            )
+        })?;
+        let unit_token = option
+            .arguments
+            .get(1)
+            .map(|token| token.to_ascii_lowercase())
+            .unwrap_or_else(|| "kj".to_owned());
+        let unit = match unit_token.as_str() {
+            "kcal" => Unit::KilocaloriePerMole,
+            "kj" => Unit::KilojoulePerMole,
+            "j" => Unit::JoulePerMole,
+            other => {
+                return Err(format!(
+                    "reaction `{reaction}` has unsupported delta_h unit `{other}`"
+                ));
+            }
+        };
+        let unit_display = option
+            .arguments
+            .get(1)
+            .map(String::as_str)
+            .unwrap_or("kJ (PHREEQC default)");
+        return Ok(Some(EquilibriumValue {
+            value,
+            unit,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: REFERENCE_TEMPERATURE_K,
+                max_k: REFERENCE_TEMPERATURE_K,
+            },
+            source: source.to_owned(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(format!(
+                "PHREEQC source line {line}: -delta_h {} {} retained as reaction enthalpy at 298.15 K for `{reaction}`; source lacks per-record uncertainty.",
+                option.arguments[0], unit_display
+            )),
+        }));
+    }
+    if let Log10KModelRecord::Analytical { coefficients } = model {
+        let t = REFERENCE_TEMPERATURE_K;
+        let c = |index: usize| coefficients.get(index).copied().unwrap_or(0.0);
+        let derivative = c(1) - c(2) / (t * t) + c(3) / (t * std::f64::consts::LN_10)
+            - 2.0 * c(4) / (t * t * t)
+            + 2.0 * c(5) * t;
+        let delta_h = GAS_CONSTANT_J_PER_MOL_K * t * t * std::f64::consts::LN_10 * derivative;
+        if delta_h.is_finite() {
+            return Ok(Some(EquilibriumValue {
+                value: delta_h,
+                unit: Unit::JoulePerMole,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::Valid {
+                    min_k: REFERENCE_TEMPERATURE_K,
+                    max_k: REFERENCE_TEMPERATURE_K,
+                },
+                source: source.to_owned(),
+                accuracy: AccuracyLabel::Unknown,
+                note: Some(format!(
+                    "Derived at 298.15 K from PHREEQC analytical log10 K expression on line {line} via delta H = R T^2 ln(10) d(log10 K)/dT for `{reaction}`; source has no explicit -delta_h; source lacks per-record uncertainty."
+                )),
+            }));
+        }
+    }
+    Ok(None)
+}
+
+fn nasa_water_liquid_heat_capacity(
+    nasa_pack: &DataPack,
+) -> Result<(EquilibriumValue, Source, TransformationRecord), String> {
+    let report = validate_pack(nasa_pack);
+    if !report.is_ok() {
+        return Err(format!("NASA thermo source pack is invalid:\n{report}"));
+    }
+    if nasa_pack.pack.origin != Origin::Generated {
+        return Err("NASA thermo source pack must be a generated source-model pack".to_owned());
+    }
+    let matches: Vec<&SourceModelRecord> = nasa_pack
+        .source_models
+        .iter()
+        .filter(|record| {
+            matches!(
+                record,
+                SourceModelRecord::NasaThermoSpecies { name, .. } if name == "H2O(L)"
+            )
+        })
+        .collect();
+    let record = match matches.as_slice() {
+        [single] => *single,
+        [] => return Err("NASA thermo source pack does not contain H2O(L)".to_owned()),
+        _ => return Err("NASA thermo source pack contains multiple H2O(L) records".to_owned()),
+    };
+    let SourceModelRecord::NasaThermoSpecies {
+        source: source_id,
+        source_line: species_line,
+        reference_text,
+        intervals,
+        ..
+    } = record
+    else {
+        return Err("internal curation error: expected NASA thermo species".to_owned());
+    };
+    let t = REFERENCE_TEMPERATURE_K;
+    let interval = intervals
+        .iter()
+        .find(|interval| {
+            t >= interval.temperature_low_k - 1.0e-9 && t <= interval.temperature_high_k + 1.0e-9
+        })
+        .ok_or_else(|| "NASA H2O(L) has no interval containing 298.15 K".to_owned())?;
+    let term_count = usize::from(interval.term_count);
+    if term_count == 0
+        || term_count > interval.coefficients.len()
+        || term_count > interval.exponents.len()
+    {
+        return Err("NASA H2O(L) interval has invalid polynomial term count".to_owned());
+    }
+    let cp_over_r: f64 = (0..term_count)
+        .map(|index| interval.coefficients[index] * t.powf(interval.exponents[index]))
+        .sum();
+    let cp = cp_over_r * GAS_CONSTANT_J_PER_MOL_K;
+    if !cp.is_finite() || cp <= 0.0 {
+        return Err(
+            "NASA H2O(L) heat-capacity evaluation was non-finite or non-positive".to_owned(),
+        );
+    }
+    let source = nasa_pack
+        .sources
+        .iter()
+        .find(|source| source.id == *source_id)
+        .cloned()
+        .ok_or_else(|| format!("NASA source `{source_id}` is missing from source pack"))?;
+    if source.origin != Origin::Imported {
+        return Err("selected NASA source must be an imported source".to_owned());
+    }
+    let transformation = nasa_pack
+        .transformations
+        .iter()
+        .find(|record| record.source == *source_id && record.input_file == "thermo.inp")
+        .cloned()
+        .ok_or_else(|| "NASA source pack has no thermo.inp transformation".to_owned())?;
+    let value = EquilibriumValue {
+        value: cp,
+        unit: Unit::JoulePerMoleKelvin,
+        uncertainty: Uncertainty::NotStated,
+        temperature_range: TemperatureRange::Valid {
+            min_k: interval.temperature_low_k,
+            max_k: interval.temperature_high_k,
+        },
+        source: source_id.clone(),
+        accuracy: AccuracyLabel::Unknown,
+        note: Some(format!(
+            "Evaluated at 298.15 K from NASA CEA thermo.inp H2O(L) (species line {species_line}, interval line {}, range [{}, {}] K, reference `{reference_text}`) as Cp = R sum c_i T^e_i with R = {GAS_CONSTANT_J_PER_MOL_K} J/(mol K), coefficients {:?}, exponents {:?}. Solute partial molar heat capacities are not included.",
+            interval.source_line,
+            interval.temperature_low_k,
+            interval.temperature_high_k,
+            &interval.coefficients[..term_count],
+            &interval.exponents[..term_count]
+        )),
+    };
+    Ok((value, source, transformation))
 }

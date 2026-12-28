@@ -210,7 +210,7 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v6 packs under `data/generated/`. They
+These are DamaLab-generated schema v7 packs under `data/generated/`. They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -243,11 +243,36 @@ approved `phreeqc.dat` file:
   `phreeqc.dat` water autoprotolysis (line 212), carbonate species HCO3- and
   CO2(aq) (lines 233 and 240) and the `CO2(g)` gas component (`CO2(g) = CO2`,
   line 1204, analytical logK retained), with H+/OH-/CO3-2 basis records and
-  H2O molar mass from PHREEQC gfw lines 13/17. Source Peng-Robinson parameters
-  (t_c, p_c, omega) are retained in raw data but not used: the curated model
-  treats CO2(g) as an ideal gas in a fixed-volume headspace with f = p/(1 bar)
-  and applies Davies to all ions. Source `accuracy = unknown`; only 298.15 K
-  and 1 bar are enabled. Redox and heat are not in this stage. No new
+  H2O molar mass from PHREEQC gfw lines 13/17. Source `-delta_h` values
+  (lines 233, 240, 1204) are retained as reaction enthalpies; water
+  autoprotolysis enthalpy is derived from the PHREEQC analytical logK
+  expression at 298.15 K (derivation documented in the generated pack). The
+  solvent H2O(L) molar heat capacity (`75.350557 J/(mol K)`) is evaluated at
+  298.15 K from the approved NASA CEA `thermo.inp` H2O(L) polynomial interval
+  (species line 12481 / interval line 12483, 273.15–373.15 K), retaining the
+  NASA source (Apache-2.0, notice/licence in `data/imported/nasa-cea-v3.3.4/`)
+  and transformation hash. Source Peng-Robinson parameters (t_c, p_c, omega)
+  are retained in raw data but not used: the curated model treats CO2(g) as
+  an ideal gas in a fixed-volume headspace with f = p/(1 bar) and applies
+  Davies to all ions. Source `accuracy = unknown`; only 298.15 K and 1 bar
+  are enabled. No new third-party data was added.
+
+M4 adds one curated redox-stage generated pack derived from the approved
+`phreeqc.dat` file:
+
+- `data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json` — selects
+  `phreeqc.dat` water, O2(aq) (from O(0) master species and redox reaction
+  line 218), O2(g) (line 1217), Cl- and 20 aqueous Fe(II)/Fe(III) species
+  (master species lines 24/26; hydrolysis/chloride species lines 489–555),
+  plus a derived balanced reaction `4Fe+2 + O2(aq) + 4H+ = 4Fe+3 + 2H2O`
+  with `log10 K = 4*(-13.02) - (-86.08) = 34.0` from source log_k lines 520
+  and 218 (derivation documented in the pack; no electron species is added).
+  Redox metadata marks Fe/O2 enabled for equilibrium only (timing Unknown) and
+  explicitly disables nitrogen, sulfur and carbon couples with visible notes
+  because no sourced kinetic rate law is available. The disabled-couple policy
+  is attributed to the generated project source `damalab-m4-redox-policy`
+  (GPL-3.0-or-later; not imported data). Source `-gamma` parameters are not
+  used (Davies for all ions); only 298.15 K and 1 bar are enabled. No new
   third-party data was added.
 
 M3 adds one curated generated pack derived from the approved PHREEQC and
@@ -272,7 +297,7 @@ The six source-converted packs preserve source-faithful model records (PHREEQC s
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
 and transport records; IAEA ground-state nuclide records with half-lives,
 decay modes/percentages and Q-values), not all solver-curated scalar
-quantities. All nine generated packs are embedded in the GUI for offline
+quantities. All ten generated packs are embedded in the GUI for offline
 browsing; the IAEA pack powers the Decay Lab and the curated M3 pack powers
 the Equilibrium Lab. Original licence/notice files remain in
 `data/imported/` for distribution. They inherit

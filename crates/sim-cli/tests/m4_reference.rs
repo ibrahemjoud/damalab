@@ -8,8 +8,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use sim_cli::{
-    EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, InitialGas,
-    InitialSolid, ReagentAddition, run_equilibrium_scenario,
+    EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, HeatModeScenario,
+    HeatScenario, InitialGas, InitialSolid, ReagentAddition, run_equilibrium_scenario,
 };
 use sim_data::DataPack;
 
@@ -25,9 +25,41 @@ const PHREEQC_GAS_DISSOLVED_C_MOLALITY: f64 = 4.564_467_550_996e-3;
 const PHREEQC_GAS_CO2_MOL: f64 = 5.435_530_647_990e-3;
 const PHREEQC_GAS_PRESSURE_PA: f64 = 13_464.913_215_369_42;
 
+// PHREEQC 3.8.6-17100 `phreeqc.dat` Fe/O2 redox reference (0.1 L fixed
+// headspace, 1 kg water, Fe(2) 0.001 mol/kgw, Cl 0.002 mol/kgw, O2 gas initial
+// 0.001 mol); see docs/reference/m4-phreeqc/fe_o2_redox.pqi and co2_heat.tsv.
+const PHREEQC_REDOX_PH: f64 = 3.449_925_622_424;
+const PHREEQC_REDOX_IONIC_STRENGTH: f64 = 2.718_513_017_410e-3;
+const PHREEQC_REDOX_O2_GAS_MOL: f64 = 5.712_117_445_561e-4;
+const PHREEQC_REDOX_O2_AQ_MOLALITY: f64 = 1.789_027_975_854e-4;
+const PHREEQC_REDOX_MAJOR_SPECIES: [(&str, f64); 10] = [
+    ("Fe+2", 2.202_895_340_097e-9),
+    ("Fe+3", 3.691_626_002_420e-5),
+    ("FeOH+2", 5.220_653_314_674e-4),
+    ("Fe(OH)2+", 4.111_340_717_763e-4),
+    ("Fe(OH)3", 1.410_161_907_047e-7),
+    ("Fe2(OH)2+4", 1.167_450_045_640e-5),
+    ("Fe3(OH)4+5", 1.587_145_120_448e-6),
+    ("FeCl+2", 1.634_787_549_511e-6),
+    ("FeCl2+", 1.163_081_145_382e-8),
+    ("FeCl3", 2.072_422_891_190e-12),
+];
+
+// PHREEQC 3.8.6-17100 co2_heat reference: final total relative enthalpy minus
+// initial gas enthalpy for the 1 L fixed-headspace run (initial gas
+// 0.0100123838736 mol); see docs/reference/m4-phreeqc/co2_heat.pqi/tsv.
+const PHREEQC_CO2_HEAT_DELTA_H_J: f64 = -90.889_525_181_939;
+
 fn load_m4_pack() -> DataPack {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../data/generated/damalab-m4-agcl-davies-25c/pack.json");
+    let text = fs::read_to_string(path).unwrap();
+    sim_data::load_json(&text).unwrap()
+}
+
+fn load_m4_redox_pack() -> DataPack {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json");
     let text = fs::read_to_string(path).unwrap();
     sim_data::load_json(&text).unwrap()
 }
@@ -79,6 +111,7 @@ fn scenario(additions: Vec<(&str, f64)>, initial_solids: Vec<(&str, f64)>) -> Eq
             })
             .collect(),
         gas_phase: None,
+        heat: None,
     }
 }
 
@@ -379,4 +412,290 @@ fn m4_gas_input_validation_reports_bad_volume_and_unknown_gas() {
     )
     .unwrap_err();
     assert!(error.contains("unknown initial gas `methane`"), "{error}");
+}
+
+fn solution_species<'a>(
+    solution: &'a sim_core::equilibrium::EquilibriumSolution,
+    id: &str,
+) -> &'a sim_core::equilibrium::SpeciesResult {
+    solution
+        .species
+        .iter()
+        .find(|item| item.id == id)
+        .unwrap_or_else(|| panic!("species `{id}` not in solution"))
+}
+
+#[test]
+fn m4_fe_o2_redox_matches_phreeqc_reference() {
+    let pack = load_m4_redox_pack();
+    let solution = run_equilibrium_scenario(
+        &gas_scenario(vec![("FeCl2", 0.001)], 0.0001, vec![("o2_gas", 0.001)]),
+        &pack,
+    )
+    .unwrap();
+    assert!(solution.residuals.converged);
+    assert!(
+        solution.residuals.max_gas_equilibrium_log10_residual < 1.0e-8,
+        "gas residual = {:e}",
+        solution.residuals.max_gas_equilibrium_log10_residual
+    );
+    let ph = solution.ph.unwrap();
+    assert!(
+        (ph - PHREEQC_REDOX_PH).abs() <= 0.01,
+        "Fe/O2 redox pH {ph:.6} vs PHREEQC {PHREEQC_REDOX_PH:.6}"
+    );
+    let ionic_relative = (solution.ionic_strength_mol_per_kg - PHREEQC_REDOX_IONIC_STRENGTH).abs()
+        / PHREEQC_REDOX_IONIC_STRENGTH;
+    assert!(
+        ionic_relative <= 0.02,
+        "ionic strength {:.6e} vs PHREEQC {:.6e} (relative {ionic_relative:.3e})",
+        solution.ionic_strength_mol_per_kg,
+        PHREEQC_REDOX_IONIC_STRENGTH
+    );
+    let gas_phase = solution.gas_phase.as_ref().unwrap();
+    let o2_gas = &gas_phase.components[0];
+    assert_eq!(o2_gas.id, "o2_gas");
+    let gas_relative =
+        (o2_gas.final_amount_mol - PHREEQC_REDOX_O2_GAS_MOL).abs() / PHREEQC_REDOX_O2_GAS_MOL;
+    assert!(
+        gas_relative <= 0.02,
+        "O2(g) {:.9e} mol vs PHREEQC {:.9e} mol (relative {gas_relative:.3e})",
+        o2_gas.final_amount_mol,
+        PHREEQC_REDOX_O2_GAS_MOL
+    );
+    let o2_aq = solution_species(&solution, "O2(aq)");
+    let o2_aq_relative = (o2_aq.molality_mol_per_kg - PHREEQC_REDOX_O2_AQ_MOLALITY).abs()
+        / PHREEQC_REDOX_O2_AQ_MOLALITY;
+    assert!(
+        o2_aq_relative <= 0.02,
+        "O2(aq) {:.9e} mol/kg vs PHREEQC {:.9e} mol/kg (relative {o2_aq_relative:.3e})",
+        o2_aq.molality_mol_per_kg,
+        PHREEQC_REDOX_O2_AQ_MOLALITY
+    );
+    for (id, expected) in PHREEQC_REDOX_MAJOR_SPECIES {
+        let actual = solution_species(&solution, id).molality_mol_per_kg;
+        let relative = (actual - expected).abs() / expected;
+        assert!(
+            relative <= 0.05,
+            "{id}: DamaLab {actual:.9e} vs PHREEQC {expected:.9e} (relative {relative:.3e})"
+        );
+    }
+    assert!(
+        solution
+            .residuals
+            .element_balances
+            .values()
+            .all(|balance| balance.relative_residual < 1.0e-10)
+    );
+    let fe = solution.residuals.element_balances.get("Fe").unwrap();
+    assert!((fe.input_mol - 0.001).abs() < 1.0e-15);
+    let cl = solution.residuals.element_balances.get("Cl").unwrap();
+    assert!((cl.input_mol - 0.002).abs() < 1.0e-15);
+
+    // Closed-system redox stoichiometry: 4 Fe(II) oxidized per O2 consumed.
+    let fe3_species = [
+        ("Fe+3", 1.0),
+        ("FeOH+2", 1.0),
+        ("Fe(OH)2+", 1.0),
+        ("Fe(OH)3", 1.0),
+        ("Fe(OH)4-", 1.0),
+        ("Fe2(OH)2+4", 2.0),
+        ("Fe3(OH)4+5", 3.0),
+        ("FeCl+2", 1.0),
+        ("FeCl2+", 1.0),
+        ("FeCl3", 1.0),
+    ];
+    let fe3_mol: f64 = fe3_species
+        .iter()
+        .map(|(id, fe_atoms)| solution_species(&solution, id).amount_mol * fe_atoms)
+        .sum();
+    let o2_consumed_mol = 0.001 - o2_gas.final_amount_mol - o2_aq.amount_mol;
+    let expected_o2 = fe3_mol / 4.0;
+    let stoich_relative = (o2_consumed_mol - expected_o2).abs() / expected_o2;
+    assert!(
+        stoich_relative <= 1.0e-3,
+        "O2 consumed {o2_consumed_mol:.9e} mol vs Fe(III)/4 {expected_o2:.9e} mol (relative {stoich_relative:.3e})"
+    );
+
+    // No disabled N/S/C redox species appear in this pack's model.
+    for forbidden in ["NO3-", "NO2-", "N2", "NH4+", "SO4-2", "HS-", "CH4"] {
+        assert!(
+            solution.species.iter().all(|item| item.id != forbidden),
+            "disabled redox species `{forbidden}` unexpectedly present"
+        );
+    }
+}
+
+#[test]
+fn m4_co2_initial_gas_heat_matches_phreeqc_reference() {
+    let pack = load_m4_gas_pack();
+    let scenario = gas_scenario(Vec::new(), 0.001, vec![("co2_gas", 0.01)]);
+    let solution = run_equilibrium_scenario(&scenario, &pack).unwrap();
+    assert!(solution.residuals.converged);
+    assert!(solution.heat_unavailable_reason.is_none());
+    let heat = solution.heat.as_ref().unwrap();
+    assert_eq!(heat.mode, sim_core::equilibrium::HeatMode::Isothermal);
+    let relative =
+        (heat.delta_h_j - PHREEQC_CO2_HEAT_DELTA_H_J).abs() / PHREEQC_CO2_HEAT_DELTA_H_J.abs();
+    assert!(
+        relative <= 0.02,
+        "CO2 heat delta H {:.6} J vs PHREEQC {:.6} J (relative {relative:.3e})",
+        heat.delta_h_j,
+        PHREEQC_CO2_HEAT_DELTA_H_J
+    );
+    assert!(heat.delta_h_j < 0.0);
+    assert!((heat.heat_released_isothermal_j + heat.delta_h_j).abs() < 1.0e-12);
+    let expected_capacity = solution.solvent_amount_mol * 75.350_557_452_930_62;
+    let capacity = heat.heat_capacity_j_per_k.unwrap();
+    assert!((capacity - expected_capacity).abs() / expected_capacity < 1.0e-12);
+    assert_eq!(heat.estimated_final_temperature_k, Some(298.15));
+    assert_eq!(heat.accuracy, sim_core::AccuracyLabel::Unknown);
+
+    // Independent enthalpy closure from the prepared model and reported amounts.
+    let prepared = sim_data::prepare_equilibrium_pack(&pack).unwrap();
+    let mut final_enthalpy = 0.0;
+    for species in &prepared.model.species {
+        let result = solution_species(&solution, &species.id);
+        final_enthalpy += result.amount_mol * species.standard_enthalpy_j_per_mol.unwrap();
+    }
+    let gas_phase = solution.gas_phase.as_ref().unwrap();
+    let gas = &gas_phase.components[0];
+    let gas_enthalpy = prepared.model.gases[0].standard_enthalpy_j_per_mol.unwrap();
+    final_enthalpy += gas.final_amount_mol * gas_enthalpy;
+    let initial_enthalpy = gas.initial_amount_mol * gas_enthalpy;
+    let independent_delta_h = final_enthalpy - initial_enthalpy;
+    assert!(
+        (independent_delta_h - heat.delta_h_j).abs() < 1.0e-8,
+        "independent enthalpy {independent_delta_h} vs solver {}",
+        heat.delta_h_j
+    );
+}
+
+#[test]
+fn m4_co2_adiabatic_and_heat_loss_modes_follow_formula() {
+    let pack = load_m4_gas_pack();
+    let mut scenario = gas_scenario(Vec::new(), 0.001, vec![("co2_gas", 0.01)]);
+    scenario.heat = Some(HeatScenario {
+        mode: HeatModeScenario::Adiabatic,
+        room_temperature_k: None,
+        heat_loss_coefficient_w_per_k: None,
+        duration_s: None,
+    });
+    let adiabatic = run_equilibrium_scenario(&scenario, &pack).unwrap();
+    let heat = adiabatic.heat.as_ref().unwrap();
+    let capacity = heat.heat_capacity_j_per_k.unwrap();
+    let expected_adiabatic = 298.15 - heat.delta_h_j / capacity;
+    let actual_adiabatic = heat.estimated_final_temperature_k.unwrap();
+    assert!(
+        (actual_adiabatic - expected_adiabatic).abs() < 1.0e-12,
+        "adiabatic T {actual_adiabatic} vs {expected_adiabatic}"
+    );
+    assert!(actual_adiabatic > 298.15);
+    assert_eq!(heat.accuracy, sim_core::AccuracyLabel::Unknown);
+
+    let room_temperature_k = 298.15;
+    let coefficient = 10.0;
+    let duration_s = 120.0;
+    scenario.heat = Some(HeatScenario {
+        mode: HeatModeScenario::Lossy,
+        room_temperature_k: Some(room_temperature_k),
+        heat_loss_coefficient_w_per_k: Some(coefficient),
+        duration_s: Some(duration_s),
+    });
+    let lossy = run_equilibrium_scenario(&scenario, &pack).unwrap();
+    let heat = lossy.heat.as_ref().unwrap();
+    let expected_lossy = room_temperature_k
+        + (expected_adiabatic - room_temperature_k) * (-coefficient * duration_s / capacity).exp();
+    let actual_lossy = heat.estimated_final_temperature_k.unwrap();
+    assert!(
+        (actual_lossy - expected_lossy).abs() < 1.0e-12,
+        "lossy T {actual_lossy} vs {expected_lossy}"
+    );
+    assert!(actual_lossy > room_temperature_k && actual_lossy < expected_adiabatic);
+
+    // Heat is unavailable when initial additions are element totals only.
+    let additions_only =
+        run_equilibrium_scenario(&gas_scenario(vec![("CO2", 0.01)], 0.001, Vec::new()), &pack)
+            .unwrap();
+    assert!(additions_only.heat.is_none());
+    let reason = additions_only.heat_unavailable_reason.unwrap();
+    assert!(reason.contains("initial reagent additions"), "{reason}");
+}
+
+#[test]
+fn m4_heat_scenario_options_are_validated() {
+    let pack = load_m4_gas_pack();
+    let mut scenario = gas_scenario(Vec::new(), 0.001, vec![("co2_gas", 0.01)]);
+    scenario.heat = Some(HeatScenario {
+        mode: HeatModeScenario::Lossy,
+        room_temperature_k: None,
+        heat_loss_coefficient_w_per_k: Some(1.0),
+        duration_s: Some(1.0),
+    });
+    let error = run_equilibrium_scenario(&scenario, &pack).unwrap_err();
+    assert!(error.contains("room_temperature_k is required"), "{error}");
+
+    scenario.heat = Some(HeatScenario {
+        mode: HeatModeScenario::Isothermal,
+        room_temperature_k: Some(298.15),
+        heat_loss_coefficient_w_per_k: None,
+        duration_s: None,
+    });
+    let error = run_equilibrium_scenario(&scenario, &pack).unwrap_err();
+    assert!(error.contains("require mode = \"lossy\""), "{error}");
+
+    scenario.heat = Some(HeatScenario {
+        mode: HeatModeScenario::Lossy,
+        room_temperature_k: Some(298.15),
+        heat_loss_coefficient_w_per_k: Some(-1.0),
+        duration_s: Some(1.0),
+    });
+    let error = run_equilibrium_scenario(&scenario, &pack).unwrap_err();
+    assert!(
+        error.contains("heat-loss coefficient must be finite and non-negative"),
+        "{error}"
+    );
+}
+
+#[test]
+fn m4_co2_heat_energy_balance_holds_over_initial_gas_amounts() {
+    let pack = load_m4_gas_pack();
+    let prepared = sim_data::prepare_equilibrium_pack(&pack).unwrap();
+    for amount_mol in [0.002, 0.005, 0.01, 0.02] {
+        let scenario = gas_scenario(Vec::new(), 0.001, vec![("co2_gas", amount_mol)]);
+        let solution = run_equilibrium_scenario(&scenario, &pack).unwrap();
+        assert!(solution.residuals.converged);
+        let heat = solution.heat.as_ref().unwrap();
+        let gas_phase = solution.gas_phase.as_ref().unwrap();
+        let gas = &gas_phase.components[0];
+        let gas_enthalpy = prepared.model.gases[0].standard_enthalpy_j_per_mol.unwrap();
+        let mut final_enthalpy = gas.final_amount_mol * gas_enthalpy;
+        for species in &prepared.model.species {
+            let result = solution_species(&solution, &species.id);
+            final_enthalpy += result.amount_mol * species.standard_enthalpy_j_per_mol.unwrap();
+        }
+        let initial_enthalpy = amount_mol * gas_enthalpy;
+        let expected = final_enthalpy - initial_enthalpy;
+        assert!(
+            (heat.delta_h_j - expected).abs() < 1.0e-8,
+            "initial {amount_mol} mol: delta H {} vs independent {expected}",
+            heat.delta_h_j
+        );
+        assert!((heat.heat_released_isothermal_j + heat.delta_h_j).abs() < 1.0e-12);
+        // Carbon mass balance closes across aqueous and gas phases.
+        let carbon = solution.residuals.element_balances.get("C").unwrap();
+        assert!((carbon.input_mol - amount_mol).abs() < 1.0e-15);
+        assert!(carbon.relative_residual < 1.0e-10);
+        let dissolved_c: f64 = solution
+            .species
+            .iter()
+            .filter(|item| matches!(item.id.as_str(), "CO2(aq)" | "HCO3-" | "CO3-2"))
+            .map(|item| item.amount_mol)
+            .sum();
+        let closure = (dissolved_c + gas.final_amount_mol - amount_mol).abs();
+        assert!(
+            closure < 1.0e-10,
+            "initial {amount_mol} mol: C closure {closure:e}"
+        );
+    }
 }

@@ -1,11 +1,11 @@
 {
-  "schema_version": 6,
+  "schema_version": 7,
   "pack": {
     "id": "damalab-m4-co2-gas-davies-25c",
     "name": "DamaLab M4 CO2 gas/aqueous model (25 C)",
     "version": "1",
     "licence": "GPL-3.0-or-later",
-    "description": "Generated solver-ready CO2 gas/aqueous model selecting phreeqc.dat carbonate species and CO2(g) plus explicit ideal-gas and Davies assumptions. M4 gas stage only.",
+    "description": "Generated solver-ready CO2 gas/aqueous model selecting phreeqc.dat carbonate species and CO2(g), reaction enthalpies from PHREEQC source data, and NASA CEA H2O(L) solvent heat capacity, plus explicit ideal-gas and Davies assumptions.",
     "reference_state": {
       "temperature_k": 298.15,
       "pressure_pa": 100000.0
@@ -26,6 +26,20 @@
       "dataset_id": "usgs-phreeqc-3.8.6-17100",
       "url": "https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz",
       "notes": "Import record: data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml"
+    },
+    {
+      "id": "nasa-cea-v3.3.4",
+      "title": "Imported dataset nasa-cea-v3.3.4",
+      "version": "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)",
+      "licence": "Apache-2.0",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "NASA TP-2002-211556, NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species (2002).",
+      "attribution": "CEA - Chemical Equilibrium with Applications. Copyright (c) 2025, United States Government as represented by the Administrator of the National Aeronautics and Space Administration. Licensed under the Apache License, Version 2.0. Data source: NASA TP-2002-211556. Retain LICENSE.txt and NOTICE.txt.",
+      "upstream_version": "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)",
+      "dataset_id": "nasa-cea-v3.3.4",
+      "url": "https://github.com/nasa/cea",
+      "notes": "Import record: data/imported/nasa-cea-v3.3.4/import-record.toml"
     },
     {
       "id": "damalab-m4-model-assumptions",
@@ -183,6 +197,14 @@
       "method": "DamaLab M4 PHREEQC CO2 gas curation v1",
       "reason": "Select phreeqc.dat carbonate aqueous species and CO2(g) phase into a validated solver-ready fixed-volume gas-equilibrium model at 298.15 K; source values unchanged and source lines retained.",
       "original_retained": true
+    },
+    {
+      "source": "nasa-cea-v3.3.4",
+      "input_file": "thermo.inp",
+      "input_sha256": "fa7746572952d74e249e818a82a35c113829742fb421a308e167185528884363",
+      "method": "DamaLab M4 NASA CEA H2O(L) heat-capacity evaluation v1",
+      "reason": "Select the NASA CEA thermo.inp H2O(L) polynomial interval and evaluate molar heat capacity at 298.15 K for solvent heat-capacity estimates; source coefficients remain unchanged in the source-faithful pack and source line is retained.",
+      "original_retained": true
     }
   ],
   "equilibrium": {
@@ -267,7 +289,22 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 212,
-        "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; only 298.15 K validated in this M4 gas stage."
+        "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; only 298.15 K validated in this M4 gas stage.",
+        "reaction_enthalpy": {
+          "value": 56358.92733855802,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 212 via delta H = R T^2 ln(10) d(log10 K)/dT for `H2O = OH- + H+`; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
       },
       {
         "reaction": "bicarbonate_formation",
@@ -292,7 +329,22 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 233,
-        "note": "Selected source -analytic expression [107.8871 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage."
+        "note": "Selected source -analytic expression [107.8871 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage.",
+        "reaction_enthalpy": {
+          "value": -3.561,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 233: -delta_h -3.561 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + H+ = HCO3-`; source lacks per-record uncertainty."
+        }
       },
       {
         "reaction": "co2_formation",
@@ -317,7 +369,22 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 240,
-        "note": "Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage."
+        "note": "Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage.",
+        "reaction_enthalpy": {
+          "value": -5.738,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 240: -delta_h -5.738 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + 2 H+ = CO2 + H2O`; source lacks per-record uncertainty."
+        }
       }
     ],
     "gases": [
@@ -354,10 +421,40 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 1204,
-        "note": "PHREEQC phreeqc.dat phase `CO2(g)` line 1204: CO2(g) = CO2(aq); Selected source -analytic expression [10.5624 -2.3547e-2 -3972.8 0 5.8746e5 1.9194e-5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated."
+        "note": "PHREEQC phreeqc.dat phase `CO2(g)` line 1204: CO2(g) = CO2(aq); Selected source -analytic expression [10.5624 -2.3547e-2 -3972.8 0 5.8746e5 1.9194e-5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+        "reaction_enthalpy": {
+          "value": -4.776,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 1204: -delta_h -4.776 kcal retained as reaction enthalpy at 298.15 K for `CO2(g) = CO2(aq)`; source lacks per-record uncertainty."
+        }
       }
     ],
+    "solvent_heat_capacity": {
+      "value": 75.35055745293062,
+      "unit": "J/(mol*K)",
+      "uncertainty": {
+        "kind": "not_stated"
+      },
+      "temperature_range": {
+        "kind": "valid",
+        "min_k": 273.15,
+        "max_k": 373.15
+      },
+      "source": "nasa-cea-v3.3.4",
+      "accuracy": "unknown",
+      "note": "Evaluated at 298.15 K from NASA CEA thermo.inp H2O(L) (species line 12481, interval line 12483, range [273.15, 373.15] K, reference `Liquid. Cox,1989. Haar,1984. Keenan,1984. Stimson,1969.`) as Cp = R sum c_i T^e_i with R = 8.314462618 J/(mol K), coefficients [1326371304.0, -24482953.88, 187942.8776, -767.899505, 1.761556813, -0.002151167128, 1.092570813e-6], exponents [-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0]. Solute partial molar heat capacities are not included."
+    },
     "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage.",
-    "note": "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume."
+    "note": "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume. Reaction enthalpies are retained from PHREEQC -delta_h or derived from the PHREEQC analytical logK expression; solvent H2O(L) molar heat capacity is evaluated from NASA CEA thermo.inp at 298.15 K."
   }
 }

@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
-use sim_core::equilibrium::{EquilibriumSolution, solve_equilibrium};
+use sim_core::equilibrium::{EquilibriumSolution, HeatMode, solve_equilibrium};
 use sim_data::{ActivityModelRecord, DataPack, build_aqueous_input_full, prepare_equilibrium_pack};
 
 /// Equilibrium scenario schema version.
@@ -30,6 +30,9 @@ pub struct EquilibriumScenario {
     /// Optional fixed-volume ideal-gas headspace.
     #[serde(default)]
     pub gas_phase: Option<GasPhaseScenario>,
+    /// Optional heat-exchange settings (default isothermal).
+    #[serde(default)]
+    pub heat: Option<HeatScenario>,
 }
 
 /// Fixed-volume gas phase specification.
@@ -51,6 +54,40 @@ pub struct InitialGas {
     pub gas: String,
     /// Initial amount in moles.
     pub amount_mol: f64,
+}
+
+/// Heat-exchange mode name in scenario files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeatModeScenario {
+    /// Constant-temperature calculation (default).
+    Isothermal,
+    /// Adiabatic temperature estimate.
+    Adiabatic,
+    /// Lumped heat loss to a room over a duration.
+    Lossy,
+}
+
+fn default_heat_mode() -> HeatModeScenario {
+    HeatModeScenario::Isothermal
+}
+
+/// Optional heat-calculation settings for a scenario.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeatScenario {
+    /// Heat mode: `isothermal`, `adiabatic`, or `lossy`.
+    #[serde(default = "default_heat_mode")]
+    pub mode: HeatModeScenario,
+    /// Room temperature in kelvin (required for `lossy`).
+    #[serde(default)]
+    pub room_temperature_k: Option<f64>,
+    /// Lumped heat-loss coefficient in W/K (required for `lossy`).
+    #[serde(default)]
+    pub heat_loss_coefficient_w_per_k: Option<f64>,
+    /// Duration of heat loss in seconds (required for `lossy`).
+    #[serde(default)]
+    pub duration_s: Option<f64>,
 }
 
 /// One neutral reagent addition.
@@ -109,6 +146,56 @@ fn scenario_initial_solids(scenario: &EquilibriumScenario) -> Result<Vec<(String
     Ok(solids)
 }
 
+fn scenario_heat_mode(scenario: &EquilibriumScenario) -> Result<HeatMode, String> {
+    let Some(heat) = &scenario.heat else {
+        return Ok(HeatMode::Isothermal);
+    };
+    match heat.mode {
+        HeatModeScenario::Isothermal => {
+            if heat.room_temperature_k.is_some()
+                || heat.heat_loss_coefficient_w_per_k.is_some()
+                || heat.duration_s.is_some()
+            {
+                return Err(
+                    "heat.room_temperature_k, heat_loss_coefficient_w_per_k, and duration_s require mode = \"lossy\""
+                        .to_owned(),
+                );
+            }
+            Ok(HeatMode::Isothermal)
+        }
+        HeatModeScenario::Adiabatic => {
+            if heat.room_temperature_k.is_some()
+                || heat.heat_loss_coefficient_w_per_k.is_some()
+                || heat.duration_s.is_some()
+            {
+                return Err(
+                    "heat.room_temperature_k, heat_loss_coefficient_w_per_k, and duration_s require mode = \"lossy\""
+                        .to_owned(),
+                );
+            }
+            Ok(HeatMode::Adiabatic)
+        }
+        HeatModeScenario::Lossy => {
+            let room_temperature_k = heat.room_temperature_k.ok_or_else(|| {
+                "heat.room_temperature_k is required when heat.mode = \"lossy\"".to_owned()
+            })?;
+            let heat_loss_coefficient_w_per_k =
+                heat.heat_loss_coefficient_w_per_k.ok_or_else(|| {
+                    "heat.heat_loss_coefficient_w_per_k is required when heat.mode = \"lossy\""
+                        .to_owned()
+                })?;
+            let duration_s = heat.duration_s.ok_or_else(|| {
+                "heat.duration_s is required when heat.mode = \"lossy\"".to_owned()
+            })?;
+            Ok(HeatMode::HeatLoss {
+                room_temperature_k,
+                heat_loss_coefficient_w_per_k,
+                duration_s,
+            })
+        }
+    }
+}
+
 /// Run an equilibrium scenario against a curated data pack.
 pub fn run_equilibrium_scenario(
     scenario: &EquilibriumScenario,
@@ -137,7 +224,7 @@ pub fn run_equilibrium_scenario(
     } else {
         (0.0, Vec::new())
     };
-    let input = build_aqueous_input_full(
+    let mut input = build_aqueous_input_full(
         scenario.temperature_k,
         scenario.pressure_pa,
         scenario.water_mass_kg,
@@ -146,6 +233,7 @@ pub fn run_equilibrium_scenario(
         gas_volume_m3,
         &initial_gases,
     )?;
+    input.heat_mode = scenario_heat_mode(scenario)?;
     solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input)
         .map_err(|error| format!("equilibrium calculation failed: {error}"))
 }
@@ -198,7 +286,7 @@ pub fn format_equilibrium_report(
     let _ = writeln!(out, "standard state: {}", solution.standard_state_note);
     let _ = writeln!(
         out,
-        "assumptions: ideal mole-fraction water activity; pure solid phases use unit activity; ideal gas in a fixed-volume headspace with f = p/(1 bar), no Peng-Robinson nonideality and no water vapour; redox, heat and kinetics are not included in this stage"
+        "assumptions: ideal mole-fraction water activity; pure solid phases use unit activity; ideal gas in a fixed-volume headspace with f = p/(1 bar), no Peng-Robinson nonideality and no water vapour; redox is equilibrium-only with no kinetic rate laws (timing Unknown); heat is calculated from sourced enthalpies and solvent heat capacity when complete, with explicit mode below"
     );
     let _ = writeln!(
         out,
@@ -239,6 +327,37 @@ pub fn format_equilibrium_report(
                 "  initial gas: {} = {} mol",
                 component.gas, component.amount_mol
             );
+        }
+    }
+    if let Some(heat) = &scenario.heat {
+        let _ = writeln!(out, "  heat mode = {:?}", heat.mode);
+    }
+
+    if let Some(equilibrium) = &pack.equilibrium
+        && !equilibrium.redox_couples.is_empty()
+    {
+        let _ = writeln!(out, "redox couples:");
+        for couple in &equilibrium.redox_couples {
+            let status = match couple.status {
+                sim_data::RedoxCoupleStatus::Enabled => "enabled",
+                sim_data::RedoxCoupleStatus::Disabled => "DISABLED",
+            };
+            let _ = writeln!(
+                out,
+                "  {} [{}] {} | elements: {} | reactions: {}",
+                couple.id,
+                status,
+                couple.name,
+                couple.elements.join(", "),
+                if couple.reaction_ids.is_empty() {
+                    "none".to_owned()
+                } else {
+                    couple.reaction_ids.join(", ")
+                }
+            );
+            if let Some(note) = &couple.note {
+                let _ = writeln!(out, "    note: {note}");
+            }
         }
     }
 
@@ -368,6 +487,62 @@ pub fn format_equilibrium_report(
         }
     }
 
+    let _ = writeln!(out, "heat:");
+    if let Some(heat) = &solution.heat {
+        let mode = match &heat.mode {
+            HeatMode::Isothermal => "isothermal".to_owned(),
+            HeatMode::Adiabatic => "adiabatic".to_owned(),
+            HeatMode::HeatLoss {
+                room_temperature_k,
+                heat_loss_coefficient_w_per_k,
+                duration_s,
+            } => format!(
+                "lossy (room {room_temperature_k} K, coefficient {heat_loss_coefficient_w_per_k} W/K, duration {duration_s} s)"
+            ),
+        };
+        let _ = writeln!(out, "  mode = {mode}");
+        let _ = writeln!(
+            out,
+            "  system delta H = {:.6} J (final - initial)",
+            heat.delta_h_j
+        );
+        let _ = writeln!(
+            out,
+            "  heat released at constant T = {:.6} J (positive = exothermic)",
+            heat.heat_released_isothermal_j
+        );
+        match heat.heat_capacity_j_per_k {
+            Some(capacity) => {
+                let _ = writeln!(out, "  modelled heat capacity = {capacity:.6} J/K");
+            }
+            None => {
+                let _ = writeln!(out, "  modelled heat capacity = unavailable");
+            }
+        }
+        match heat.estimated_final_temperature_k {
+            Some(temperature) => {
+                let _ = writeln!(out, "  estimated final temperature = {temperature:.6} K");
+            }
+            None => {
+                let _ = writeln!(out, "  estimated final temperature = unavailable");
+            }
+        }
+        let _ = writeln!(out, "  heat accuracy = {}", heat.accuracy.as_str());
+        if let Some(note) = &heat.note {
+            let _ = writeln!(out, "  note: {note}");
+        }
+        let _ = writeln!(
+            out,
+            "  heat assumptions: constant reaction enthalpy and solvent-only heat capacity at 298.15 K; solute partial molar heat capacities not included; adiabatic/lossy estimates do not re-solve equilibrium at the shifted temperature"
+        );
+    } else {
+        let reason = solution
+            .heat_unavailable_reason
+            .as_deref()
+            .unwrap_or("thermochemical data are incomplete");
+        let _ = writeln!(out, "  unavailable: {reason}");
+    }
+
     if !solution.phases.is_empty() {
         let _ = writeln!(out, "solid phases:");
         let _ = writeln!(
@@ -494,6 +669,7 @@ mod tests {
             accuracy: AccuracyLabel::Unknown,
             source_line: None,
             note: Some("Synthetic test constant; not scientific data.".to_owned()),
+            reaction_enthalpy: None,
         };
         DataPack {
             schema_version: sim_data::SUPPORTED_SCHEMA_VERSION,
@@ -537,6 +713,8 @@ mod tests {
                 water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
                 phases: Vec::new(),
                 gases: Vec::new(),
+                redox_couples: Vec::new(),
+                solvent_heat_capacity: None,
                 log_k_models: vec![
                     log_k("water_autoprotolysis", -14.0),
                     log_k("weak_acid_dissociation", -5.0),
@@ -558,6 +736,7 @@ mod tests {
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
             gas_phase: None,
+            heat: None,
             additions: vec![ReagentAddition {
                 formula: "CH2O2".to_owned(),
                 amount_mol: 0.01,
@@ -606,6 +785,7 @@ mod tests {
                 water_mass_kg: 1.0,
                 initial_solids: Vec::new(),
                 gas_phase: None,
+                heat: None,
                 additions: if amount > 0.0 {
                     vec![ReagentAddition {
                         formula: "HCl".to_owned(),
@@ -650,6 +830,7 @@ mod tests {
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
             gas_phase: None,
+            heat: None,
             additions: vec![ReagentAddition {
                 formula: "HCl".to_owned(),
                 amount_mol: 0.6,
@@ -679,6 +860,7 @@ mod tests {
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
             gas_phase: None,
+            heat: None,
             additions: vec![
                 ReagentAddition {
                     formula: "HCl".to_owned(),
@@ -717,6 +899,7 @@ mod tests {
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
             gas_phase: None,
+            heat: None,
             additions: vec![ReagentAddition {
                 formula: "NaOH".to_owned(),
                 amount_mol: 0.001,
@@ -744,6 +927,7 @@ mod tests {
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
             gas_phase: None,
+            heat: None,
             additions: vec![ReagentAddition {
                 formula: "CH3COOH".to_owned(),
                 amount_mol: 0.1,

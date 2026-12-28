@@ -188,6 +188,44 @@ impl DataBrowserState {
                             ),
                         ));
                     }
+                    if let Some(capacity) = &equilibrium.solvent_heat_capacity {
+                        let kind = "equilibrium_heat_capacity";
+                        *counts.entry(kind).or_insert(0) += 1;
+                        records.push((
+                            kind.to_owned(),
+                            format!(
+                                "solvent heat capacity: {} {}",
+                                capacity.value,
+                                capacity.unit.symbol()
+                            ),
+                            format!(
+                                "source {} | accuracy {} | note: {}",
+                                capacity.source,
+                                capacity.accuracy.as_str(),
+                                capacity.note.as_deref().unwrap_or("")
+                            ),
+                        ));
+                    }
+                    for couple in &equilibrium.redox_couples {
+                        let kind = "equilibrium_redox_couple";
+                        *counts.entry(kind).or_insert(0) += 1;
+                        records.push((
+                            kind.to_owned(),
+                            format!("{} ({:?})", couple.id, couple.status),
+                            format!(
+                                "{} | elements {} | reactions {} | source {} | note: {}",
+                                couple.name,
+                                couple.elements.join(", "),
+                                if couple.reaction_ids.is_empty() {
+                                    "none".to_owned()
+                                } else {
+                                    couple.reaction_ids.join(", ")
+                                },
+                                couple.source,
+                                couple.note.as_deref().unwrap_or("")
+                            ),
+                        ));
+                    }
                     records.push((
                         "equilibrium_model".to_owned(),
                         equilibrium.name.clone(),
@@ -222,7 +260,7 @@ impl DataBrowserState {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.heading("Data Browser");
         ui.label(
-            "Embedded validated generated packs (schema v6) from the approved imported datasets.",
+            "Embedded validated generated packs (schema v7) from the approved imported datasets.",
         );
         ui.separator();
         let mut selected_label = EMBEDDED_PACKS[self.selected].label;

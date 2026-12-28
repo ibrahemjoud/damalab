@@ -23,7 +23,7 @@ pub use digest::{is_sha256_hex, sha256_hex};
 pub use equilibrium::{
     EquilibriumSourceSummary, PreparedEquilibrium, build_aqueous_input, build_aqueous_input_full,
     build_aqueous_input_with_solids, curate_m3_equilibrium_pack, curate_m4_agcl_pack,
-    curate_m4_co2_gas_pack, prepare_equilibrium_pack,
+    curate_m4_co2_gas_pack, curate_m4_fe_o2_redox_pack, prepare_equilibrium_pack,
 };
 pub use formula::{Formula, FormulaError, atomic_number, element_symbol};
 pub use iaea::{IaeaGroundStateDataset, IaeaGroundStateNuclide, parse_iaea_ground_states};
@@ -41,10 +41,10 @@ pub use phreeqc::parse_phreeqc;
 pub use schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, Derivation, DerivationInput, ElementRecord,
     EquilibriumGasRecord, EquilibriumLogKRecord, EquilibriumModel, EquilibriumPhaseRecord,
-    EquilibriumValue, Log10KModelRecord, Origin, OriginalValue, PackMetadata, Phase, PropertyKind,
-    Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord, ReferenceState,
-    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
-    Uncertainty, WaterActivityModelRecord,
+    EquilibriumRedoxCoupleRecord, EquilibriumValue, Log10KModelRecord, Origin, OriginalValue,
+    PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
+    ReactionRecord, RedoxCoupleStatus, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
+    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
 };
 pub use units::{Dimension, Unit};
 pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};

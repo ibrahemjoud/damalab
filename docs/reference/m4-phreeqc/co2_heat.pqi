@@ -1,0 +1,26 @@
+SELECTED_OUTPUT 1
+    -file co2_heat.tsv
+    -reset false
+    -high_precision true
+    -pH true
+    -ionic_strength true
+    -water true
+    -totals C
+    -molalities H+ OH- CO2 HCO3- CO3-2
+    -gases CO2(g)
+USER_PUNCH 1
+    -headings h_OH_kJ h_HCO3_kJ h_CO2_kJ dh_CO2g_kJ total_enthalpy_kJ
+    -start
+    10 PUNCH DELTA_H_SPECIES("OH-"), DELTA_H_SPECIES("HCO3-"), DELTA_H_SPECIES("CO2"), DELTA_H_PHASE("CO2(g)"), TOT("water")*(MOL("OH-")*DELTA_H_SPECIES("OH-") + MOL("HCO3-")*DELTA_H_SPECIES("HCO3-") + MOL("CO2")*DELTA_H_SPECIES("CO2")) + GAS("CO2(g)")*(DELTA_H_SPECIES("CO2")-DELTA_H_PHASE("CO2(g)"))
+    -end
+SOLUTION 1
+    units mol/kgw
+    temp 25
+    pH 7 charge
+    water 1
+GAS_PHASE 1
+    -fixed_volume
+    -volume 1
+    -temperature 25
+    CO2(g) 0.244632
+END

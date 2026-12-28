@@ -146,6 +146,10 @@ pub struct AqueousSpecies {
     pub composition: BTreeMap<String, u32>,
     /// True for the solvent species.
     pub is_solvent: bool,
+    /// Standard molar enthalpy in J/mol relative to the declared basis
+    /// species gauge (basis species enthalpy = 0), when complete source
+    /// data allow it to be derived.
+    pub standard_enthalpy_j_per_mol: Option<f64>,
 }
 
 /// One independent homogeneous reaction with its `log10 K(T)` model.
@@ -186,6 +190,9 @@ pub struct SolidPhase {
     pub temperature_range: (f64, f64),
     /// Weakest accuracy label among the phase's data inputs.
     pub accuracy: AccuracyLabel,
+    /// Standard molar enthalpy in J/mol relative to the basis-species gauge,
+    /// derived from the dissolution reaction enthalpy, when available.
+    pub standard_enthalpy_j_per_mol: Option<f64>,
 }
 
 /// One pure ideal-gas component in a fixed-volume gas phase.
@@ -211,6 +218,9 @@ pub struct GasSpecies {
     pub temperature_range: (f64, f64),
     /// Weakest accuracy label among the gas data inputs.
     pub accuracy: AccuracyLabel,
+    /// Standard molar enthalpy in J/mol relative to the basis-species gauge,
+    /// derived from the dissolution reaction enthalpy, when available.
+    pub standard_enthalpy_j_per_mol: Option<f64>,
 }
 
 /// Validated aqueous equilibrium model independent of any data-pack format.
@@ -234,6 +244,8 @@ pub struct AqueousModel {
     pub solvent_index: usize,
     /// Solvent molar mass in kg/mol.
     pub solvent_molar_mass_kg_per_mol: f64,
+    /// Solvent molar heat capacity in J/(mol*K) at 298.15 K, when sourced.
+    pub solvent_molar_heat_capacity_j_per_mol_k: Option<f64>,
     /// Weakest accuracy label among the model's data inputs.
     pub accuracy: AccuracyLabel,
     /// Standard-state and convention notes from the data pack.
@@ -253,6 +265,7 @@ impl AqueousModel {
         basis_species: Vec<usize>,
         solvent_index: usize,
         solvent_molar_mass_kg_per_mol: f64,
+        solvent_molar_heat_capacity_j_per_mol_k: Option<f64>,
         accuracy: AccuracyLabel,
         standard_state_note: String,
     ) -> Result<Self, EquilibriumError> {
@@ -274,6 +287,13 @@ impl AqueousModel {
         if !solvent_molar_mass_kg_per_mol.is_finite() || solvent_molar_mass_kg_per_mol <= 0.0 {
             return Err(EquilibriumError::InvalidModel(
                 "solvent molar mass must be finite and positive".to_owned(),
+            ));
+        }
+        if let Some(capacity) = solvent_molar_heat_capacity_j_per_mol_k
+            && (!capacity.is_finite() || capacity <= 0.0)
+        {
+            return Err(EquilibriumError::InvalidModel(
+                "solvent molar heat capacity must be finite and positive".to_owned(),
             ));
         }
         if standard_state_note.trim().is_empty() {
@@ -611,10 +631,33 @@ impl AqueousModel {
             basis_species,
             solvent_index,
             solvent_molar_mass_kg_per_mol,
+            solvent_molar_heat_capacity_j_per_mol_k,
             accuracy,
             standard_state_note,
         };
         // Verify that the standard-state potential equations are solvable.
+        if model
+            .species
+            .iter()
+            .filter_map(|item| item.standard_enthalpy_j_per_mol)
+            .chain(
+                model
+                    .phases
+                    .iter()
+                    .filter_map(|item| item.standard_enthalpy_j_per_mol),
+            )
+            .chain(
+                model
+                    .gases
+                    .iter()
+                    .filter_map(|item| item.standard_enthalpy_j_per_mol),
+            )
+            .any(|value| !value.is_finite())
+        {
+            return Err(EquilibriumError::InvalidModel(
+                "standard enthalpies must be finite when present".to_owned(),
+            ));
+        }
         let potentials = model.standard_potentials(STANDARD_TEMPERATURE_K)?;
         let _ = model.phase_standard_potentials(STANDARD_TEMPERATURE_K, &potentials)?;
         let _ = model.gas_standard_potentials(STANDARD_TEMPERATURE_K, &potentials)?;
@@ -915,6 +958,54 @@ fn temperature_in_range(temperature_k: f64, min_k: f64, max_k: f64) -> bool {
     temperature_k.is_finite() && temperature_k >= min_k - 1.0e-9 && temperature_k <= max_k + 1.0e-9
 }
 
+/// Heat-exchange mode requested for an equilibrium calculation.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum HeatMode {
+    /// Constant-temperature calculation; report reaction enthalpy at the
+    /// input temperature and heat released to the surroundings.
+    #[default]
+    Isothermal,
+    /// Adiabatic estimate: reaction enthalpy warms/cools the system using
+    /// the modelled heat capacity only (no heat exchange with surroundings).
+    Adiabatic,
+    /// Lumped Newton-cooling estimate toward a room temperature after the
+    /// instantaneous adiabatic temperature change.
+    HeatLoss {
+        /// Room/surroundings temperature in kelvin.
+        room_temperature_k: f64,
+        /// Lumped heat-loss coefficient in W/K.
+        heat_loss_coefficient_w_per_k: f64,
+        /// Duration over which heat loss acts, in seconds.
+        duration_s: f64,
+    },
+}
+
+/// Reaction heat result for a solved equilibrium state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeatResult {
+    /// Requested heat mode.
+    pub mode: HeatMode,
+    /// Enthalpy change of the system from the specified initial state to the
+    /// equilibrium state, in joules.
+    pub delta_h_j: f64,
+    /// Heat released to the surroundings at constant temperature, `-delta_h_j`,
+    /// in joules (positive for exothermic change).
+    pub heat_released_isothermal_j: f64,
+    /// Total modelled heat capacity in J/K (`solvent moles * solvent molar
+    /// heat capacity`), or `None` when the solvent heat capacity is not
+    /// available.
+    pub heat_capacity_j_per_k: Option<f64>,
+    /// Estimated final temperature in kelvin for the requested mode when it
+    /// can be calculated, or `None` when the heat capacity is unavailable or
+    /// the estimate is invalid.
+    pub estimated_final_temperature_k: Option<f64>,
+    /// Accuracy label of the heat result.
+    pub accuracy: AccuracyLabel,
+    /// Note explaining an unavailable temperature estimate or modelling
+    /// restriction.
+    pub note: Option<String>,
+}
+
 /// Input state for one equilibrium calculation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EquilibriumInput {
@@ -933,6 +1024,8 @@ pub struct EquilibriumInput {
     pub gas_volume_m3: f64,
     /// Initial amounts of gas components in the headspace, in moles.
     pub initial_gases_mol: BTreeMap<String, f64>,
+    /// Heat-exchange mode requested for this calculation.
+    pub heat_mode: HeatMode,
 }
 
 impl EquilibriumInput {
@@ -947,6 +1040,7 @@ impl EquilibriumInput {
             initial_solids_mol: BTreeMap::new(),
             gas_volume_m3: 0.0,
             initial_gases_mol: BTreeMap::new(),
+            heat_mode: HeatMode::Isothermal,
         }
     }
 }
@@ -1083,6 +1177,11 @@ pub struct EquilibriumSolution {
     pub phases: Vec<PhaseResult>,
     /// Fixed-volume gas phase result, when a gas phase is present.
     pub gas_phase: Option<GasPhaseResult>,
+    /// Reaction heat result when enthalpy and heat-capacity data are complete
+    /// enough for the requested calculation.
+    pub heat: Option<HeatResult>,
+    /// Reason why heat could not be calculated, when it is unavailable.
+    pub heat_unavailable_reason: Option<String>,
     /// Species excluded because an element they contain has zero input total.
     pub excluded_species: Vec<String>,
     /// Relative Gibbs energy `G/(RT)` in the chosen standard-state gauge.
@@ -1630,6 +1729,30 @@ fn validate_input(
             return Err(EquilibriumError::InvalidInput(format!(
                 "unknown initial gas `{gas_id}`"
             )));
+        }
+    }
+    match &input.heat_mode {
+        HeatMode::Isothermal | HeatMode::Adiabatic => {}
+        HeatMode::HeatLoss {
+            room_temperature_k,
+            heat_loss_coefficient_w_per_k,
+            duration_s,
+        } => {
+            if !room_temperature_k.is_finite() || *room_temperature_k <= 0.0 {
+                return Err(EquilibriumError::InvalidInput(format!(
+                    "room temperature must be finite and positive, got {room_temperature_k} K"
+                )));
+            }
+            if !heat_loss_coefficient_w_per_k.is_finite() || *heat_loss_coefficient_w_per_k < 0.0 {
+                return Err(EquilibriumError::InvalidInput(format!(
+                    "heat-loss coefficient must be finite and non-negative, got {heat_loss_coefficient_w_per_k} W/K"
+                )));
+            }
+            if !duration_s.is_finite() || *duration_s < 0.0 {
+                return Err(EquilibriumError::InvalidInput(format!(
+                    "heat-loss duration must be finite and non-negative, got {duration_s} s"
+                )));
+            }
         }
     }
     Ok(())
@@ -2558,6 +2681,219 @@ fn diagnostics(
     })
 }
 
+fn compute_heat(
+    model: &AqueousModel,
+    input: &EquilibriumInput,
+    system: &ActiveSystem,
+    species_results: &[SpeciesResult],
+    phase_results: &[PhaseResult],
+    gas_phase: Option<&GasPhaseResult>,
+) -> Result<(Option<HeatResult>, Option<String>), EquilibriumError> {
+    if input
+        .added_elements_mol
+        .values()
+        .any(|amount| *amount > 0.0)
+    {
+        return Ok((
+            None,
+            Some(
+                "initial reagent additions are specified only as element totals; their initial species and enthalpies are not defined, so reaction heat is not calculated (use explicit initial solids/gases or solvent-only input)"
+                    .to_owned(),
+            ),
+        ));
+    }
+    let mut final_species_enthalpy_j = 0.0_f64;
+    for (local, &original_index) in system.active_species.iter().enumerate() {
+        let species = &model.species[original_index];
+        let Some(enthalpy) = species.standard_enthalpy_j_per_mol else {
+            return Ok((
+                None,
+                Some(format!(
+                    "standard enthalpy is unavailable for active aqueous species `{}`",
+                    species.id
+                )),
+            ));
+        };
+        final_species_enthalpy_j += species_results[local].amount_mol * enthalpy;
+    }
+    let mut initial_enthalpy_j = 0.0_f64;
+    for (phase_id, amount) in &input.initial_solids_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        let Some(phase) = model.phases.iter().find(|phase| phase.id == *phase_id) else {
+            return Err(EquilibriumError::InvalidModel(format!(
+                "unknown initial solid `{phase_id}` in heat calculation"
+            )));
+        };
+        let Some(enthalpy) = phase.standard_enthalpy_j_per_mol else {
+            return Ok((
+                None,
+                Some(format!(
+                    "standard enthalpy is unavailable for initial solid phase `{phase_id}`"
+                )),
+            ));
+        };
+        initial_enthalpy_j += *amount * enthalpy;
+    }
+    for (gas_id, amount) in &input.initial_gases_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        let Some(gas) = model.gases.iter().find(|gas| gas.id == *gas_id) else {
+            return Err(EquilibriumError::InvalidModel(format!(
+                "unknown initial gas `{gas_id}` in heat calculation"
+            )));
+        };
+        let Some(enthalpy) = gas.standard_enthalpy_j_per_mol else {
+            return Ok((
+                None,
+                Some(format!(
+                    "standard enthalpy is unavailable for initial gas component `{gas_id}`"
+                )),
+            ));
+        };
+        initial_enthalpy_j += *amount * enthalpy;
+    }
+    let mut final_phase_enthalpy_j = 0.0_f64;
+    for result in phase_results {
+        if result.final_amount_mol <= 0.0 {
+            continue;
+        }
+        let Some(phase) = model.phases.iter().find(|phase| phase.id == result.id) else {
+            return Err(EquilibriumError::InvalidModel(format!(
+                "phase `{}` missing from model during heat calculation",
+                result.id
+            )));
+        };
+        let Some(enthalpy) = phase.standard_enthalpy_j_per_mol else {
+            return Ok((
+                None,
+                Some(format!(
+                    "standard enthalpy is unavailable for solid phase `{}`",
+                    phase.id
+                )),
+            ));
+        };
+        final_phase_enthalpy_j += result.final_amount_mol * enthalpy;
+    }
+    let mut final_gas_enthalpy_j = 0.0_f64;
+    if let Some(phase) = gas_phase {
+        for component in &phase.components {
+            if component.final_amount_mol <= 0.0 {
+                continue;
+            }
+            let Some(gas) = model.gases.iter().find(|gas| gas.id == component.id) else {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "gas `{}` missing from model during heat calculation",
+                    component.id
+                )));
+            };
+            let Some(enthalpy) = gas.standard_enthalpy_j_per_mol else {
+                return Ok((
+                    None,
+                    Some(format!(
+                        "standard enthalpy is unavailable for gas component `{}`",
+                        gas.id
+                    )),
+                ));
+            };
+            final_gas_enthalpy_j += component.final_amount_mol * enthalpy;
+        }
+    }
+    let final_enthalpy_j = final_species_enthalpy_j + final_phase_enthalpy_j + final_gas_enthalpy_j;
+    let delta_h_j = final_enthalpy_j - initial_enthalpy_j;
+    if !delta_h_j.is_finite() {
+        return Err(EquilibriumError::Numerical(
+            "heat calculation produced a non-finite enthalpy change".to_owned(),
+        ));
+    }
+    let solvent_moles = species_results[system.solvent_local].amount_mol;
+    let heat_capacity_j_per_k = model
+        .solvent_molar_heat_capacity_j_per_mol_k
+        .map(|capacity| capacity * solvent_moles)
+        .filter(|capacity| capacity.is_finite() && *capacity > 0.0);
+    let (estimated_final_temperature_k, note) = match &input.heat_mode {
+        HeatMode::Isothermal => (Some(input.temperature_k), None),
+        HeatMode::Adiabatic => {
+            if let Some(capacity) = heat_capacity_j_per_k {
+                let estimate = input.temperature_k - delta_h_j / capacity;
+                if estimate.is_finite() && estimate > 0.0 {
+                    (Some(estimate), None)
+                } else {
+                    (
+                        None,
+                        Some(
+                            "adiabatic temperature estimate was non-finite or non-positive and was rejected"
+                                .to_owned(),
+                        ),
+                    )
+                }
+            } else {
+                (
+                    None,
+                    Some(
+                        "solvent molar heat capacity is unavailable; adiabatic temperature estimate cannot be calculated"
+                            .to_owned(),
+                    ),
+                )
+            }
+        }
+        HeatMode::HeatLoss {
+            room_temperature_k,
+            heat_loss_coefficient_w_per_k,
+            duration_s,
+        } => {
+            if let Some(capacity) = heat_capacity_j_per_k {
+                let adiabatic = input.temperature_k - delta_h_j / capacity;
+                if adiabatic.is_finite() && adiabatic > 0.0 {
+                    let decay = (-heat_loss_coefficient_w_per_k * duration_s / capacity).exp();
+                    let estimate = room_temperature_k + (adiabatic - room_temperature_k) * decay;
+                    if estimate.is_finite() && estimate > 0.0 {
+                        (Some(estimate), None)
+                    } else {
+                        (
+                            None,
+                            Some(
+                                "heat-loss temperature estimate was non-finite or non-positive and was rejected"
+                                    .to_owned(),
+                            ),
+                        )
+                    }
+                } else {
+                    (
+                        None,
+                        Some(
+                            "adiabatic temperature estimate was non-finite or non-positive and was rejected"
+                                .to_owned(),
+                        ),
+                    )
+                }
+            } else {
+                (
+                    None,
+                    Some(
+                        "solvent molar heat capacity is unavailable; heat-loss temperature estimate cannot be calculated"
+                            .to_owned(),
+                    ),
+                )
+            }
+        }
+    };
+    Ok((
+        Some(HeatResult {
+            mode: input.heat_mode.clone(),
+            delta_h_j,
+            heat_released_isothermal_j: -delta_h_j,
+            heat_capacity_j_per_k,
+            estimated_final_temperature_k,
+            accuracy: model.accuracy,
+            note,
+        }),
+        None,
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn finalize_solution(
     model: &AqueousModel,
@@ -2769,6 +3105,15 @@ fn finalize_solution(
         None
     };
 
+    let (mut heat, heat_unavailable_reason) = compute_heat(
+        model,
+        input,
+        system,
+        &species_results,
+        &phase_results,
+        gas_phase.as_ref(),
+    )?;
+
     let mut accuracy = model.accuracy.weakest(activity.accuracy());
     let mut warnings = Vec::new();
     if let Some(threshold) = activity.ionic_strength_warning_threshold()
@@ -2788,6 +3133,14 @@ fn finalize_solution(
                 .to_owned(),
         );
     }
+    if let Some(result) = &mut heat {
+        let mut heat_accuracy = accuracy;
+        if !matches!(result.mode, HeatMode::Isothermal) {
+            heat_accuracy = heat_accuracy.weakest(AccuracyLabel::Estimated);
+        }
+        result.accuracy = heat_accuracy;
+        accuracy = accuracy.weakest(heat_accuracy);
+    }
 
     Ok(EquilibriumSolution {
         temperature_k: input.temperature_k,
@@ -2799,6 +3152,8 @@ fn finalize_solution(
         species: species_results,
         phases: phase_results,
         gas_phase,
+        heat,
+        heat_unavailable_reason,
         excluded_species,
         gibbs_energy_over_rt,
         iterations,
@@ -2957,6 +3312,7 @@ mod tests {
                 charge: 0,
                 composition: BTreeMap::from([("H".to_owned(), 2), ("O".to_owned(), 1)]),
                 is_solvent: true,
+                standard_enthalpy_j_per_mol: None,
             },
             AqueousSpecies {
                 id: "H+".to_owned(),
@@ -2964,6 +3320,7 @@ mod tests {
                 charge: 1,
                 composition: BTreeMap::from([("H".to_owned(), 1)]),
                 is_solvent: false,
+                standard_enthalpy_j_per_mol: None,
             },
             AqueousSpecies {
                 id: "OH-".to_owned(),
@@ -2971,6 +3328,7 @@ mod tests {
                 charge: -1,
                 composition: BTreeMap::from([("O".to_owned(), 1), ("H".to_owned(), 1)]),
                 is_solvent: false,
+                standard_enthalpy_j_per_mol: None,
             },
         ];
         let mut reactions = vec![ReactionEquilibrium {
@@ -2988,6 +3346,7 @@ mod tests {
                 charge: -1,
                 composition: BTreeMap::from([("Cl".to_owned(), 1)]),
                 is_solvent: false,
+                standard_enthalpy_j_per_mol: None,
             });
             species.push(AqueousSpecies {
                 id: "HCl".to_owned(),
@@ -2995,6 +3354,7 @@ mod tests {
                 charge: 0,
                 composition: BTreeMap::from([("H".to_owned(), 1), ("Cl".to_owned(), 1)]),
                 is_solvent: false,
+                standard_enthalpy_j_per_mol: None,
             });
             basis.push(3);
             reactions.push(ReactionEquilibrium {
@@ -3015,6 +3375,7 @@ mod tests {
             basis,
             0,
             0.018_016,
+            None,
             AccuracyLabel::Unknown,
             "Synthetic fixture standard state: 1 mol/kg aqueous, 1 bar, ideal mole-fraction water activity"
                 .to_owned(),

@@ -23,7 +23,8 @@ Usage:
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
   damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <chnosz-import-record> <chnosz-root-dir> <output.json>
   damalab-cli curate m4-agcl <wateq4f-source-pack.json> <output.json>
-  damalab-cli curate m4-co2-gas <phreeqc-source-pack.json> <output.json>
+  damalab-cli curate m4-co2-gas <phreeqc-source-pack.json> <nasa-thermo-source-pack.json> <output.json>
+  damalab-cli curate m4-fe-o2-redox <phreeqc-source-pack.json> <output.json>
   damalab-cli schema
   damalab-cli schema import-record
   damalab-cli help
@@ -85,11 +86,14 @@ fn main() -> ExitCode {
             output_path,
         ] => curate_equilibrium_m3(source_path, chnosz_record, chnosz_root, output_path),
         ["curate", "m4-agcl", source_path, output_path] => curate_m4_agcl(source_path, output_path),
-        ["curate", "m4-co2-gas", source_path, output_path] => curate_simple(
+        ["curate", "m4-co2-gas", source_path, nasa_path, output_path] => {
+            curate_m4_co2_gas(source_path, nasa_path, output_path)
+        }
+        ["curate", "m4-fe-o2-redox", source_path, output_path] => curate_simple(
             source_path,
             output_path,
-            "m4-co2-gas",
-            sim_data::curate_m4_co2_gas_pack,
+            "m4-fe-o2-redox",
+            sim_data::curate_m4_fe_o2_redox_pack,
         ),
         _ => {
             eprint!("{USAGE}");
@@ -330,6 +334,72 @@ fn curate_equilibrium_m3(
         }
     };
     let text = match pack_to_json(&pack) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let output_path = Path::new(output);
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(
+            "cannot create output directory `{}`: {error}",
+            parent.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = std::fs::write(output_path, text) {
+        eprintln!("cannot write `{output}`: {error}");
+        return ExitCode::FAILURE;
+    }
+    println!("wrote: {output}");
+    ExitCode::SUCCESS
+}
+
+fn curate_m4_co2_gas(source_path: &str, nasa_path: &str, output: &str) -> ExitCode {
+    let source_text = match std::fs::read_to_string(source_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{source_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let source_pack = match sim_data::load_json(&source_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("source pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let nasa_text = match std::fs::read_to_string(nasa_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{nasa_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let nasa_pack = match sim_data::load_json(&nasa_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("NASA thermo source pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::curate_m4_co2_gas_pack(&source_pack, &nasa_pack) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("m4-co2-gas curation failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    write_pack_output(&pack, output)
+}
+
+fn write_pack_output(pack: &sim_data::DataPack, output: &str) -> ExitCode {
+    let text = match pack_to_json(pack) {
         Ok(text) => text,
         Err(error) => {
             eprintln!("{error}");
