@@ -1139,10 +1139,7 @@ fn looks_like_smiles(input: &str) -> bool {
             'C' | 'H' | 'N' | 'O' | 'S' | 'P' | 'F' | 'I' | 'B' | 'c' | 'n' | 'o' | 's' | 'p'
         )
     });
-    if all_organic_letters && trimmed.len() >= 2 && !trimmed.chars().any(|ch| ch.is_ascii_digit()) {
-        return true;
-    }
-    false
+    all_organic_letters && trimmed.len() >= 2 && !trimmed.chars().any(|ch| ch.is_ascii_digit())
 }
 
 /// Probe an external native quantum engine without network access.
