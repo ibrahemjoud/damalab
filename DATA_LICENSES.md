@@ -7,12 +7,14 @@ M1.5 data-foundation implementation authorized: 2026-12-28
 **Status: Approved raw datasets imported.** This repository contains the
 owner-approved, unmodified USGS PHREEQC 3.8.6-17100 files (`phreeqc.dat`,
 `wateq4f.dat`, `pitzer.dat`, `NOTICE`), NASA CEA v3.3.4 files (`thermo.inp`,
-`trans.inp`, `LICENSE.txt`, `NOTICE.txt`), and the IAEA LiveChart
+`trans.inp`, `LICENSE.txt`, `NOTICE.txt`), the IAEA LiveChart
 `ground_states` snapshot (`ground_states.csv`, `IAEA-TERMS-OF-USE.html`,
-`IAEA-LiveChart-API-guide.html`) under `data/imported/`, each with a completed,
-owner-approved `import-record.toml`. DamaLab-generated source-model packs
-derived from those files are stored separately under `data/generated/` with
-transformation records. No other third-party scientific data is bundled. COD
+`IAEA-LiveChart-API-guide.html`), and CHNOSZ v2.3.0 OBIGT organic aqueous
+species (`organic_aq.csv`, `LICENSE`, `DESCRIPTION`) under `data/imported/`,
+each with a completed, owner-approved `import-record.toml`. DamaLab-generated
+source-model/curated packs derived from those files are stored separately
+under `data/generated/` with transformation records. No other third-party
+scientific data is bundled. COD
 is deferred; other IAEA datasets remain on hold pending dataset-specific
 review; not-approved sources are not present. Any additional dataset requires
 a completed dataset check approved by the owner before import.
@@ -30,6 +32,11 @@ were not used as the basis for a decision.
 3. **USGS-authored PHREEQC databases** — `phreeqc.dat`, `wateq4f.dat`, and
    `pitzer.dat`, subject to recording exact versions, SHA-256 hashes, original
    references, and required notices.
+4. **CHNOSZ v2.3.0 OBIGT organic aqueous species** — `organic_aq.csv` from
+   tag `v2.3.0` (commit `e2c771e62c479196325b2f79c4e1ef609995b1fc`), approved
+   by the owner on 2026-12-28 ("ok go with CHNOSZ v2.3.0") under the package's
+   GPL-3.0-only terms, retaining the unmodified `LICENSE` and `DESCRIPTION`
+   and attributing the source with Shock (1995) and CHNOSZ (Dick, 2019).
 
 ### Not approved
 
@@ -101,8 +108,9 @@ and reviewed:
 | Origin | Marked as imported data |
 | Check completed | Reviewer/date confirming this dataset check |
 
-Dataset checks for `usgs-phreeqc-3.8.6-17100` and `nasa-cea-v3.3.4` are
-complete and owner-approved (2026-12-28); see **Imported datasets** below.
+Dataset checks for `usgs-phreeqc-3.8.6-17100`, `nasa-cea-v3.3.4`,
+`iaea-livechart-ground-states-2023-10-18`, and `chnosz-v2.3.0-obigt-organic-aq`
+are complete and owner-approved (2026-12-28); see **Imported datasets** below.
 COD has not been checked or imported (deferred). Any future import requires a
 completed `ImportRecord` approved by the owner.
 
@@ -115,7 +123,7 @@ status (`none` or documented records with original/derived values, method,
 reason), explicit imported origin, reviewer/date, and owner approval fields.
 `damalab-cli verify-import <record> --root <dir>` validates the record and
 verifies every listed file's existence, path containment, and SHA-256 digest
-offline and read-only. Three completed, owner-approved import records exist
+offline and read-only. Four completed, owner-approved import records exist
 under `data/imported/`; all pass `verify-import`.
 
 ## Imported datasets (completed checks, owner-approved 2026-12-28)
@@ -169,6 +177,37 @@ under `data/imported/`; all pass `verify-import`.
 | `IAEA-TERMS-OF-USE.html` | `448b68d527e601ce8933724d81b4b027b7994300e55faa72accede86d9d3fac1` | licence |
 | `IAEA-LiveChart-API-guide.html` | `06ee6d272445353816ff112845d348382fd8a9566db2fd82abe1e2bb020a46c6` | reference |
 
+### `chnosz-v2.3.0-obigt-organic-aq`
+
+- Upstream: `https://github.com/jedick/CHNOSZ/tree/v2.3.0/inst/extdata/OBIGT`
+- Upstream version: CHNOSZ v2.3.0, tag `v2.3.0`, commit `e2c771e62c479196325b2f79c4e1ef609995b1fc`, retrieved 2026-12-28.
+- Licence: GPL-3.0-only (CHNOSZ `DESCRIPTION` declares `GPL-3`; unmodified
+  GPLv3 `LICENSE` retained). DamaLab code remains GPL-3.0-or-later; this
+  imported dataset retains its own GPL-3.0-only licence and notices.
+- Attribution: CHNOSZ copyright Jeffrey Dick and contributors. Retain
+  `LICENSE` and `DESCRIPTION`; acknowledge CHNOSZ and cite Shock (1995) in
+  products using these values.
+- Source references: Shock, E.L., 1995, Organic acids in hydrothermal
+  solutions: standard molal thermodynamic properties of carboxylic acids and
+  estimates of dissociation constants at high temperatures and pressures:
+  American Journal of Science, v. 295, no. 5, p. 496–580,
+  doi:10.2475/ajs.295.5.496; Dick, J.M., 2019, CHNOSZ: Thermodynamic
+  calculations and diagrams for geochemistry: Frontiers in Earth Science,
+  v. 7, article 180, doi:10.3389/feart.2019.00180.
+- Modifications: none. The unmodified CSV has 640 aqueous organic species
+  with 22 columns including Gibbs energy, enthalpy, entropy, heat capacity,
+  molar volume, HKF parameters and charge in calorie units. M3 curation
+  selects `acetic acid` (line 63) and `acetate` (line 88) and derives the
+  acetic-acid dissociation `log10 K` from their source Gibbs energies in the
+  generated curated pack; the raw file is retained.
+- Import record: `data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml`
+
+| File | SHA-256 | Role |
+| --- | --- | --- |
+| `organic_aq.csv` | `a35443760846d1fdba5c95857467b7fb7dc23c357b9d75ab6dd5a1f70464e8a8` | data |
+| `LICENSE` | `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986` | licence |
+| `DESCRIPTION` | `40cc092175341578f9394afa6e9cbfef569d203a1f7c6e8e12bc742a5d3daae0` | reference |
+
 ### Generated source-model packs (derived, 2026-12-28)
 
 These are DamaLab-generated schema v4 packs under `data/generated/`. They
@@ -185,22 +224,23 @@ raw file.
 - `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
 - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
 
-M3 adds one curated generated pack derived from the approved PHREEQC file and
-explicit project model assumptions:
+M3 adds one curated generated pack derived from the approved PHREEQC and
+CHNOSZ files and explicit project model assumptions:
 
-- `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` — selects
+- `data/generated/damalab-m3-aqueous-davies-25c/pack.json` — selects
   `phreeqc.dat` water autoprotolysis (line 212), HCl association (line 228),
-  and Na+ spectator (line 90) records, retaining the USGS source/licence and
-  original `phreeqc.dat` hash;
-  adds a generated `damalab-m3-model-assumptions` source for Davies A = 0.509
-  and the 0.5 mol/kg warning threshold at 25 °C (estimated project
-  assumptions, not imported data). All PHREEQC-derived logK values retain
-  `accuracy = unknown` because the upstream file supplies no per-record
-  accuracy labels; only 298.15 K and 1 bar are enabled. It deliberately does
-  **not** include aqueous acetic acid/acetate: the approved PHREEQC files
-  contain none and NASA CEA has only gas-phase acetic acid/dimer, so no
-  approved dataset can support the 0.1 mol/kg acetic-acid check. No other
-  third-party data was added for M3.
+  and Na+ spectator (line 90) records and CHNOSZ `organic_aq.csv` acetic acid
+  (line 63) and acetate (line 88) records, retaining the USGS and CHNOSZ
+  source/licences and original file hashes. The acetic-acid dissociation
+  `log10 K` is explicitly derived from the CHNOSZ Gibbs energies with
+  `G(H+,aq)=0` standard-state convention and documented in the record note;
+  original values remain unchanged in the raw file. It adds a generated
+  `damalab-m3-model-assumptions` source for Davies A = 0.509 and the
+  0.5 mol/kg warning threshold at 25 °C (estimated project assumptions, not
+  imported data). PHREEQC- and CHNOSZ-derived records retain
+  `accuracy = unknown` because the upstream files supply no per-record accuracy
+  labels; only 298.15 K and 1 bar are enabled. The dataset includes no
+  unapproved third-party data.
 
 The six source-converted packs preserve source-faithful model records (PHREEQC species,
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
@@ -223,6 +263,7 @@ is `unknown` because the source files do not state per-record accuracy labels.
 | Crystallography Open Database (COD) | Approved in principle | Not checked or imported; dataset check deferred for v1 |
 | NASA CEA datasets | Approved in principle | Imported 2026-12-28 as `nasa-cea-v3.3.4` (Apache-2.0; `LICENSE.txt`/`NOTICE.txt` retained; hashes and references in import record) |
 | USGS PHREEQC: `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat` | Approved in principle | Imported 2026-12-28 as `usgs-phreeqc-3.8.6-17100` (USGS User Rights Notice retained; hashes and references in import record) |
+| CHNOSZ v2.3.0 OBIGT (`organic_aq.csv`) | Owner approved 2026-12-28 | Imported as `chnosz-v2.3.0-obigt-organic-aq` under GPL-3.0-only with `LICENSE`/`DESCRIPTION` retained, Shock (1995) attribution, and hashes in the import record |
 
 ### Not approved
 
@@ -249,9 +290,9 @@ is `unknown` because the source files do not state per-record accuracy labels.
   licence/notice, references, and import record (including SHA-256 hashes and
   upstream version). Imported files are treated as read-only source records.
   `.gitattributes` marks the area `-text` so exact bytes and hashes remain
-  stable across platforms. Only the three owner-approved imported datasets
-  listed above are present; generated source-model packs derived from them
-  are kept separately under `data/generated/` with transformation records.
+  stable across platforms. Only the four owner-approved imported datasets
+  listed above are present; generated packs derived from them are kept
+  separately under `data/generated/` with transformation records.
 - DamaLab-generated or calculated results are stored separately
   (`data/generated/<pack-id>/`) and marked as generated/calculated with their
   method, accuracy label, and inputs. They are never stored in, or presented

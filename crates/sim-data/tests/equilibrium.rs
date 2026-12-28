@@ -1,4 +1,4 @@
-//! Real-data tests for the curated M3 water + HCl + NaOH equilibrium pack.
+//! Real-data tests for the curated M3 aqueous acid/base equilibrium pack.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -23,7 +23,7 @@ fn load(relative: &str) -> DataPack {
 
 #[test]
 fn curated_m3_pack_is_valid_and_has_expected_provenance() {
-    let pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     assert_eq!(pack.schema_version, 4);
     assert_eq!(pack.pack.origin, Origin::Generated);
     assert!(validate_pack(&pack).is_ok());
@@ -35,7 +35,8 @@ fn curated_m3_pack_is_valid_and_has_expected_provenance() {
             "H2O".to_owned(),
             "H+".to_owned(),
             "Cl-".to_owned(),
-            "Na+".to_owned()
+            "Na+".to_owned(),
+            "CH3COOH".to_owned()
         ]
     );
     let species: Vec<&str> = pack
@@ -43,13 +44,26 @@ fn curated_m3_pack_is_valid_and_has_expected_provenance() {
         .iter()
         .map(|record| record.id.as_str())
         .collect();
-    assert_eq!(species, vec!["H2O", "H+", "OH-", "Cl-", "HCl", "Na+"]);
-    // No acetate/acetic species exists in the approved PHREEQC subset; the
-    // curated pack must not silently invent any.
-    assert!(pack.species.iter().all(|record| {
-        let formula = sim_data::Formula::parse(&record.formula).unwrap();
-        formula.iter().all(|(number, _)| number != 6)
-    }));
+    assert_eq!(
+        species,
+        vec![
+            "H2O", "H+", "OH-", "Cl-", "HCl", "Na+", "CH3COOH", "CH3COO-"
+        ]
+    );
+    let acetic_acid = pack
+        .species
+        .iter()
+        .find(|record| record.id == "CH3COOH")
+        .unwrap();
+    assert_eq!(acetic_acid.formula, "C2H4O2");
+    assert_eq!(acetic_acid.charge, 0);
+    let acetate = pack
+        .species
+        .iter()
+        .find(|record| record.id == "CH3COO-")
+        .unwrap();
+    assert_eq!(acetate.formula, "C2H3O2");
+    assert_eq!(acetate.charge, -1);
 
     let water_log_k = equilibrium
         .log_k_models
@@ -90,6 +104,23 @@ fn curated_m3_pack_is_valid_and_has_expected_provenance() {
         "log10 K HCl = {hcl_value}"
     );
 
+    let acetic_log_k = equilibrium
+        .log_k_models
+        .iter()
+        .find(|record| record.reaction == "acetic_acid_dissociation")
+        .unwrap();
+    assert_eq!(acetic_log_k.source, "chnosz-v2.3.0-obigt-organic-aq");
+    assert_eq!(acetic_log_k.source_line, Some(63));
+    assert_eq!(acetic_log_k.accuracy, AccuracyLabel::Unknown);
+    let acetic_value = acetic_log_k
+        .model
+        .log10_k(298.15)
+        .expect("acetic acid logK model evaluates");
+    assert!(
+        (acetic_value - (-4.757_203)).abs() < 1.0e-5,
+        "log10 Ka acetic acid = {acetic_value}"
+    );
+
     let source_ids: Vec<&str> = pack
         .sources
         .iter()
@@ -97,38 +128,56 @@ fn curated_m3_pack_is_valid_and_has_expected_provenance() {
         .collect();
     assert_eq!(
         source_ids,
-        vec!["usgs-phreeqc-3.8.6-17100", "damalab-m3-model-assumptions"]
+        vec![
+            "usgs-phreeqc-3.8.6-17100",
+            "chnosz-v2.3.0-obigt-organic-aq",
+            "damalab-m3-model-assumptions"
+        ]
     );
-    assert_eq!(pack.transformations.len(), 1);
+    let chnosz_source = pack
+        .sources
+        .iter()
+        .find(|source| source.id == "chnosz-v2.3.0-obigt-organic-aq")
+        .unwrap();
+    assert!(chnosz_source.licence.contains("GPL-3.0-only"));
+    assert!(chnosz_source.reference.contains("Shock, E.L., 1995"));
+    assert_eq!(pack.transformations.len(), 2);
     assert_eq!(pack.transformations[0].input_file, "phreeqc.dat");
     assert_eq!(
         pack.transformations[0].input_sha256,
         "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10"
     );
-    assert!(
-        equilibrium
-            .note
-            .as_deref()
-            .unwrap_or("")
-            .contains("Acetic acid/acetate is deliberately absent")
+    assert_eq!(pack.transformations[1].input_file, "organic_aq.csv");
+    assert_eq!(
+        pack.transformations[1].input_sha256,
+        "a35443760846d1fdba5c95857467b7fb7dc23c357b9d75ab6dd5a1f70464e8a8"
     );
 }
 
 #[test]
-fn curated_pack_matches_reproducible_curation_from_phreeqc_pack() {
+fn curated_pack_matches_reproducible_curation_from_approved_sources() {
     let source = load("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json");
-    let regenerated = curate_m3_equilibrium_pack(&source).unwrap();
-    let committed = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let record_text = fs::read_to_string(repo_path(
+        "data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml",
+    ))
+    .unwrap();
+    let import_record = sim_data::load_import_record_toml(&record_text).unwrap();
+    let csv = fs::read(repo_path(
+        "data/imported/chnosz-v2.3.0-obigt-organic-aq/organic_aq.csv",
+    ))
+    .unwrap();
+    let regenerated = curate_m3_equilibrium_pack(&source, &import_record, &csv).unwrap();
+    let committed = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     assert_eq!(regenerated, committed);
 }
 
 #[test]
 fn prepared_m3_pack_builds_core_model_and_activity() {
-    let pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     let prepared = prepare_equilibrium_pack(&pack).unwrap();
-    assert_eq!(prepared.model.species.len(), 6);
-    assert_eq!(prepared.model.reactions.len(), 2);
-    assert_eq!(prepared.model.basis_species.len(), 4);
+    assert_eq!(prepared.model.species.len(), 8);
+    assert_eq!(prepared.model.reactions.len(), 3);
+    assert_eq!(prepared.model.basis_species.len(), 5);
     assert_eq!(prepared.activity.name(), "Davies");
     assert_eq!(prepared.model.accuracy, sim_core::AccuracyLabel::Unknown);
     assert_eq!(
@@ -139,7 +188,7 @@ fn prepared_m3_pack_builds_core_model_and_activity() {
 
 #[test]
 fn validation_rejects_missing_log_k_model_and_bad_source() {
-    let mut pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let mut pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     let equilibrium = pack.equilibrium.as_mut().unwrap();
     equilibrium.log_k_models.pop();
     let report = validate_pack(&pack);
@@ -151,7 +200,7 @@ fn validation_rejects_missing_log_k_model_and_bad_source() {
             .any(|issue| issue.message.contains("missing logK model"))
     );
 
-    let mut pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let mut pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     let equilibrium = pack.equilibrium.as_mut().unwrap();
     equilibrium.log_k_models[0].source = "not-declared".to_owned();
     let report = validate_pack(&pack);
@@ -166,7 +215,7 @@ fn validation_rejects_missing_log_k_model_and_bad_source() {
 
 #[test]
 fn validation_rejects_invalid_equilibrium_variants() {
-    let mut pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let mut pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     pack.equilibrium
         .as_mut()
         .unwrap()
@@ -180,7 +229,7 @@ fn validation_rejects_invalid_equilibrium_variants() {
             .any(|issue| issue.message.contains("must include the solvent"))
     );
 
-    let mut pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let mut pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     pack.species[0].phase = sim_data::Phase::Solid;
     let report = validate_pack(&pack);
     assert!(
@@ -190,7 +239,7 @@ fn validation_rejects_invalid_equilibrium_variants() {
             .any(|issue| issue.message.contains("must have phase aqueous"))
     );
 
-    let mut pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let mut pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     pack.equilibrium.as_mut().unwrap().log_k_models[0].model = Log10KModelRecord::Analytical {
         coefficients: vec![0.0; 7],
     };
@@ -202,7 +251,7 @@ fn validation_rejects_invalid_equilibrium_variants() {
             .any(|issue| issue.message.contains("1 to 6 coefficients"))
     );
 
-    let mut pack = load("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json");
+    let mut pack = load("data/generated/damalab-m3-aqueous-davies-25c/pack.json");
     pack.pack.origin = Origin::Imported;
     let report = validate_pack(&pack);
     assert!(report.issues().iter().any(|issue| {

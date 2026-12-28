@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 
 use sim_core::AccuracyLabel as CoreAccuracyLabel;
 use sim_core::equilibrium::{
-    ActivityModel, AqueousModel, AqueousSpecies, DaviesActivity, EquilibriumInput, Log10KModel,
-    ReactionEquilibrium,
+    ActivityModel, AqueousModel, AqueousSpecies, DaviesActivity, EquilibriumInput,
+    GAS_CONSTANT_J_PER_MOL_K, Log10KModel, ReactionEquilibrium,
 };
 
+use crate::chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
+use crate::digest::sha256_hex;
 use crate::formula::{Formula, element_symbol};
+use crate::import::{FileRole, ImportRecord};
 use crate::models::{
     PhreeqcMasterSection, PhreeqcOption, PhreeqcSpeciesSection, SourceModelRecord,
     TransformationRecord,
@@ -20,7 +23,9 @@ use crate::schema::{
     SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
 };
 use crate::units::Unit;
-use crate::validate::validate_pack;
+use crate::validate::{validate_import_record, validate_pack};
+
+const THERMOCHEMICAL_CALORIE_J: f64 = 4.184;
 
 /// Summary of one data source shown in equilibrium reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -308,14 +313,20 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
     })
 }
 
-/// Build the curated M3 water + HCl + NaOH equilibrium pack from the
-/// approved source-faithful PHREEQC pack.
+/// Build the complete curated M3 acid/base equilibrium pack from the
+/// approved PHREEQC source-model pack and the approved CHNOSZ organic
+/// aqueous-species CSV.
 ///
-/// Only `phreeqc.dat` records are selected, including Na+ as a spectator
-/// basis ion for strong-base NaOH scenarios. No acetic-acid/acetate records
-/// are invented or included: the approved PHREEQC files contain none, and no
-/// aqueous acetate dataset has been approved.
-pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, String> {
+/// PHREEQC `phreeqc.dat` supplies water autoprotolysis, HCl association and
+/// the Na+ spectator ion. CHNOSZ `organic_aq.csv` supplies aqueous acetic
+/// acid and acetate Gibbs energies; the acetic-acid dissociation `log10 K`
+/// is derived explicitly from those values. Source values are not silently
+/// modified and source lines/hashes are retained.
+pub fn curate_m3_equilibrium_pack(
+    source_pack: &DataPack,
+    chnosz_import: &ImportRecord,
+    chnosz_organic_csv: &[u8],
+) -> Result<DataPack, String> {
     let report = validate_pack(source_pack);
     if !report.is_ok() {
         return Err(format!("source pack is invalid:\n{report}"));
@@ -323,6 +334,27 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
     if source_pack.pack.origin != Origin::Generated {
         return Err("source pack must be a generated source-model pack".to_owned());
     }
+    let import_report = validate_import_record(chnosz_import);
+    if !import_report.is_ok() {
+        return Err(format!("CHNOSZ import record is invalid:\n{import_report}"));
+    }
+    if !chnosz_import.check.owner_approved {
+        return Err("CHNOSZ import record is not owner-approved".to_owned());
+    }
+    let csv_file = chnosz_import
+        .files
+        .iter()
+        .find(|file| file.path == "organic_aq.csv" && file.role == FileRole::Data)
+        .ok_or_else(|| "CHNOSZ import record does not list organic_aq.csv as data".to_owned())?;
+    let chnosz_csv_hash = sha256_hex(chnosz_organic_csv);
+    if chnosz_csv_hash != csv_file.sha256 {
+        return Err(format!(
+            "CHNOSZ organic_aq.csv SHA-256 mismatch: import record has {}, supplied bytes have {chnosz_csv_hash}",
+            csv_file.sha256
+        ));
+    }
+    let chnosz_records = parse_chnosz_organic_aq(chnosz_organic_csv)
+        .map_err(|error| format!("CHNOSZ organic_aq.csv parse error: {error}"))?;
 
     let water_record = find_phreeqc_species(source_pack, "H2O = OH- + H+")?;
     let hcl_record = find_phreeqc_species(source_pack, "H+ + Cl- = HCl")?;
@@ -382,6 +414,26 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
         ""
     };
 
+    let acetic_acid = find_chnosz_species(&chnosz_records, "acetic acid", "C2H4O2", 0.0)?;
+    let acetate = find_chnosz_species(&chnosz_records, "acetate", "C2H3O2-", -1.0)?;
+    let acetic_acid_g = acetic_acid
+        .numeric("G")
+        .ok_or_else(|| "CHNOSZ acetic acid record has no numeric G value".to_owned())?;
+    let acetate_g = acetate
+        .numeric("G")
+        .ok_or_else(|| "CHNOSZ acetate record has no numeric G value".to_owned())?;
+    if acetic_acid.energy_unit != "cal" || acetate.energy_unit != "cal" {
+        return Err("CHNOSZ acetic acid/acetate records must use calorie energy units".to_owned());
+    }
+    let delta_g_cal_per_mol = acetate_g - acetic_acid_g;
+    let log10_k_acetic = -delta_g_cal_per_mol
+        / ((GAS_CONSTANT_J_PER_MOL_K / THERMOCHEMICAL_CALORIE_J)
+            * REFERENCE_TEMPERATURE_K
+            * std::f64::consts::LN_10);
+    if !delta_g_cal_per_mol.is_finite() || !log10_k_acetic.is_finite() {
+        return Err("derived acetic-acid log10 K is not finite".to_owned());
+    }
+
     let assumptions_id = "damalab-m3-model-assumptions".to_owned();
     let assumptions_source = Source {
         id: assumptions_id.clone(),
@@ -399,9 +451,32 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
         dataset_id: None,
         url: None,
         notes: Some(
-            "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC data retain their own source, licence, and accuracy labels."
+            "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
                 .to_owned(),
         ),
+    };
+
+    let chnosz_source_id = chnosz_import.dataset_id.clone();
+    let chnosz_source = Source {
+        id: chnosz_source_id.clone(),
+        title: format!("Imported dataset {chnosz_source_id}"),
+        version: chnosz_import.upstream_version.clone(),
+        licence: chnosz_import.licence.clone(),
+        accessed: chnosz_import.accessed.clone(),
+        origin: Origin::Imported,
+        reference: chnosz_import
+            .references
+            .iter()
+            .map(|reference| reference.citation.as_str())
+            .collect::<Vec<_>>()
+            .join(" | "),
+        attribution: chnosz_import.attribution.clone(),
+        upstream_version: Some(chnosz_import.upstream_version.clone()),
+        dataset_id: Some(chnosz_source_id.clone()),
+        url: Some(chnosz_import.upstream_location.clone()),
+        notes: Some(format!(
+            "Import record: data/imported/{chnosz_source_id}/import-record.toml"
+        )),
     };
 
     let species = vec![
@@ -449,6 +524,26 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
                 "PHREEQC phreeqc.dat solution species Na+ = Na+ line {sodium_line}; spectator basis ion for strong-base NaOH scenarios."
             ),
         ),
+        aqueous_species(
+            "CH3COOH",
+            "Acetic acid (aqueous)",
+            "C2H4O2",
+            0,
+            &format!(
+                "CHNOSZ OBIGT organic_aq.csv line {} (Shock, 1995): G = {acetic_acid_g} cal/mol; neutral basis species for acetic-acid dissociation.",
+                acetic_acid.source_line
+            ),
+        ),
+        aqueous_species(
+            "CH3COO-",
+            "Acetate ion",
+            "C2H3O2",
+            -1,
+            &format!(
+                "CHNOSZ OBIGT organic_aq.csv line {} (Shock, 1995): G = {acetate_g} cal/mol; conjugate base of acetic acid.",
+                acetate.source_line
+            ),
+        ),
     ];
 
     let species_terms = |items: &[(&str, f64)]| -> Vec<StoichiometricTerm> {
@@ -469,6 +564,10 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
         "PHREEQC phreeqc.dat line {hcl_line}: {}{hcl_precedence_note}.",
         hcl_log_k.note
     );
+    let acetic_reaction_note = format!(
+        "CHNOSZ OBIGT organic_aq.csv lines {} (acetic acid) and {} (acetate): CH3COOH(aq) = H+(aq) + CH3COO-(aq), with G(H+,aq) = 0 standard-state convention.",
+        acetic_acid.source_line, acetate.source_line
+    );
     let reactions = vec![
         ReactionRecord {
             id: "water_autoprotolysis".to_owned(),
@@ -477,7 +576,7 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
             rhs: species_terms(&[("H+", 1.0), ("OH-", 1.0)]),
             source: phreeqc_source_id.clone(),
             properties: BTreeMap::new(),
-            note: Some(water_reaction_note.clone()),
+            note: Some(water_reaction_note),
         },
         ReactionRecord {
             id: "hcl_association".to_owned(),
@@ -487,6 +586,15 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
             source: phreeqc_source_id.clone(),
             properties: BTreeMap::new(),
             note: Some(hcl_reaction_note),
+        },
+        ReactionRecord {
+            id: "acetic_acid_dissociation".to_owned(),
+            name: Some("Acetic acid dissociation".to_owned()),
+            lhs: species_terms(&[("CH3COOH", 1.0)]),
+            rhs: species_terms(&[("H+", 1.0), ("CH3COO-", 1.0)]),
+            source: chnosz_source_id.clone(),
+            properties: BTreeMap::new(),
+            note: Some(acetic_reaction_note),
         },
     ];
 
@@ -523,11 +631,29 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
                 hcl_log_k.note, hcl_precedence_note
             )),
         },
+        EquilibriumLogKRecord {
+            reaction: "acetic_acid_dissociation".to_owned(),
+            model: Log10KModelRecord::Constant {
+                log10_k: log10_k_acetic,
+            },
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: REFERENCE_TEMPERATURE_K,
+                max_k: REFERENCE_TEMPERATURE_K,
+            },
+            source: chnosz_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            source_line: Some(acetic_acid.source_line),
+            note: Some(format!(
+                "Derived log10 K = -Delta G0/(R T ln 10) at 298.15 K from CHNOSZ organic_aq.csv: G(CH3COOH,aq) = {acetic_acid_g} cal/mol (line {}), G(CH3COO-,aq) = {acetate_g} cal/mol (line {}), G(H+,aq) = 0 standard-state convention; Delta G0 = {delta_g_cal_per_mol} cal/mol; R = {GAS_CONSTANT_J_PER_MOL_K} J/(mol K), 1 cal = {THERMOCHEMICAL_CALORIE_J} J; result = {log10_k_acetic:.15}. Original source values are unchanged in the imported CSV; only 298.15 K is validated in M3 and CHNOSZ states no per-record uncertainty.",
+                acetic_acid.source_line, acetate.source_line
+            )),
+        },
     ];
 
     let equilibrium = EquilibriumModel {
-        id: "m3-water-hcl-naoh-davies-25c".to_owned(),
-        name: "M3 water + HCl + NaOH aqueous model (Davies, 25 C)".to_owned(),
+        id: "m3-aqueous-acid-base-davies-25c".to_owned(),
+        name: "M3 aqueous acid/base model (water, HCl, NaOH, acetic acid; Davies, 25 C)".to_owned(),
         solvent_species: "H2O".to_owned(),
         solvent_molar_mass: EquilibriumValue {
             value: water_molar_mass_kg_per_mol,
@@ -548,6 +674,7 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
             "H+".to_owned(),
             "Cl-".to_owned(),
             "Na+".to_owned(),
+            "CH3COOH".to_owned(),
         ],
         activity_model: ActivityModelRecord::Davies {
             debye_huckel_a: EquilibriumValue {
@@ -590,7 +717,7 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range."
             .to_owned(),
         note: Some(
-            "Acetic acid/acetate is deliberately absent: the approved PHREEQC files do not contain it and no aqueous acetate source has been owner-approved."
+            "Acetic acid/acetate thermodynamics come from CHNOSZ v2.3.0 OBIGT organic_aq.csv (Shock, 1995); the dissociation log10 K is derived explicitly from the source Gibbs energies. PHREEQC and CHNOSZ-derived records retain accuracy unknown because the upstream files supply no per-record accuracy labels."
                 .to_owned(),
         ),
     };
@@ -603,12 +730,21 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
             "source pack has no transformation record for the PHREEQC source".to_owned()
         })?
         .clone();
-    let curation_transformation = TransformationRecord {
+    let phreeqc_curation = TransformationRecord {
         source: phreeqc_source_id.clone(),
         input_file: transformation.input_file.clone(),
         input_sha256: transformation.input_sha256.clone(),
         method: "DamaLab M3 PHREEQC aqueous curation v1".to_owned(),
-        reason: "Select specific phreeqc.dat species/reactions (water autoprotolysis and HCl association) into a validated solver-ready aqueous equilibrium model at 298.15 K; source values are parsed without changing them and source lines are retained."
+        reason: "Select specific phreeqc.dat species/reactions (water autoprotolysis, HCl association, Na+ spectator) into a validated solver-ready aqueous equilibrium model at 298.15 K; source values are parsed without changing them and source lines are retained."
+            .to_owned(),
+        original_retained: true,
+    };
+    let chnosz_curation = TransformationRecord {
+        source: chnosz_source_id.clone(),
+        input_file: "organic_aq.csv".to_owned(),
+        input_sha256: chnosz_csv_hash,
+        method: "DamaLab M3 CHNOSZ OBIGT curation v1".to_owned(),
+        reason: "Select aqueous acetic acid and acetate from the unmodified CHNOSZ organic_aq.csv and derive acetic-acid dissociation log10 K from their source Gibbs energies with explicit standard-state convention and source lines; the original CSV is retained."
             .to_owned(),
         original_retained: true,
     };
@@ -616,12 +752,12 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
     let pack = DataPack {
         schema_version: SUPPORTED_SCHEMA_VERSION,
         pack: PackMetadata {
-            id: "damalab-m3-water-hcl-naoh-davies-25c".to_owned(),
-            name: "DamaLab M3 curated water + HCl + NaOH aqueous model (25 C)".to_owned(),
+            id: "damalab-m3-aqueous-davies-25c".to_owned(),
+            name: "DamaLab M3 curated aqueous acid/base model (25 C)".to_owned(),
             version: "1".to_owned(),
             licence: "GPL-3.0-or-later".to_owned(),
             description: Some(
-                "Generated solver-ready curation of specific USGS phreeqc.dat records (water autoprotolysis, HCl association, Na+ spectator) plus explicit DamaLab model assumptions. Does not contain acetic acid/acetate because no owner-approved aqueous acetate source exists."
+                "Generated solver-ready curation of specific USGS phreeqc.dat records (water autoprotolysis, HCl association, Na+ spectator), CHNOSZ v2.3.0 acetic acid/acetate records (Shock, 1995), and explicit DamaLab model assumptions. Source licences and attribution are preserved separately."
                     .to_owned(),
             ),
             reference_state: ReferenceState {
@@ -630,12 +766,12 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
             },
             origin: Origin::Generated,
         },
-        sources: vec![phreeqc_source, assumptions_source],
+        sources: vec![phreeqc_source, chnosz_source, assumptions_source],
         elements: Vec::new(),
         species,
         reactions,
         source_models: Vec::new(),
-        transformations: vec![curation_transformation],
+        transformations: vec![phreeqc_curation, chnosz_curation],
         equilibrium: Some(equilibrium),
     };
     let report = validate_pack(&pack);
@@ -644,6 +780,52 @@ pub fn curate_m3_equilibrium_pack(source_pack: &DataPack) -> Result<DataPack, St
     } else {
         Err(format!("curated pack failed validation:\n{report}"))
     }
+}
+
+fn find_chnosz_species<'a>(
+    records: &'a [ChnoszAqueousSpecies],
+    name: &str,
+    expected_formula: &str,
+    expected_charge: f64,
+) -> Result<&'a ChnoszAqueousSpecies, String> {
+    let matches: Vec<&ChnoszAqueousSpecies> = records
+        .iter()
+        .filter(|record| record.name == name)
+        .collect();
+    let record = match matches.as_slice() {
+        [single] => *single,
+        [] => {
+            return Err(format!(
+                "CHNOSZ organic_aq.csv does not contain required species `{name}`"
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "CHNOSZ organic_aq.csv contains multiple species named `{name}`"
+            ));
+        }
+    };
+    if record.state != "aq" {
+        return Err(format!(
+            "CHNOSZ species `{name}` must have state aq, found `{}`",
+            record.state
+        ));
+    }
+    if record.formula != expected_formula {
+        return Err(format!(
+            "CHNOSZ species `{name}` has formula `{}`, expected `{expected_formula}`",
+            record.formula
+        ));
+    }
+    let charge = record
+        .numeric("z.T")
+        .ok_or_else(|| format!("CHNOSZ species `{name}` has no numeric z.T charge"))?;
+    if (charge - expected_charge).abs() > 1.0e-12 {
+        return Err(format!(
+            "CHNOSZ species `{name}` has charge {charge}, expected {expected_charge}"
+        ));
+    }
+    Ok(record)
 }
 
 fn aqueous_species(id: &str, name: &str, formula: &str, charge: i32, note: &str) -> SpeciesRecord {

@@ -1,4 +1,4 @@
-//! Interactive M3 equilibrium lab for the embedded curated water/HCl/NaOH model.
+//! Interactive M3 equilibrium lab for the embedded curated aqueous acid/base model.
 
 use std::sync::Arc;
 
@@ -147,14 +147,20 @@ impl EquilibriumLabState {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.heading("Equilibrium Lab");
         ui.label(
-            "M3 Gibbs-energy minimisation with Davies activity at 25 °C using the embedded curated PHREEQC water/HCl/NaOH model.",
+            "M3 Gibbs-energy minimisation with Davies activity at 25 °C using the embedded curated PHREEQC + CHNOSZ water/HCl/NaOH/acetic-acid model.",
         );
         if let Some(pack) = &self.pack {
-            if let Some(source) = pack.sources.first() {
-                ui.small(format!(
-                    "Source: {} | licence: {} | version: {}",
-                    source.title, source.licence, source.version
-                ));
+            for source in &pack.sources {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!(
+                            "Source: {} | licence: {} | version: {}",
+                            source.title, source.licence, source.version
+                        ))
+                        .small(),
+                    )
+                    .wrap(),
+                );
             }
             ui.small(format!("Data pack: {}", pack.pack.id));
         }
@@ -185,6 +191,9 @@ impl EquilibriumLabState {
             if ui.button("0.001 mol NaOH").clicked() {
                 self.apply_preset("NaOH", "0.001");
             }
+            if ui.button("0.1 mol acetic acid").clicked() {
+                self.apply_preset("CH3COOH", "0.1");
+            }
         });
         ui.separator();
         ui.horizontal_wrapped(|ui| {
@@ -198,7 +207,7 @@ impl EquilibriumLabState {
         ui.small(format!(
             "Fixed conditions: T = {M3_TEMPERATURE_K} K (25 °C), P = {M3_PRESSURE_PA} Pa (1 bar). M3 curated data are valid at 298.15 K only."
         ));
-        ui.small("Acetic acid/acetate is unavailable until an owner-approved aqueous acetate dataset is imported.");
+        ui.small("Presets cover water, HCl, NaOH and acetic acid; free formula input accepts neutral reagents present in the curated model.");
         if ui.button("Run equilibrium").clicked() {
             self.run();
         }
@@ -310,7 +319,7 @@ impl EquilibriumLabState {
                 ui.small(format!("Activity model: {}", solution.activity_model));
                 ui.small(&solution.standard_state_note);
                 ui.small(
-                    "Water activity uses the ideal mole-fraction model. Accuracy is the weakest input label; PHREEQC records currently carry `unknown` because the source states no per-record accuracy. Davies A = 0.509 at 25 °C comes from the project specification (estimated); warning threshold I = 0.5 mol/kg. Phases, gases, redox and heat are not included in M3.",
+                    "Water activity uses the ideal mole-fraction model. Accuracy is the weakest input label; PHREEQC and CHNOSZ records currently carry `unknown` because the sources state no per-record accuracy. Acetic-acid dissociation logK is derived from CHNOSZ v2.3.0 organic_aq.csv Gibbs energies (Shock, 1995) with explicit provenance. Davies A = 0.509 at 25 °C comes from the project specification (estimated); warning threshold I = 0.5 mol/kg. Phases, gases, redox and heat are not included in M3.",
                 );
                 for (element, balance) in &solution.residuals.element_balances {
                     ui.small(format!(
@@ -340,5 +349,8 @@ mod tests {
         let acid = run_equilibrium(&prepared, "HCl", 0.001, 1.0).unwrap();
         let ph = acid.solution.ph.unwrap();
         assert!((ph - 3.02).abs() <= 0.05, "pH = {ph}");
+        let acetic = run_equilibrium(&prepared, "CH3COOH", 0.1, 1.0).unwrap();
+        let ph = acetic.solution.ph.unwrap();
+        assert!((ph - 2.88).abs() <= 0.05, "acetic acid pH = {ph}");
     }
 }

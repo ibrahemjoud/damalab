@@ -1,11 +1,11 @@
 {
   "schema_version": 4,
   "pack": {
-    "id": "damalab-m3-water-hcl-naoh-davies-25c",
-    "name": "DamaLab M3 curated water + HCl + NaOH aqueous model (25 C)",
+    "id": "damalab-m3-aqueous-davies-25c",
+    "name": "DamaLab M3 curated aqueous acid/base model (25 C)",
     "version": "1",
     "licence": "GPL-3.0-or-later",
-    "description": "Generated solver-ready curation of specific USGS phreeqc.dat records (water autoprotolysis, HCl association, Na+ spectator) plus explicit DamaLab model assumptions. Does not contain acetic acid/acetate because no owner-approved aqueous acetate source exists.",
+    "description": "Generated solver-ready curation of specific USGS phreeqc.dat records (water autoprotolysis, HCl association, Na+ spectator), CHNOSZ v2.3.0 acetic acid/acetate records (Shock, 1995), and explicit DamaLab model assumptions. Source licences and attribution are preserved separately.",
     "reference_state": {
       "temperature_k": 298.15,
       "pressure_pa": 100000.0
@@ -28,6 +28,20 @@
       "notes": "Import record: data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml"
     },
     {
+      "id": "chnosz-v2.3.0-obigt-organic-aq",
+      "title": "Imported dataset chnosz-v2.3.0-obigt-organic-aq",
+      "version": "CHNOSZ v2.3.0 (tag v2.3.0, commit e2c771e62c479196325b2f79c4e1ef609995b1fc)",
+      "licence": "GPL-3.0-only (CHNOSZ DESCRIPTION declares GPL-3; LICENSE file is GNU GPL version 3)",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "Shock, E.L., 1995, Organic acids in hydrothermal solutions: standard molal thermodynamic properties of carboxylic acids and estimates of dissociation constants at high temperatures and pressures: American Journal of Science, v. 295, no. 5, p. 496-580. | Dick, J.M., 2019, CHNOSZ: Thermodynamic calculations and diagrams for geochemistry: Frontiers in Earth Science, v. 7, article 180.",
+      "attribution": "CHNOSZ copyright Jeffrey Dick and contributors; licensed GPL-3.0-only. Retain the unmodified LICENSE and DESCRIPTION files and acknowledge CHNOSZ and the original thermodynamic data citation (Shock, 1995) in products using these data.",
+      "upstream_version": "CHNOSZ v2.3.0 (tag v2.3.0, commit e2c771e62c479196325b2f79c4e1ef609995b1fc)",
+      "dataset_id": "chnosz-v2.3.0-obigt-organic-aq",
+      "url": "https://github.com/jedick/CHNOSZ/tree/v2.3.0/inst/extdata/OBIGT",
+      "notes": "Import record: data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml"
+    },
+    {
       "id": "damalab-m3-model-assumptions",
       "title": "DamaLab M3 model assumptions (project specification, not an imported dataset)",
       "version": "m3-1",
@@ -39,7 +53,7 @@
       "upstream_version": "m3-1",
       "dataset_id": null,
       "url": null,
-      "notes": "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC data retain their own source, licence, and accuracy labels."
+      "notes": "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
     }
   ],
   "elements": [],
@@ -97,6 +111,24 @@
       "phase": "aqueous",
       "properties": {},
       "note": "PHREEQC phreeqc.dat solution species Na+ = Na+ line 90; spectator basis ion for strong-base NaOH scenarios."
+    },
+    {
+      "id": "CH3COOH",
+      "name": "Acetic acid (aqueous)",
+      "formula": "C2H4O2",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "CHNOSZ OBIGT organic_aq.csv line 63 (Shock, 1995): G = -94760 cal/mol; neutral basis species for acetic-acid dissociation."
+    },
+    {
+      "id": "CH3COO-",
+      "name": "Acetate ion",
+      "formula": "C2H3O2",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "CHNOSZ OBIGT organic_aq.csv line 88 (Shock, 1995): G = -88270 cal/mol; conjugate base of acetic acid."
     }
   ],
   "reactions": [
@@ -145,6 +177,29 @@
       "source": "usgs-phreeqc-3.8.6-17100",
       "properties": {},
       "note": "PHREEQC phreeqc.dat line 228: Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence."
+    },
+    {
+      "id": "acetic_acid_dissociation",
+      "name": "Acetic acid dissociation",
+      "lhs": [
+        {
+          "species": "CH3COOH",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "CH3COO-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "chnosz-v2.3.0-obigt-organic-aq",
+      "properties": {},
+      "note": "CHNOSZ OBIGT organic_aq.csv lines 63 (acetic acid) and 88 (acetate): CH3COOH(aq) = H+(aq) + CH3COO-(aq), with G(H+,aq) = 0 standard-state convention."
     }
   ],
   "source_models": [],
@@ -154,13 +209,21 @@
       "input_file": "phreeqc.dat",
       "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
       "method": "DamaLab M3 PHREEQC aqueous curation v1",
-      "reason": "Select specific phreeqc.dat species/reactions (water autoprotolysis and HCl association) into a validated solver-ready aqueous equilibrium model at 298.15 K; source values are parsed without changing them and source lines are retained.",
+      "reason": "Select specific phreeqc.dat species/reactions (water autoprotolysis, HCl association, Na+ spectator) into a validated solver-ready aqueous equilibrium model at 298.15 K; source values are parsed without changing them and source lines are retained.",
+      "original_retained": true
+    },
+    {
+      "source": "chnosz-v2.3.0-obigt-organic-aq",
+      "input_file": "organic_aq.csv",
+      "input_sha256": "a35443760846d1fdba5c95857467b7fb7dc23c357b9d75ab6dd5a1f70464e8a8",
+      "method": "DamaLab M3 CHNOSZ OBIGT curation v1",
+      "reason": "Select aqueous acetic acid and acetate from the unmodified CHNOSZ organic_aq.csv and derive acetic-acid dissociation log10 K from their source Gibbs energies with explicit standard-state convention and source lines; the original CSV is retained.",
       "original_retained": true
     }
   ],
   "equilibrium": {
-    "id": "m3-water-hcl-naoh-davies-25c",
-    "name": "M3 water + HCl + NaOH aqueous model (Davies, 25 C)",
+    "id": "m3-aqueous-acid-base-davies-25c",
+    "name": "M3 aqueous acid/base model (water, HCl, NaOH, acetic acid; Davies, 25 C)",
     "solvent_species": "H2O",
     "solvent_molar_mass": {
       "value": 0.018015999999999997,
@@ -180,7 +243,8 @@
       "H2O",
       "H+",
       "Cl-",
-      "Na+"
+      "Na+",
+      "CH3COOH"
     ],
     "activity_model": {
       "kind": "davies",
@@ -265,9 +329,28 @@
         "accuracy": "unknown",
         "source_line": 228,
         "note": "Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens."
+      },
+      {
+        "reaction": "acetic_acid_dissociation",
+        "model": {
+          "kind": "constant",
+          "log10_k": -4.757203012440628
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "chnosz-v2.3.0-obigt-organic-aq",
+        "accuracy": "unknown",
+        "source_line": 63,
+        "note": "Derived log10 K = -Delta G0/(R T ln 10) at 298.15 K from CHNOSZ organic_aq.csv: G(CH3COOH,aq) = -94760 cal/mol (line 63), G(CH3COO-,aq) = -88270 cal/mol (line 88), G(H+,aq) = 0 standard-state convention; Delta G0 = 6490 cal/mol; R = 8.314462618 J/(mol K), 1 cal = 4.184 J; result = -4.757203012440628. Original source values are unchanged in the imported CSV; only 298.15 K is validated in M3 and CHNOSZ states no per-record uncertainty."
       }
     ],
     "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range.",
-    "note": "Acetic acid/acetate is deliberately absent: the approved PHREEQC files do not contain it and no aqueous acetate source has been owner-approved."
+    "note": "Acetic acid/acetate thermodynamics come from CHNOSZ v2.3.0 OBIGT organic_aq.csv (Shock, 1995); the dissociation log10 K is derived explicitly from the source Gibbs energies. PHREEQC and CHNOSZ-derived records retain accuracy unknown because the upstream files supply no per-record accuracy labels."
   }
 }

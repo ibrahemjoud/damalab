@@ -21,7 +21,7 @@ Usage:
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
-  damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <output.json>
+  damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <chnosz-import-record> <chnosz-root-dir> <output.json>
   damalab-cli schema
   damalab-cli schema import-record
   damalab-cli help
@@ -74,9 +74,14 @@ fn main() -> ExitCode {
         ["equilibrium", scenario_path, "--database", database_path] => {
             run_equilibrium_file(scenario_path, database_path)
         }
-        ["curate", "equilibrium-m3", source_path, output_path] => {
-            curate_equilibrium_m3(source_path, output_path)
-        }
+        [
+            "curate",
+            "equilibrium-m3",
+            source_path,
+            chnosz_record,
+            chnosz_root,
+            output_path,
+        ] => curate_equilibrium_m3(source_path, chnosz_record, chnosz_root, output_path),
         _ => {
             eprint!("{USAGE}");
             ExitCode::from(2)
@@ -254,7 +259,12 @@ fn run_equilibrium_file(scenario_path: &str, database_path: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn curate_equilibrium_m3(source_path: &str, output: &str) -> ExitCode {
+fn curate_equilibrium_m3(
+    source_path: &str,
+    chnosz_record_path: &str,
+    chnosz_root: &str,
+    output: &str,
+) -> ExitCode {
     let source_text = match std::fs::read_to_string(source_path) {
         Ok(text) => text,
         Err(error) => {
@@ -269,7 +279,41 @@ fn curate_equilibrium_m3(source_path: &str, output: &str) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let pack = match sim_data::curate_m3_equilibrium_pack(&source_pack) {
+    let chnosz_import = match read_import_record(chnosz_record_path) {
+        Ok(record) => record,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let validation = sim_data::validate_import_record(&chnosz_import);
+    if !validation.is_ok() {
+        eprintln!("CHNOSZ import record is invalid:\n{validation}");
+        return ExitCode::FAILURE;
+    }
+    let verification = verify_import_files(&chnosz_import, Path::new(chnosz_root));
+    if !verification.is_ok() {
+        eprintln!("CHNOSZ import verification failed:\n{verification}");
+        return ExitCode::FAILURE;
+    }
+    let Some(csv_file) = chnosz_import
+        .files
+        .iter()
+        .find(|file| file.path == "organic_aq.csv" && file.role == sim_data::FileRole::Data)
+    else {
+        eprintln!("CHNOSZ import record does not list organic_aq.csv as data");
+        return ExitCode::FAILURE;
+    };
+    let csv_path = Path::new(chnosz_root).join(&csv_file.path);
+    let csv_bytes = match std::fs::read(&csv_path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("cannot read `{}`: {error}", csv_path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::curate_m3_equilibrium_pack(&source_pack, &chnosz_import, &csv_bytes)
+    {
         Ok(pack) => pack,
         Err(error) => {
             eprintln!("curation failed: {error}");

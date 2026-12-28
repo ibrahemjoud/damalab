@@ -304,12 +304,21 @@ The optional `equilibrium` block is validated with the rest of the pack:
   which mirrors `Quantity` but permits `accuracy = unknown` for curated
   data whose upstream source states no per-record accuracy.
 - The M3 curated pack is generated reproducibly from the source-faithful
-  PHREEQC pack: `damalab-cli curate equilibrium-m3 <phreeqc-pack.json>
-  <output.json>`. It selects only `phreeqc.dat` water autoprotolysis, HCl
-  association and Na+ spectator records; values/coefficients are unchanged, source lines are
-  retained, and a generated assumptions source records the specification's
-  `A = 0.509` and warning threshold 0.5 mol/kg. No acetate data exists in the
-  approved files and none was invented; the 298.15 K/1 bar scope is explicit.
+  PHREEQC pack and verified CHNOSZ import:
+  `damalab-cli curate equilibrium-m3 <phreeqc-pack.json> <chnosz-import-record>
+  <chnosz-root-dir> <output.json>`. It selects `phreeqc.dat` water
+  autoprotolysis, HCl association and Na+ spectator records, plus CHNOSZ
+  `organic_aq.csv` acetic acid and acetate records. PHREEQC values/coefficients
+  are copied unchanged; the acetic-acid dissociation `log10 K` is explicitly
+  derived from the CHNOSZ Gibbs energies (`G(CH3COO-) - G(CH3COOH)` with the
+  `G(H+,aq)=0` convention) and documented in the record. Source lines, raw-file
+  hashes and licences are retained; a generated assumptions source records the
+  specification's `A = 0.509` and warning threshold 0.5 mol/kg. The 298.15 K /
+  1 bar scope is explicit.
+- `sim-data::chnosz::parse_chnosz_organic_aq` parses the approved GPL-3 CHNOSZ
+  OBIGT CSV with quote-aware CSV handling, optional `NA` numeric values, and
+  source line numbers; it is used by M3 curation and tested on synthetic CSV
+  plus the approved imported file.
 
 ## Import-record schema (`sim-data::import`)
 
@@ -334,8 +343,9 @@ dataset-check template in `DATA_LICENSES.md`. Fields:
 Validator (`validate_import_record`) enforces field presence, calendar-valid
 dates, id/path/hash formats, required roles, and approval consistency. Three
 completed, owner-approved import records exist under `data/imported/`
-(`usgs-phreeqc-3.8.6-17100`, `nasa-cea-v3.3.4`, and
-`iaea-livechart-ground-states-2023-10-18`); all pass `verify-import`.
+(`usgs-phreeqc-3.8.6-17100`, `nasa-cea-v3.3.4`,
+`iaea-livechart-ground-states-2023-10-18`, and
+`chnosz-v2.3.0-obigt-organic-aq`); all pass `verify-import`.
 
 ## Hashing and CLI
 
@@ -343,7 +353,7 @@ completed, owner-approved import records exist under `data/imported/`
   `sha2`; tests use published SHA-256 known-answer vectors.
 - `damalab-cli schema` / `schema import-record` print the JSON Schemas.
 - `damalab-cli validate <pack.toml|pack.json>` parses and validates a data
-  pack (schema v3).
+  pack (schema v4).
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
@@ -351,7 +361,7 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states>
   <import-record> <root-dir> <file-name> <output.json>` requires a valid
   owner-approved import record, verifies the imported files and hashes, parses
-  one data file, builds a generated schema v3 pack with transformation
+  one data file, builds a generated schema v4 pack with transformation
   provenance, validates it, and writes pretty JSON.
 - `damalab-cli decay <scenario.toml|scenario.json> --database <pack.json>`
   runs a decay scenario against the IAEA ground-state generated pack and
@@ -361,8 +371,9 @@ completed, owner-approved import records exist under `data/imported/`
   `times` entries (`value`, `unit` time Unit symbol such as `s`, `min`, `h`,
   `d`, `yr`).
 - `damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json>
-  <output.json>` reproduces the curated M3 water + HCl + NaOH pack from the
-  source-faithful PHREEQC pack and validates it.
+  <chnosz-import-record> <chnosz-root-dir> <output.json>` verifies the CHNOSZ
+  import and reproduces the curated M3 aqueous acid/base pack from the
+  approved PHREEQC and CHNOSZ sources, then validates it.
 - `damalab-cli equilibrium <scenario.toml|scenario.json> --database
   <curated-pack.json>` runs an aqueous equilibrium scenario and prints
   sources/licences, method/assumptions, accuracy, convergence and conservation
@@ -388,15 +399,17 @@ completed, owner-approved import records exist under `data/imported/`
   - `data/imported/iaea-livechart-ground-states-2023-10-18/`:
     `ground_states.csv`, `IAEA-TERMS-OF-USE.html`,
     `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
+  - `data/imported/chnosz-v2.3.0-obigt-organic-aq/`: `organic_aq.csv`,
+    `LICENSE` (GPL-3), `DESCRIPTION`, `import-record.toml`.
 - Currently generated (validated schema v4 packs):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
   - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
-  - `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` (curated M3)
-- The IAEA pack is consumed by M2 decay; the curated water + HCl + NaOH pack is
-  consumed by M3 equilibrium. Source-faithful PHREEQC/NASA packs are inputs to
-  curation, not direct solver inputs. Acetic acid/acetate is absent pending an
-  owner-approved aqueous acetate dataset.
+  - `data/generated/damalab-m3-aqueous-davies-25c/pack.json` (curated M3)
+- The IAEA pack is consumed by M2 decay; the curated aqueous acid/base pack
+  is consumed by M3 equilibrium. Source-faithful PHREEQC/NASA packs are inputs
+  to curation, not direct solver inputs. CHNOSZ raw data is parsed directly by
+  M3 curation and retained under `data/imported/`.
 
 ## GUI (`sim-view`)
 
@@ -495,47 +508,44 @@ completed, owner-approved import records exist under `data/imported/`
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
   validation, JSON/TOML round trips, schema generation, synthetic
-  PHREEQC/NASA/IAEA parser tests, and integration tests against the approved
-  imported files and generated packs (counts, representative values, source
-  anomalies, hashes).
+  PHREEQC/NASA/IAEA/CHNOSZ parser tests, and integration tests against the
+  approved imported files and generated packs (counts, representative values,
+  source anomalies, hashes).
 - `sim-core` additional: analytical logK, Davies warning/accuracy, synthetic
   pure water/strong acid, pressure/temperature rejection.
-- `sim-data` additional: curated M3 pack provenance/reproducibility, schema v4
-  equilibrium validation, solver-model preparation.
+- `sim-data` additional: curated M3 pack provenance/reproducibility from both
+  approved sources, CHNOSZ parser tests and real imported CSV coverage, schema
+  v4 equilibrium validation, solver-model preparation.
 - `sim-view`: all seven embedded packs load/validate; embedded IAEA Decay Lab
-  Co-60 half-life and Equilibrium Lab pure-water/HCl computation (plus sourced NaOH CLI checks).
+  Co-60 half-life and Equilibrium Lab pure-water/HCl/acetic-acid computation.
 - `sim-cli`: schema command output, v4 validation/v1 rejection, offline file
   verification success/tamper/missing/path traversal/symlink escape/missing
   licence role, dataset conversion/curation reproducibility, real IAEA Co-60
-  and U-238 decay scenarios, CLI `equilibrium` pure-water (pH 6.9974) and
-  0.001 m HCl (pH 3.0156) acceptance checks, a sourced 0.001 m NaOH base check
-  (pH 10.9793), unsupported-temperature rejection,
-  synthetic weak-acid fixture, and property checks over HCl
-  molalities for element/charge conservation, monotonic pH, and Davies warning.
-  The 0.1 m acetic-acid acceptance test exists but is `ignored` (blocked on an
-  owner-approved aqueous acetate dataset).
+  and U-238 decay scenarios, CLI `equilibrium` pure-water (pH 6.9974),
+  0.001 m HCl (pH 3.0156) and 0.1 m acetic-acid (pH 2.8816) acceptance checks,
+  a sourced 0.001 m NaOH base check (pH 10.9793), unsupported-temperature
+  rejection, synthetic weak-acid fixture, and property checks over HCl,
+  neutralization and acetic-acid scenarios for element/charge conservation,
+  monotonic pH, and Davies warning. No acceptance test is ignored.
 - Data-source audit, approval status, and mandatory requirements are in
   `DATA_LICENSES.md`.
 
 ## Known gaps / deferred
 
-- Raw USGS PHREEQC 3.8.6-17100, NASA CEA v3.3.4, and IAEA LiveChart
-  `ground_states` files are imported and converted into source-faithful
-  generated packs. The IAEA pack is consumed by M2 and the curated PHREEQC
-  water/HCl/NaOH subset by M3. COD remains deferred; other IAEA endpoints remain
-  on hold.
-- **M3 blocker:** the approved datasets contain no aqueous acetic
-  acid/acetate; NASA CEA has only gas-phase CH3COOH and its dimer. The
-  0.1 mol/kg acetic-acid acceptance check is therefore ignored until the owner
-  approves an exact acetate source and it passes import/dataset checks. M3 is
-  not complete without it.
-- M3 model limits: only 298.15 K and 1 bar are enabled because the curated
-  records and Davies `A` lack source-stated wider validity ranges and no
-  temperature-dependent `A` source is approved; PHREEQC-derived inputs and
-  all results carry `accuracy = unknown`; Davies A = 0.509 and the 0.5 mol/kg
-  warning threshold are project-specification assumptions labelled
-  `estimated`; water activity is ideal mole-fraction; no Pitzer, phases,
-  gases, redox, kinetics, pressure dependence, or heat are implemented.
+- Raw USGS PHREEQC 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart
+  `ground_states`, and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` files are imported
+  (owner-approved 2026-12-28) and either converted into source-faithful packs
+  or parsed for curation. The IAEA pack is consumed by M2 and the curated
+  PHREEQC + CHNOSZ subset by M3. COD remains deferred; other IAEA endpoints
+  remain on hold.
+- M3 is complete for the specification table checks. Model limits: only
+  298.15 K and 1 bar are enabled because the curated records and Davies `A`
+  lack source-stated wider validity ranges and no temperature-dependent `A`
+  source is approved; PHREEQC- and CHNOSZ-derived inputs and all results carry
+  `accuracy = unknown`; Davies A = 0.509 and the 0.5 mol/kg warning threshold
+  are project-specification assumptions labelled `estimated`; water activity
+  is ideal mole-fraction; no Pitzer, phases, gases, redox, kinetics, pressure
+  dependence, or heat are implemented.
 - Deferred to later curation/solver milestones: NASA polynomial/transport
   evaluation and broader PHREEQC species/phase curation, pressure
   applicability and source-native reference-state conversion records;

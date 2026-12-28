@@ -443,7 +443,7 @@ mod tests {
     fn real_curated_pack_property_checks_conserve_elements_and_charge() {
         let text = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json"),
+                .join("../../data/generated/damalab-m3-aqueous-davies-25c/pack.json"),
         )
         .unwrap();
         let pack = sim_data::load_json(&text).unwrap();
@@ -539,7 +539,10 @@ mod tests {
         assert!(solution.residuals.converged);
         let ph = solution.ph.unwrap();
         assert!((ph - 7.0).abs() < 0.05, "neutralized pH = {ph}");
-        assert_eq!(solution.excluded_species.len(), 0);
+        assert_eq!(
+            solution.excluded_species,
+            vec!["CH3COOH".to_owned(), "CH3COO-".to_owned()]
+        );
         assert!(
             solution
                 .residuals
@@ -568,7 +571,36 @@ mod tests {
         assert!(solution.residuals.converged);
         assert_eq!(
             solution.excluded_species,
-            vec!["Cl-".to_owned(), "HCl".to_owned()]
+            vec![
+                "Cl-".to_owned(),
+                "HCl".to_owned(),
+                "CH3COOH".to_owned(),
+                "CH3COO-".to_owned()
+            ]
         );
+
+        // Acetic acid 0.1 mol/kg: M3 acceptance check and carbon balance.
+        let acetic = EquilibriumScenario {
+            schema_version: EQUILIBRIUM_SCENARIO_SCHEMA_VERSION,
+            temperature_k: 298.15,
+            pressure_pa: 100_000.0,
+            water_mass_kg: 1.0,
+            additions: vec![ReagentAddition {
+                formula: "CH3COOH".to_owned(),
+                amount_mol: 0.1,
+            }],
+        };
+        let solution = run_equilibrium_scenario(&acetic, &pack).unwrap();
+        assert!(solution.residuals.converged);
+        let ph = solution.ph.unwrap();
+        assert!((ph - 2.88).abs() <= 0.05, "0.1 m acetic acid pH = {ph}");
+        assert_eq!(
+            solution.excluded_species,
+            vec!["Cl-".to_owned(), "HCl".to_owned(), "Na+".to_owned()]
+        );
+        let carbon = solution.residuals.element_balances.get("C").unwrap();
+        assert!((carbon.input_mol - 0.2).abs() < 1.0e-12);
+        assert!(carbon.relative_residual < 1.0e-10);
+        assert!(solution.residuals.charge_balance_mol.abs() < 1.0e-10);
     }
 }

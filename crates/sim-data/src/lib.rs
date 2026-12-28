@@ -5,6 +5,7 @@
 //! [`validate::validate_import_record`]. No scientific data is bundled with
 //! this crate.
 
+pub mod chnosz;
 pub mod digest;
 pub mod equilibrium;
 pub mod formula;
@@ -17,6 +18,7 @@ pub mod schema;
 pub mod units;
 pub mod validate;
 
+pub use chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
 pub use digest::{is_sha256_hex, sha256_hex};
 pub use equilibrium::{
     EquilibriumSourceSummary, PreparedEquilibrium, build_aqueous_input, curate_m3_equilibrium_pack,

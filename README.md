@@ -11,26 +11,26 @@ native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
 offline import verification), source-model dataset conversion (schema v4),
-**M2** (decay engine and CLI), and the core of **M3** (aqueous acid/base
-equilibrium engine, CLI, curated water + HCl + NaOH data, and GUI tab). The
-owner-approved USGS PHREEQC 3.8.6-17100, NASA CEA v3.3.4, and IAEA LiveChart
-`ground_states` snapshot (extraction_date 2023-10-18) are stored unmodified
-under `data/imported/` with completed, owner-approved import records, and
-converted into validated generated packs under `data/generated/`.
+**M2** (decay engine and CLI), and **M3** (aqueous acid/base equilibrium
+engine, curated data, CLI, and GUI tab). The owner-approved USGS PHREEQC
+3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
+(extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
+stored unmodified under `data/imported/` with completed, owner-approved import
+records, and converted or curated into validated generated packs under
+`data/generated/`.
 
-M3 is **not complete**: pure-water and 0.001 mol/kg HCl checks pass, but the
-0.1 mol/kg acetic-acid check is blocked because none of the currently approved
-datasets contains aqueous acetic acid/acetate, and no new scientific dataset
-may be imported without owner approval. A clearly marked synthetic weak-acid
-fixture tests the solver mechanics only. The owner licensing decision and
-per-dataset approvals are recorded in `DATA_LICENSES.md`.
+All four specification table checks now pass: M2 decay after one half-life,
+pure water pH 7.00 ± 0.02, 0.001 mol/kg HCl pH ≈ 3.02 ± 0.05, and 0.1 mol/kg
+acetic acid pH ≈ 2.88 ± 0.05. A sourced 0.001 mol/kg NaOH base check also
+passes (pH ≈ 11.0 ± 0.05). The owner licensing decision and per-dataset
+approvals are recorded in `DATA_LICENSES.md`.
 
 ## Workspace
 
 | Crate | Purpose |
 | --- | --- |
 | `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait). No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v4 (`DataPack`, source-model records, transformations, equilibrium model), PHREEQC curation and solver-model adapter, formula parser, unit symbols, validator, PHREEQC/NASA CEA/IAEA source parsers, SHA-256 helper, import-record schema and validator, JSON Schemas. |
+| `sim-data` | Data-pack schema v4 (`DataPack`, source-model records, transformations, equilibrium model), PHREEQC curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
 | `sim-view` | egui UI: M3 Equilibrium Lab, M2 Decay Lab, and Data Browser over embedded validated generated packs; future bench/panels. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
@@ -67,8 +67,8 @@ cargo run -p sim-cli -- convert nasa-thermo data/imported/nasa-cea-v3.3.4/import
 cargo run -p sim-cli -- convert nasa-transport data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 trans.inp data/generated/nasa-cea-v3.3.4-trans-inp/pack.json
 cargo run -p sim-cli -- convert iaea-ground-states data/imported/iaea-livechart-ground-states-2023-10-18/import-record.toml data/imported/iaea-livechart-ground-states-2023-10-18 ground_states.csv data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
 cargo run -p sim-cli -- decay scenario.toml --database data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
-cargo run -p sim-cli -- curate equilibrium-m3 data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json
-cargo run -p sim-cli -- equilibrium scenario.toml --database data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json
+cargo run -p sim-cli -- curate equilibrium-m3 data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml data/imported/chnosz-v2.3.0-obigt-organic-aq data/generated/damalab-m3-aqueous-davies-25c/pack.json
+cargo run -p sim-cli -- equilibrium scenario.toml --database data/generated/damalab-m3-aqueous-davies-25c/pack.json
 cargo run -p sim-cli -- schema > schema/data-pack.schema.json
 cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
 ```
@@ -167,7 +167,7 @@ local Android debug keystore; no release keystore is committed.
   (including SF branches treated as reported sinks). Ground-state data only:
   isomers/excited levels are not in this IAEA endpoint and decay heat is not
   yet implemented.
-- **M3 (partial — acetic acid blocked):**
+- **M3 (equilibrium):**
   - `sim-core::equilibrium` solves constrained aqueous Gibbs-energy
     minimisation as KKT element/charge balances plus mass-action equations,
     using damped Newton in log-molality variables, analytic Jacobian, and
@@ -177,29 +177,31 @@ local Android debug keystore; no release keystore is committed.
     defines an `ActivityModel` trait with a data-parameterised Davies
     implementation (no hardcoded `A`; warning above 0.5 mol/kg; no invented
     temperature dependence).
-  - `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` is
-    reproducibly curated with `damalab-cli curate equilibrium-m3` from specific
+  - `data/generated/damalab-m3-aqueous-davies-25c/pack.json` is reproducibly
+    curated with `damalab-cli curate equilibrium-m3` from specific
     `phreeqc.dat` records (water autoprotolysis line 212; HCl association line
     228, analytical expression precedence noted; Na+ spectator line 90; H2O
-    molar mass from PHREEQC gfw lines 13/17). The pack stores exact source
-    coefficients, source lines, provenance, and honest `accuracy = unknown`;
-    the `A = 0.509` and `0.5 mol/kg` warning threshold are explicitly labelled
-    project-specification assumptions. Temperature is restricted to 298.15 K
-    and pressure to 1 bar.
+    molar mass from PHREEQC gfw lines 13/17) and CHNOSZ v2.3.0
+    `organic_aq.csv` records (acetic acid line 63; acetate line 88). The
+    acetic-acid dissociation `log10 K = -4.757203...` is explicitly derived
+    from the CHNOSZ Gibbs energies with `G(H+,aq)=0` convention and documented
+    in the pack/provenance; original source values and files are retained. The
+    pack stores source lines, hashes, provenance, and honest
+    `accuracy = unknown`; the `A = 0.509` and `0.5 mol/kg` warning threshold
+    are labelled project-specification assumptions. Temperature is restricted
+    to 298.15 K and pressure to 1 bar.
   - `damalab-cli equilibrium scenario.toml --database <pack>` runs scenarios;
     the report prints data sources/licences, method, assumptions, accuracy,
     convergence and conservation residuals, pH, species table, and warnings.
-  - Acceptance so far: pure water at 25 °C gives pH 6.9974 (target 7.00 ±0.02),
-    0.001 mol/kg HCl gives pH 3.0156 (target ≈3.02 ±0.05), and a sourced
-    strong-base check gives 0.001 mol/kg NaOH pH 10.9793 (~11.0 ±0.05);
-    element balances are ~1e-14 relative. The 0.1 mol/kg acetic-acid acceptance
-    test is present but `ignored` with the reason that no approved aqueous
-    acetate dataset exists. The approved PHREEQC/NASA files contain no aqueous
-    acetate (NASA has only gas-phase acetic acid); no source was invented.
-  - `sim-view` adds an **Equilibrium Lab** tab for pure water, HCl and NaOH
-    presets plus free reagent/amount input at 25 °C, showing pH, species,
-    residuals, warnings, and provenance. The Data Browser shows all seven
-    embedded packs.
+  - Acceptance: pure water at 25 °C gives pH 6.9974 (target 7.00 ±0.02),
+    0.001 mol/kg HCl gives pH 3.0156 (target ≈3.02 ±0.05), 0.1 mol/kg acetic
+    acid gives pH 2.8816 (target 2.88 ±0.05), and a sourced strong-base check
+    gives 0.001 mol/kg NaOH pH 10.9793 (~11.0 ±0.05); element balances are
+    ~1e-14 relative. All M3 table checks pass.
+  - `sim-view` adds an **Equilibrium Lab** tab for pure water, HCl, NaOH and
+    acetic-acid presets plus free reagent/amount input at 25 °C, showing pH,
+    species, residuals, warnings, and provenance. The Data Browser shows all
+    seven embedded packs.
   - Synthetic-fixture tests cover a weak monoprotic acid, synthetic strong
     acid, random HCl property checks (mass/charge conservation, monotonic pH,
     Davies warning), and failure paths. These fixtures are marked synthetic
@@ -208,8 +210,8 @@ local Android debug keystore; no release keystore is committed.
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
-- **Not yet implemented:** acetic-acid pH check and approved acetate data;
-  temperature-dependent Davies `A` and validated >25 °C ranges; Pitzer
-  activity; precipitation, gases, redox, heat (M4); kinetics (M5); full 2D
-  bench (M6); data packs/scripting (M7). M3 output accuracy is `unknown`
-  because upstream PHREEQC records carry no per-record accuracy label.
+- **Not yet implemented:** temperature-dependent Davies `A` and validated
+  >25 °C ranges; Pitzer activity; precipitation, gases, redox, heat (M4);
+  kinetics (M5); full 2D bench (M6); data packs/scripting (M7). M3 output
+  accuracy is `unknown` because upstream PHREEQC and CHNOSZ records carry no
+  per-record accuracy labels.

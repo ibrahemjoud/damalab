@@ -1,0 +1,41 @@
+schema_version = 1
+dataset_id = "chnosz-v2.3.0-obigt-organic-aq"
+maintainer = "CHNOSZ project (Jeffrey Dick and contributors)"
+upstream_location = "https://github.com/jedick/CHNOSZ/tree/v2.3.0/inst/extdata/OBIGT"
+upstream_version = "CHNOSZ v2.3.0 (tag v2.3.0, commit e2c771e62c479196325b2f79c4e1ef609995b1fc)"
+accessed = "2026-12-28"
+licence = "GPL-3.0-only (CHNOSZ DESCRIPTION declares GPL-3; LICENSE file is GNU GPL version 3)"
+origin = "imported"
+attribution = "CHNOSZ copyright Jeffrey Dick and contributors; licensed GPL-3.0-only. Retain the unmodified LICENSE and DESCRIPTION files and acknowledge CHNOSZ and the original thermodynamic data citation (Shock, 1995) in products using these data."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "Shock, E.L., 1995, Organic acids in hydrothermal solutions: standard molal thermodynamic properties of carboxylic acids and estimates of dissociation constants at high temperatures and pressures: American Journal of Science, v. 295, no. 5, p. 496-580."
+doi = "10.2475/ajs.295.5.496"
+
+[[references]]
+citation = "Dick, J.M., 2019, CHNOSZ: Thermodynamic calculations and diagrams for geochemistry: Frontiers in Earth Science, v. 7, article 180."
+doi = "10.3389/feart.2019.00180"
+
+[[files]]
+path = "organic_aq.csv"
+sha256 = "a35443760846d1fdba5c95857467b7fb7dc23c357b9d75ab6dd5a1f70464e8a8"
+role = "data"
+
+[[files]]
+path = "LICENSE"
+sha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+role = "licence"
+
+[[files]]
+path = "DESCRIPTION"
+sha256 = "40cc092175341578f9394afa6e9cbfef569d203a1f7c6e8e12bc742a5d3daae0"
+role = "reference"
+
+[check]
+completed_by = "DamaLab M3 dataset check"
+completed_date = "2026-12-28"
+owner_approved = true
+owner_approval_date = "2026-12-28"
+owner_approval_reference = "Owner instruction in chat on 2026-12-28: 'ok go with CHNOSZ v2.3.0', approving import of CHNOSZ v2.3.0 organic_aq.csv under GPL-3 with Shock (1995) attribution"
+notes = "Files downloaded from raw.githubusercontent.com/jedick/CHNOSZ at commit e2c771e62c479196325b2f79c4e1ef609995b1fc (tag v2.3.0) and stored unmodified. The CSV contains 640 aqueous organic species; M3 curation selects only acetic acid and acetate and derives a dissociation logK from their source Gibbs energies with explicit provenance."

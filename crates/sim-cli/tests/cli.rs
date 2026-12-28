@@ -402,7 +402,7 @@ fn equilibrium_command_matches_pure_water_acceptance_check() {
         .arg("equilibrium")
         .arg(&scenario)
         .arg("--database")
-        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
         .output()
         .unwrap();
     assert!(
@@ -437,7 +437,7 @@ amount_mol = 0.001
         .arg("equilibrium")
         .arg(&scenario)
         .arg("--database")
-        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
         .output()
         .unwrap();
     assert!(
@@ -472,7 +472,7 @@ water_mass_kg = 1.0
         .arg("equilibrium")
         .arg(&scenario)
         .arg("--database")
-        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -493,6 +493,8 @@ fn curate_command_reproduces_committed_m3_pack() {
         .arg("curate")
         .arg("equilibrium-m3")
         .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg("data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml")
+        .arg("data/imported/chnosz-v2.3.0-obigt-organic-aq")
         .arg(&output_path)
         .output()
         .unwrap();
@@ -503,15 +505,14 @@ fn curate_command_reproduces_committed_m3_pack() {
     );
     let reproduced = fs::read_to_string(&output_path).unwrap();
     let committed = fs::read_to_string(
-        repo_root.join("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json"),
+        repo_root.join("data/generated/damalab-m3-aqueous-davies-25c/pack.json"),
     )
     .unwrap();
     assert_eq!(reproduced, committed);
 }
 
 #[test]
-#[ignore = "blocked: no owner-approved aqueous acetic acid/acetate dataset exists; approved PHREEQC/NASA files do not provide aqueous acetate"]
-fn equilibrium_command_matches_acetic_acid_acceptance_check_when_data_approved() {
+fn equilibrium_command_matches_acetic_acid_acceptance_check() {
     let dir = TempDir::new("eq-acetic");
     let scenario = dir.path().join("acetic.toml");
     write_equilibrium_scenario(
@@ -528,7 +529,7 @@ amount_mol = 0.1
         .arg("equilibrium")
         .arg(&scenario)
         .arg("--database")
-        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
         .output()
         .unwrap();
     assert!(
@@ -562,7 +563,7 @@ amount_mol = 0.001
         .arg("equilibrium")
         .arg(&scenario)
         .arg("--database")
-        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
         .output()
         .unwrap();
     assert!(
