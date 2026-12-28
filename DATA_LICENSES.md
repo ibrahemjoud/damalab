@@ -210,7 +210,7 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v7 packs under `data/generated/`. They
+These are DamaLab-generated schema v8 packs under `data/generated/`. They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -294,6 +294,11 @@ CHNOSZ files and explicit project model assumptions:
   `accuracy = unknown` because the upstream files supply no per-record accuracy
   labels; only 298.15 K and 1 bar are enabled. The dataset includes no
   unapproved third-party data.
+
+M5 adds schema v8's optional kinetics block but no new generated or imported
+dataset. Approved PHREEQC `RATES` programs remain source-faithful Basic-script
+records; they were not reinterpreted as production rate laws, and M5 solver
+verification uses clearly marked synthetic fixtures only.
 
 The six source-converted packs preserve source-faithful model records (PHREEQC species,
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo

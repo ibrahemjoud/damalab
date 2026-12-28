@@ -18,7 +18,7 @@ Currently imported (owner-approved 2026-12-28, unmodified raw files):
   Imported files are read-only source records and must not be edited in place
   or mixed with generated data.
 
-Currently generated (schema v7, validated and derived from the imported files
+Currently generated (schema v8, validated and derived from the imported files
 with transformation records):
 
 - `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
@@ -77,6 +77,10 @@ with transformation records):
   phreeqc and NASA thermo source packs via `damalab-cli curate m4-co2-gas`,
   and the M4 Fe/O2 redox pack from the phreeqc source pack via
   `damalab-cli curate m4-fe-o2-redox`.
+
+Schema v8 adds an optional kinetics block; M5 kinetics verification uses
+synthetic fixtures in tests only. No kinetic dataset has been imported and no
+PHREEQC `RATES` Basic script was converted into kinetic parameters.
 
 Both areas are marked `-text` in `.gitattributes` to preserve exact bytes for
 SHA-256 verification. Any import requires a completed dataset check and owner

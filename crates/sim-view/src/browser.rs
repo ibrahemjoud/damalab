@@ -260,7 +260,7 @@ impl DataBrowserState {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.heading("Data Browser");
         ui.label(
-            "Embedded validated generated packs (schema v7) from the approved imported datasets.",
+            "Embedded validated generated packs (schema v8) from the approved imported datasets.",
         );
         ui.separator();
         let mut selected_label = EMBEDDED_PACKS[self.selected].label;

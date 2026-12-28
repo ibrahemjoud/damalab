@@ -2,6 +2,7 @@
 
 pub mod decay_scenario;
 pub mod equilibrium_scenario;
+pub mod kinetics_scenario;
 
 use std::fmt;
 use std::path::{Component, Path};
@@ -21,6 +22,11 @@ pub use equilibrium_scenario::{
     EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, HeatModeScenario,
     HeatScenario, InitialGas, InitialSolid, ReagentAddition, format_equilibrium_report,
     parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, run_equilibrium_scenario,
+};
+pub use kinetics_scenario::{
+    InitialKineticsSpecies, KINETICS_SCENARIO_SCHEMA_VERSION, KineticsScenario, KineticsTime,
+    format_kinetics_report, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
+    run_kinetics_scenario,
 };
 
 /// Supported raw dataset conversion kinds.
@@ -157,6 +163,7 @@ pub fn convert_imported_file(
             original_retained: true,
         }],
         equilibrium: None,
+        kinetics: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {

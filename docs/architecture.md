@@ -1,4 +1,4 @@
-# DamaLab Architecture (M0–M4: data foundation, decay, equilibrium)
+# DamaLab Architecture (M0–M5: data foundation, decay, equilibrium, kinetics)
 
 ## Crate boundaries
 
@@ -9,7 +9,7 @@
                  +---------+--------+
                            |
                  +---------v--------+
-                 |     sim-data     |  schema v7, formulas, validator, units,
+                 |     sim-data     |  schema v8, formulas, validator, units,
                  |  (no fs/network) |  parsers/curation, SHA-256, import records, model adapter
                  +----+--------+----+
                       |        |
@@ -90,19 +90,20 @@ strings fail deserialization; known units with the wrong dimension fail
 validation. `Quantity::to_si()` returns the finite SI value (or `None` if
 conversion overflows).
 
-## Data-pack schema v7 (`sim-data::schema`)
+## Data-pack schema v8 (`sim-data::schema`)
 
-Schema version: `7`. Schema v1–v6 packs are rejected with an actionable
+Schema version: `8`. Schema v1–v7 packs are rejected with an actionable
 migration message because mandatory provenance/source-model/equilibrium
 fields cannot be invented silently. Schema v5 added the solver-ready
 `equilibrium` block (aqueous + pure solids); schema v6 added pure ideal-gas
-component records; schema v7 adds redox-couple metadata, optional reaction
-enthalpies and optional solvent molar heat capacity. Existing generated packs
-were regenerated at v7.
+component records; schema v7 added redox-couple metadata, optional reaction
+enthalpies and optional solvent molar heat capacity; schema v8 adds an
+optional `kinetics` block for isothermal mass-action networks. Existing
+generated packs were regenerated at v8.
 
 A pack contains:
 
-- `schema_version`: must be `7`.
+- `schema_version`: must be `8`.
 - `pack`: id, name, version, licence, optional description, `reference_state`
   (must be 298.15 K and 100 000 Pa), and `origin`.
 - `sources`: each source has id, title, version, licence, accessed date
@@ -296,7 +297,7 @@ Validation rules include:
 - Both are checked for drift in CI. The Rust validators are authoritative for
   semantic checks.
 
-### Equilibrium model data (schema v7)
+### Equilibrium and kinetics model data (schema v8)
 
 The optional `equilibrium` block is validated with the rest of the pack:
 
@@ -407,7 +408,7 @@ completed, owner-approved import records exist under `data/imported/`
   `sha2`; tests use published SHA-256 known-answer vectors.
 - `damalab-cli schema` / `schema import-record` print the JSON Schemas.
 - `damalab-cli validate <pack.toml|pack.json>` parses and validates a data
-  pack (schema v7).
+  pack (schema v8).
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
@@ -415,7 +416,7 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states>
   <import-record> <root-dir> <file-name> <output.json>` requires a valid
   owner-approved import record, verifies the imported files and hashes, parses
-  one data file, builds a generated schema v7 pack with transformation
+  one data file, builds a generated schema v8 pack with transformation
   provenance, validates it, and writes pretty JSON.
 - `damalab-cli decay <scenario.toml|scenario.json> --database <pack.json>`
   runs a decay scenario against the IAEA ground-state generated pack and
@@ -446,6 +447,15 @@ completed, owner-approved import records exist under `data/imported/`
   `heat_loss_coefficient_w_per_k`, `duration_s`). M3/M4 support 298.15 K and
   1 bar only; other conditions return explicit errors.
 
+- `damalab-cli kinetics <scenario.toml|scenario.json> --database
+  <kinetics-pack.json>` runs an isothermal constant-volume mass-action
+  kinetics scenario and prints sources/licences, method/assumptions, timing
+  status, rate laws with parameter provenance, integration statistics,
+  element/charge conservation residuals, warnings and observation states
+  (species amounts, concentrations and rates). Scenario schema version 1
+  contains `temperature_k`, `volume_m3`, optional `initial` entries
+  (`species`, `amount_mol`) and `times` entries (`value`, time `Unit`).
+
 ## Data layout and separation
 
 - `data/imported/<dataset-id>/` is reserved for unmodified upstream files,
@@ -464,7 +474,7 @@ completed, owner-approved import records exist under `data/imported/`
     `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
   - `data/imported/chnosz-v2.3.0-obigt-organic-aq/`: `organic_aq.csv`,
     `LICENSE` (GPL-3), `DESCRIPTION`, `import-record.toml`.
-- Currently generated (validated schema v7 packs):
+- Currently generated (validated schema v8 packs):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
   - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
@@ -630,6 +640,30 @@ completed, owner-approved import records exist under `data/imported/`
   modelled, and are reported separately from the constant-temperature
   result. No heat is guessed when data are missing.
 
+## M5 kinetics solver
+
+- `sim-core::kinetics` integrates `dn_i/dt = V sum_r nu_ir r_r` with
+  `r_r = k_r(T) product_j (n_j/V)^order_rj` and Arrhenius
+  `k_r(T) = A_r exp(-Ea_r/(R T))`. Orders are explicit data (integer 1 or 2,
+  total order 1 or 2); concentration uses SI mol/m3; `A` is `1/s` for first
+  order and `m3/(mol*s)` for second order. The current M5 scope is isothermal,
+  constant-volume, no activity-coefficient correction and no equilibrium or
+  heat coupling.
+- Integration uses adaptive step-doubling **TR-BDF2** (L-stable second-order)
+  with Richardson extrapolation, Newton stage solves and an analytic
+  Jacobian; default local tolerances are rtol `1e-8`, atol `1e-12 mol` with
+  configurable step/Newton limits. Non-convergence and step-size underflow
+  return explicit errors. Post-solve element balance (`<=1e-8` relative) and
+  charge balance (`<=1e-9 mol e` absolute) are checked; violations return a
+  `Conservation` error. Every solution reports integration statistics,
+  conservation residuals and propagated accuracy.
+- Kinetics data are provided by the schema v8 `kinetics` block via
+  `sim_data::prepare_kinetics_pack`; no production kinetic dataset is
+  imported yet. Approved PHREEQC `RATES` programs are executable Basic scripts
+  and were not reinterpreted as structured rate laws. M5 verification uses
+  clearly marked synthetic fixtures only (analytic first/second order,
+  Arrhenius scaling, stiff first-order chain, charged-species conservation).
+
 ## Testing in M0–M3
 
 - `sim-core`: typed quantities/conversions, accuracy-label weakest
@@ -639,7 +673,7 @@ completed, owner-approved import records exist under `data/imported/`
   stiffness-limit error, conservation-check rejection, stable/zero time, mode
   mapping).
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
-  answers/format, schema v7 pack validation (provenance, origin separation,
+  answers/format, schema v8 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
@@ -651,7 +685,7 @@ completed, owner-approved import records exist under `data/imported/`
   pure water/strong acid, pressure/temperature rejection.
 - `sim-data` additional: curated M3 pack provenance/reproducibility from both
   approved sources, CHNOSZ parser tests and real imported CSV coverage, schema
-  v7 equilibrium validation, redox/heat validation, solver-model preparation.
+  v8 equilibrium/kinetics validation, redox/heat validation, solver-model preparation.
 - `sim-cli` reference comparison: `tests/m3_reference.rs` compares DamaLab pH
   and ionic strength against actual PHREEQC 3.8.6-17100 runs recorded in
   `docs/m3-equilibrium-review.md` (tolerance 0.01 pH / 1% relative ionic
@@ -673,6 +707,15 @@ completed, owner-approved import records exist under `data/imported/`
   pressure), initial-gas equilibration, gas-law/activity self-consistency, and
   carbon conservation. `crates/sim-cli/tests/cli.rs` checks `curate
   m4-co2-gas` reproducibility and the gas-phase report.
+- M5 kinetics tests: `sim-core::kinetics` unit tests cover analytic
+  first-order decay, second-order equal/unequal initial conditions, Arrhenius
+  temperature scaling, stiff `A -> B -> C` (`k1=1e6`, `k2=1 s^-1`) against
+  the Bateman solution, charged-species conservation, invalid inputs and
+  conservation failure detection. `sim-cli/tests/m5_reference.rs` repeats
+  first-order, second-order, Arrhenius and stiff analytic checks through the
+  scenario layer; `sim-data/tests/kinetics.rs` covers schema v8 validation
+  and preparation (units, orders, sources, references, imports); `cli.rs`
+  checks the `kinetics` command report and missing-model error.
 - `sim-view`: all ten embedded packs load/validate; embedded IAEA Decay Lab
   Co-60 half-life and Equilibrium Lab pure-water/HCl/acetic-acid computation.
 - `sim-cli`: schema command output, v7 validation/v1 rejection, offline file
@@ -700,7 +743,7 @@ completed, owner-approved import records exist under `data/imported/`
   M4 precipitation stage is implemented and the AgNO3 + NaCl -> AgCl check
   matches PHREEQC within 0.0002% on amount (tolerance 2%); see
   `docs/reference/m4-phreeqc/`. Gas, Fe/O2 redox (with visible disabled
-  N/S/C couples), and CO2 heat/heat-loss stages (schema v7) are implemented
+  N/S/C couples), and CO2 heat/heat-loss stages (schema v7, packs now regenerated at v8) are implemented
   with PHREEQC comparisons under `docs/reference/m4-phreeqc/`. M4 is ready
   for owner/chemist review; dedicated interactive M4 bench controls remain for
   M6, while the Data Browser embeds/displays all M4 metadata.
@@ -737,7 +780,10 @@ completed, owner-approved import records exist under `data/imported/`
   transport are not implemented yet.
 - M4 precipitation, gas, redox and heat stages are implemented for
   298.15 K / 1 bar with the limits above; interactive M4 bench controls are
-  part of the M6 UI. Kinetics (M5), the full 2D bench/experiment UI (M6),
+  part of the M6 UI. M5 schemas/solver/CLI are implemented with synthetic
+  analytic verification only; production sourced kinetic rate data remain
+  gated and no PHREEQC RATES script was reinterpreted. The full 2D
+  bench/experiment UI (M6),
   and data packs/scripting (M7) are not implemented. The current GUI is the
   Equilibrium Lab, Decay Lab, and Data Browser only.
 - `sim-core` quantity newtypes still derive `Default`/manual defaults that can

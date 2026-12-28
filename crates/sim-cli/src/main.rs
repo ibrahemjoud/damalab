@@ -5,9 +5,10 @@ use std::process::ExitCode;
 
 use sim_cli::{
     ConversionKind, convert_imported_file, format_decay_report, format_equilibrium_report,
-    pack_to_json, parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml,
+    format_kinetics_report, pack_to_json, parse_equilibrium_scenario_json,
+    parse_equilibrium_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
     parse_scenario_json, parse_scenario_toml, run_decay_scenario, run_equilibrium_scenario,
-    verify_import_files,
+    run_kinetics_scenario, verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -21,6 +22,7 @@ Usage:
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
+  damalab-cli kinetics <scenario.toml|scenario.json> --database <kinetics-pack.json>
   damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <chnosz-import-record> <chnosz-root-dir> <output.json>
   damalab-cli curate m4-agcl <wateq4f-source-pack.json> <output.json>
   damalab-cli curate m4-co2-gas <phreeqc-source-pack.json> <nasa-thermo-source-pack.json> <output.json>
@@ -76,6 +78,9 @@ fn main() -> ExitCode {
         }
         ["equilibrium", scenario_path, "--database", database_path] => {
             run_equilibrium_file(scenario_path, database_path)
+        }
+        ["kinetics", scenario_path, "--database", database_path] => {
+            run_kinetics_file(scenario_path, database_path)
         }
         [
             "curate",
@@ -268,6 +273,54 @@ fn run_equilibrium_file(scenario_path: &str, database_path: &str) -> ExitCode {
     print!(
         "{}",
         format_equilibrium_report(&pack, scenario_path, &scenario, &solution)
+    );
+    ExitCode::SUCCESS
+}
+
+fn run_kinetics_file(scenario_path: &str, database_path: &str) -> ExitCode {
+    let scenario_text = match std::fs::read_to_string(scenario_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{scenario_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scenario = if scenario_path.ends_with(".json") {
+        parse_kinetics_scenario_json(&scenario_text)
+    } else {
+        parse_kinetics_scenario_toml(&scenario_text)
+    };
+    let scenario = match scenario {
+        Ok(scenario) => scenario,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack_text = match std::fs::read_to_string(database_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{database_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::load_json(&pack_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("database pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let solution = match run_kinetics_scenario(&scenario, &pack) {
+        Ok(solution) => solution,
+        Err(error) => {
+            eprintln!("kinetics scenario failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!(
+        "{}",
+        format_kinetics_report(&pack, scenario_path, &scenario, &solution)
     );
     ExitCode::SUCCESS
 }

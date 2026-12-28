@@ -733,6 +733,7 @@ mod tests {
                     .to_owned(),
                 note: None,
             }),
+            kinetics: None,
         }
     }
 

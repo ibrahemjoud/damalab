@@ -26,6 +26,8 @@ pub enum Dimension {
     EnergyPerAmountPerTemperature,
     /// Energy per mass per temperature (J/(kg*K)).
     EnergyPerMassPerTemperature,
+    /// Volume per amount per time (m^3/(mol*s)).
+    VolumePerAmountPerTime,
     /// Amount per mass (mol/kg).
     AmountPerMass,
     /// Amount per volume (mol/m^3).
@@ -176,6 +178,9 @@ pub enum Unit {
     /// Reciprocal second (first-order rate constant or decay constant).
     #[serde(rename = "1/s")]
     PerSecond,
+    /// Cubic metre per mole second (second-order rate constant).
+    #[serde(rename = "m3/(mol*s)")]
+    CubicMetrePerMoleSecond,
 }
 
 impl Unit {
@@ -226,6 +231,7 @@ impl Unit {
             Self::Kilobecquerel => "kBq",
             Self::Megabecquerel => "MBq",
             Self::PerSecond => "1/s",
+            Self::CubicMetrePerMoleSecond => "m3/(mol*s)",
         }
     }
 
@@ -264,6 +270,7 @@ impl Unit {
             }
             Self::Becquerel | Self::Kilobecquerel | Self::Megabecquerel => Dimension::Radioactivity,
             Self::PerSecond => Dimension::Frequency,
+            Self::CubicMetrePerMoleSecond => Dimension::VolumePerAmountPerTime,
         }
     }
 
@@ -314,6 +321,7 @@ impl Unit {
             Self::Kilobecquerel => 1.0e3,
             Self::Megabecquerel => 1.0e6,
             Self::PerSecond => 1.0,
+            Self::CubicMetrePerMoleSecond => 1.0,
         }
     }
 
@@ -348,6 +356,12 @@ mod tests {
         assert!((Unit::Bar.to_si(1.0) - 1.0e5).abs() < 1.0e-9);
         assert!((Unit::KilojoulePerMole.to_si(2.0) - 2_000.0).abs() < 1.0e-9);
         assert!((Unit::KilocaloriePerMole.to_si(-3.561) - (-3.561 * 4_184.0)).abs() < 1.0e-9);
+        assert_eq!(Unit::CubicMetrePerMoleSecond.symbol(), "m3/(mol*s)");
+        assert_eq!(
+            Unit::CubicMetrePerMoleSecond.dimension(),
+            Dimension::VolumePerAmountPerTime
+        );
+        assert!((Unit::CubicMetrePerMoleSecond.to_si(2.0) - 2.0).abs() < 1.0e-12);
         assert!((Unit::Litre.to_si(1.0) - 1.0e-3).abs() < 1.0e-12);
         assert!((Unit::MolPerLitre.to_si(1.0) - 1.0e3).abs() < 1.0e-9);
         assert!((Unit::JulianYear.to_si(1.0) - 31_557_600.0).abs() < 1.0e-6);

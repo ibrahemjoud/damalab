@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod support;
+
+use sim_cli::pack_to_json;
 use sim_data::sha256_hex;
 
 struct TempDir {
@@ -256,7 +259,7 @@ fn validate_accepts_v7_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 7
+schema_version = 8
 
 [pack]
 id = "synthetic-cli-pack"
@@ -290,7 +293,7 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 7", "schema_version = 1"),
+        pack.replace("schema_version = 8", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
@@ -842,4 +845,97 @@ mode = "adiabatic"
         "{stdout}"
     );
     assert!(stdout.contains("heat accuracy = estimated"), "{stdout}");
+}
+
+#[test]
+fn kinetics_command_runs_synthetic_first_order_fixture() {
+    let dir = TempDir::new("kinetics-first-order");
+    let pack = support::first_order_pack(1.0, 0.0);
+    let pack_path = dir.path().join("pack.json");
+    fs::write(&pack_path, pack_to_json(&pack).unwrap()).unwrap();
+    let scenario_path = dir.path().join("first_order.toml");
+    fs::write(
+        &scenario_path,
+        r#"
+schema_version = 1
+temperature_k = 298.15
+volume_m3 = 0.001
+
+[[initial]]
+species = "A"
+amount_mol = 1.0
+
+[[times]]
+value = 0.0
+unit = "s"
+
+[[times]]
+value = 1.0
+unit = "s"
+"#,
+    )
+    .unwrap();
+    let output = cli()
+        .arg("kinetics")
+        .arg(&scenario_path)
+        .arg("--database")
+        .arg(&pack_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("DamaLab kinetics report"), "{stdout}");
+    assert!(stdout.contains("accuracy label: unknown"), "{stdout}");
+    assert!(
+        stdout.contains("Adaptive step-doubling TR-BDF2"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("accepted steps ="), "{stdout}");
+    assert!(
+        stdout.contains("max element relative residual ="),
+        "{stdout}"
+    );
+    assert!(stdout.contains("time_s: 0.000000e0"), "{stdout}");
+    assert!(stdout.contains("time_s: 1.000000e0"), "{stdout}");
+    assert!(stdout.contains("3.678794e-1"), "{stdout}");
+    assert!(stdout.contains("6.321206e-1"), "{stdout}");
+}
+
+#[test]
+fn kinetics_command_rejects_pack_without_kinetics_model() {
+    let dir = TempDir::new("kinetics-missing-model");
+    let scenario_path = dir.path().join("scenario.toml");
+    fs::write(
+        &scenario_path,
+        r#"
+schema_version = 1
+temperature_k = 298.15
+volume_m3 = 0.001
+
+[[initial]]
+species = "H2O"
+amount_mol = 1.0
+
+[[times]]
+value = 1.0
+unit = "s"
+"#,
+    )
+    .unwrap();
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("kinetics")
+        .arg(&scenario_path)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("contains no kinetics model"), "{stderr}");
 }

@@ -9,9 +9,10 @@ use crate::import::{FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportRecord, Modifi
 use crate::models::{NasaTransportProperty, SourceModelRecord, phreeqc_option_problem};
 use crate::schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, ElementRecord, EquilibriumModel,
-    EquilibriumValue, Origin, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
-    REFERENCE_TEMPERATURE_K, ReactionRecord, RedoxCoupleStatus, SUPPORTED_SCHEMA_VERSION, Source,
-    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty,
+    EquilibriumValue, KineticRateLawRecord, KineticValue, Origin, PropertyKind, Quantity,
+    REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord, RedoxCoupleStatus,
+    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
+    Uncertainty,
 };
 use crate::units::{Dimension, Unit};
 
@@ -284,7 +285,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5/v6 packs are not accepted",
+                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5/v6/v7 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -308,7 +309,295 @@ impl Validator {
         let species = self.validate_species(&pack.species, &sources);
         self.validate_reactions(&pack.reactions, &sources, &species);
         self.validate_equilibrium(pack, &sources, &species);
+        self.validate_kinetics(pack, &sources, &species);
         self.validate_source_models(pack, &sources);
+    }
+
+    fn validate_kinetics(
+        &mut self,
+        pack: &DataPack,
+        sources: &BTreeMap<String, Source>,
+        species: &BTreeMap<String, SpeciesInfo>,
+    ) {
+        let Some(kinetics) = &pack.kinetics else {
+            return;
+        };
+        if pack.pack.origin == Origin::Imported {
+            self.report.push(
+                "kinetics",
+                "imported packs cannot contain a curated kinetics model; use a generated or synthetic-fixture pack",
+            );
+        }
+        require_non_empty(&mut self.report, "kinetics.id", &kinetics.id);
+        if !kinetics.id.trim().is_empty() && !is_valid_id(&kinetics.id) {
+            self.report.push(
+                "kinetics.id",
+                "kinetics id may contain only ASCII letters, digits, '-', '_', and '.'",
+            );
+        }
+        require_non_empty(&mut self.report, "kinetics.name", &kinetics.name);
+        if let Some(note) = &kinetics.note
+            && note.trim().is_empty()
+        {
+            self.report
+                .push("kinetics.note", "note must not be empty when present");
+        }
+        if kinetics.species.is_empty() {
+            self.report.push(
+                "kinetics.species",
+                "kinetics model requires at least one species",
+            );
+        }
+        let mut kinetic_species = BTreeSet::new();
+        for (index, id) in kinetics.species.iter().enumerate() {
+            let path = format!("kinetics.species[{index}]");
+            if id.trim().is_empty() {
+                self.report.push(path, "species id must not be empty");
+                continue;
+            }
+            if !kinetic_species.insert(id.as_str()) {
+                self.report
+                    .push(path, format!("duplicate kinetics species `{id}`"));
+                continue;
+            }
+            match species.get(id) {
+                Some(info) if info.phase == crate::schema::Phase::Aqueous => {}
+                Some(_) => self.report.push(
+                    path,
+                    format!("kinetics species `{id}` must have phase aqueous"),
+                ),
+                None => self
+                    .report
+                    .push(path, format!("unknown kinetics species `{id}`")),
+            }
+        }
+        let reactions_by_id: BTreeMap<&str, &ReactionRecord> = pack
+            .reactions
+            .iter()
+            .map(|reaction| (reaction.id.as_str(), reaction))
+            .collect();
+        if kinetics.reactions.is_empty() {
+            self.report.push(
+                "kinetics.reactions",
+                "kinetics model requires at least one kinetic reaction",
+            );
+        }
+        let mut kinetic_reaction_ids = BTreeSet::new();
+        let mut referenced_reactions = BTreeSet::new();
+        for (index, reaction) in kinetics.reactions.iter().enumerate() {
+            let path = format!("kinetics.reactions[{index}]");
+            require_non_empty(&mut self.report, format!("{path}.id"), &reaction.id);
+            if !reaction.id.trim().is_empty() && !kinetic_reaction_ids.insert(reaction.id.as_str())
+            {
+                self.report.push(
+                    format!("{path}.id"),
+                    format!("duplicate kinetic reaction id `{}`", reaction.id),
+                );
+            }
+            require_non_empty(
+                &mut self.report,
+                format!("{path}.reaction"),
+                &reaction.reaction,
+            );
+            if !reaction.reaction.trim().is_empty() {
+                match reactions_by_id.get(reaction.reaction.as_str()) {
+                    Some(record) => {
+                        if !referenced_reactions.insert(record.id.as_str()) {
+                            self.report.push(
+                                format!("{path}.reaction"),
+                                format!("duplicate kinetic rate law for reaction `{}`", record.id),
+                            );
+                        }
+                        for term in record.lhs.iter().chain(record.rhs.iter()) {
+                            if !kinetic_species.contains(term.species.as_str()) {
+                                self.report.push(
+                                    format!("{path}.reaction"),
+                                    format!(
+                                        "kinetics.species must include reaction species `{}`",
+                                        term.species
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                    None => self.report.push(
+                        format!("{path}.reaction"),
+                        format!("unknown reaction `{}`", reaction.reaction),
+                    ),
+                }
+            }
+            self.check_source(format!("{path}.source"), &reaction.source, sources);
+            if let Some(note) = &reaction.note
+                && note.trim().is_empty()
+            {
+                self.report.push(
+                    format!("{path}.note"),
+                    "note must not be empty when present",
+                );
+            }
+            match &reaction.rate_law {
+                KineticRateLawRecord::MassAction {
+                    orders,
+                    pre_exponential,
+                    activation_energy,
+                } => {
+                    if orders.is_empty() {
+                        self.report.push(
+                            format!("{path}.rate_law.orders"),
+                            "mass-action rate law requires at least one order term",
+                        );
+                    }
+                    let mut order_species = BTreeSet::new();
+                    let mut total_order = 0.0_f64;
+                    for (order_index, term) in orders.iter().enumerate() {
+                        let order_path = format!("{path}.rate_law.orders[{order_index}]");
+                        require_non_empty(
+                            &mut self.report,
+                            format!("{order_path}.species"),
+                            &term.species,
+                        );
+                        if !term.species.trim().is_empty() {
+                            if !kinetic_species.contains(term.species.as_str()) {
+                                self.report.push(
+                                    format!("{order_path}.species"),
+                                    format!(
+                                        "order species `{}` is not in kinetics.species",
+                                        term.species
+                                    ),
+                                );
+                            }
+                            if !order_species.insert(term.species.as_str()) {
+                                self.report.push(
+                                    format!("{order_path}.species"),
+                                    format!("duplicate order species `{}`", term.species),
+                                );
+                            }
+                        }
+                        if !term.order.is_finite()
+                            || !((term.order - 1.0).abs() <= 1.0e-9
+                                || (term.order - 2.0).abs() <= 1.0e-9)
+                        {
+                            self.report.push(
+                                format!("{order_path}.order"),
+                                "M5 mass-action orders must be integer 1 or 2",
+                            );
+                        } else {
+                            total_order += term.order;
+                        }
+                    }
+                    let expected_unit = if (total_order - 1.0).abs() <= 1.0e-9 {
+                        Some(Unit::PerSecond)
+                    } else if (total_order - 2.0).abs() <= 1.0e-9 {
+                        Some(Unit::CubicMetrePerMoleSecond)
+                    } else {
+                        None
+                    };
+                    if orders.iter().all(|term| term.order.is_finite()) && expected_unit.is_none() {
+                        self.report.push(
+                            format!("{path}.rate_law.orders"),
+                            "M5 mass-action total order must be 1 or 2",
+                        );
+                    }
+                    let pre_path = format!("{path}.rate_law.pre_exponential");
+                    if let Some(expected) = expected_unit
+                        && pre_exponential.unit != expected
+                    {
+                        self.report.push(
+                            format!("{pre_path}.unit"),
+                            format!(
+                                "total order {total_order} requires pre-exponential unit `{}`, got `{}`",
+                                expected.symbol(),
+                                pre_exponential.unit.symbol()
+                            ),
+                        );
+                    }
+                    let pre_si = self.validate_kinetic_value(&pre_path, pre_exponential, sources);
+                    if let Some(value) = pre_si
+                        && value <= 0.0
+                    {
+                        self.report.push(
+                            format!("{pre_path}.value"),
+                            "pre-exponential factor must be positive",
+                        );
+                    }
+                    self.require_reference_temperature(
+                        &format!("{pre_path}.temperature_range"),
+                        &pre_exponential.temperature_range,
+                    );
+                    let activation_path = format!("{path}.rate_law.activation_energy");
+                    if activation_energy.unit.dimension() != Dimension::EnergyPerAmount {
+                        self.report.push(
+                            format!("{activation_path}.unit"),
+                            format!(
+                                "activation energy must have energy-per-amount dimension, got `{}`",
+                                activation_energy.unit.symbol()
+                            ),
+                        );
+                    }
+                    let activation_si =
+                        self.validate_kinetic_value(&activation_path, activation_energy, sources);
+                    if let Some(value) = activation_si
+                        && value < 0.0
+                    {
+                        self.report.push(
+                            format!("{activation_path}.value"),
+                            "activation energy must be non-negative",
+                        );
+                    }
+                    self.require_reference_temperature(
+                        &format!("{activation_path}.temperature_range"),
+                        &activation_energy.temperature_range,
+                    );
+                }
+            }
+        }
+    }
+
+    fn validate_kinetic_value(
+        &mut self,
+        path: &str,
+        value: &KineticValue,
+        sources: &BTreeMap<String, Source>,
+    ) -> Option<f64> {
+        if !value.value.is_finite() {
+            self.report.push(
+                format!("{path}.value"),
+                format!("value must be finite, got {}", value.value),
+            );
+        }
+        let si_value = if value.value.is_finite() {
+            let converted = value.unit.to_si(value.value);
+            if converted.is_finite() {
+                Some(converted)
+            } else {
+                self.report.push(
+                    format!("{path}.value"),
+                    "value overflows after conversion to SI",
+                );
+                None
+            }
+        } else {
+            None
+        };
+        self.validate_uncertainty(
+            format!("{path}.uncertainty"),
+            &value.uncertainty,
+            value.value,
+        );
+        self.validate_temperature_range(
+            format!("{path}.temperature_range"),
+            &value.temperature_range,
+        );
+        self.check_source(format!("{path}.source"), &value.source, sources);
+        if let Some(note) = &value.note
+            && note.trim().is_empty()
+        {
+            self.report.push(
+                format!("{path}.note"),
+                "note must not be empty when present",
+            );
+        }
+        si_value
     }
 
     fn validate_equilibrium(
@@ -2727,6 +3016,7 @@ mod tests {
             source_models: Vec::new(),
             transformations: Vec::new(),
             equilibrium: None,
+            kinetics: None,
         }
     }
 
@@ -2760,7 +3050,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 7"));
+        assert!(has_issue(&report, "schema_version", "expected 8"));
     }
 
     #[test]
@@ -2814,7 +3104,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 7
+schema_version = 8
 
 [pack]
 id = "test"

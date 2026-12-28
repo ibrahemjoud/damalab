@@ -8,6 +8,7 @@
 pub mod accuracy;
 pub mod decay;
 pub mod equilibrium;
+pub mod kinetics;
 pub mod units;
 
 pub use accuracy::AccuracyLabel;

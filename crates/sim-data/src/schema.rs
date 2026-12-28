@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 7;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 8;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -58,6 +58,9 @@ pub struct DataPack {
     /// Optional solver-ready aqueous equilibrium model (schema v5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equilibrium: Option<EquilibriumModel>,
+    /// Optional solver-ready kinetics model (schema v8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinetics: Option<KineticsModel>,
 }
 
 /// Where the contents of a pack or source came from.
@@ -811,7 +814,7 @@ pub struct EquilibriumRedoxCoupleRecord {
     pub note: Option<String>,
 }
 
-/// Solver-ready aqueous equilibrium block in a schema v7 data pack.
+/// Solver-ready aqueous equilibrium block (schema v7 and later packs).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EquilibriumModel {
@@ -846,6 +849,98 @@ pub struct EquilibriumModel {
     pub solvent_heat_capacity: Option<EquilibriumValue>,
     /// Standard-state and convention note shown in reports.
     pub standard_state_note: String,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// One sourced numeric parameter in a solver-ready kinetics model.
+///
+/// Mirrors [`EquilibriumValue`] but permits `accuracy = unknown` so curated
+/// rate records can honestly retain upstream sources without per-record
+/// accuracy labels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KineticValue {
+    /// Numeric value in the given unit.
+    pub value: f64,
+    /// Unit symbol; parsed strictly against [`Unit`].
+    pub unit: Unit,
+    /// Uncertainty of the value, or an explicit `not_stated`.
+    pub uncertainty: Uncertainty,
+    /// Valid temperature range for the value.
+    pub temperature_range: TemperatureRange,
+    /// Identifier of the declared source.
+    pub source: String,
+    /// Accuracy label.
+    pub accuracy: AccuracyLabel,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// One explicit reaction-order term in a kinetic rate law.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KineticOrderTerm {
+    /// Species identifier from the kinetics model species list.
+    pub species: String,
+    /// Positive reaction order (M5 supports integer orders 1 or 2 with total
+    /// order 1 or 2).
+    pub order: f64,
+}
+
+/// Rate law for one kinetic reaction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum KineticRateLawRecord {
+    /// Mass-action extent rate per volume:
+    /// `r = k(T) * product_i (c_i)^order_i`, with `c_i` in mol/m3 and
+    /// `k(T) = A * exp(-Ea / (R T))` in `1/s` (first order) or
+    /// `m3/(mol*s)` (second order).
+    MassAction {
+        /// Explicit reaction-order terms.
+        orders: Vec<KineticOrderTerm>,
+        /// Arrhenius pre-exponential factor `A`.
+        pre_exponential: KineticValue,
+        /// Arrhenius activation energy `Ea` (energy per amount).
+        activation_energy: KineticValue,
+    },
+}
+
+/// One kinetic reaction referencing a balanced reaction in the data pack.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KineticReactionRecord {
+    /// Stable kinetic-reaction identifier.
+    pub id: String,
+    /// Identifier of the balanced reaction in `DataPack::reactions` that
+    /// supplies stoichiometry and element/charge balance.
+    pub reaction: String,
+    /// Rate law for the forward reaction direction.
+    pub rate_law: KineticRateLawRecord,
+    /// Declared source identifier for the kinetic reaction/rate-law selection.
+    pub source: String,
+    /// Accuracy label for the kinetic reaction record.
+    pub accuracy: AccuracyLabel,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Solver-ready kinetics model for a constant-volume, isothermal batch.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KineticsModel {
+    /// Stable kinetics-model identifier.
+    pub id: String,
+    /// Human-readable model name.
+    pub name: String,
+    /// Species identifiers participating in this kinetic model (must be
+    /// aqueous species records in the pack).
+    pub species: Vec<String>,
+    /// Kinetic reactions in this model.
+    pub reactions: Vec<KineticReactionRecord>,
     /// Optional explanatory note.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,

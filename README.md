@@ -10,11 +10,13 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
-offline import verification), source-model dataset conversion (schema v7),
+offline import verification), source-model dataset conversion (schema v8),
 **M2** (decay engine and CLI), **M3** (aqueous acid/base equilibrium engine,
-curated data, CLI, and GUI tab), and **M4** (precipitation, fixed-volume gases,
+curated data, CLI, and GUI tab), **M4** (precipitation, fixed-volume gases,
 Fe/O2 redox with disabled slow-couple metadata, and reaction heat/heat-loss
-estimates; ready for owner review). The owner-approved USGS PHREEQC
+estimates), and **M5** (time-dependent isothermal kinetics with Arrhenius
+mass-action rate laws, adaptive stiff integration, and synthetic analytic
+verification; production kinetic data remain gated). The owner-approved USGS PHREEQC
 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
 (extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
 stored unmodified under `data/imported/` with completed, owner-approved import
@@ -31,15 +33,16 @@ approvals are recorded in `DATA_LICENSES.md`.
 
 | Crate | Purpose |
 | --- | --- |
-| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3/M4 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait, pure solid phase precip/dissolution, fixed-volume ideal-gas components and gas mass action, closed-system redox via balanced reactions, reaction enthalpy and heat/adiabatic/loss estimates). No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v7 (`DataPack`, source-model records, transformations, equilibrium model including pure solid phases, ideal-gas components, redox-couple metadata, reaction enthalpy and solvent heat capacity), PHREEQC/CHNOSZ/NASA curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
+| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, the M3/M4 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait, pure solid phase precip/dissolution, fixed-volume ideal-gas components and gas mass action, closed-system redox via balanced reactions, reaction enthalpy and heat/adiabatic/loss estimates), and the M5 kinetics solver (TR-BDF2 adaptive stiff integration, Arrhenius mass-action rate laws, conservation checks). No graphics, file, or network dependencies; builds for native and WebAssembly. |
+| `sim-data` | Data-pack schema v8 (`DataPack`, source-model records, transformations, equilibrium model including pure solid phases, ideal-gas components, redox-couple metadata, reaction enthalpy and solvent heat capacity, kinetics model and validation), PHREEQC/CHNOSZ/NASA curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
 | `sim-view` | egui UI: M3 Equilibrium Lab, M2 Decay Lab, and Data Browser over embedded validated generated packs; future bench/panels. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
-| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3/M4 equilibrium curation and scenario runner (solids, gases, redox metadata, heat options), decay scenario runner, schema printer. |
+| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3/M4 equilibrium curation and scenario runner (solids, gases, redox metadata, heat options), M5 kinetics scenario runner, decay scenario runner, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
 [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) ·
+[`docs/m5-kinetics-review.md`](docs/m5-kinetics-review.md) ·
 [`DATA_LICENSES.md`](DATA_LICENSES.md) ·
 [`data/README.md`](data/README.md) ·
 [`schema/data-pack.schema.json`](schema/data-pack.schema.json) ·
@@ -75,6 +78,7 @@ cargo run -p sim-cli -- curate m4-agcl data/generated/usgs-phreeqc-3.8.6-17100-w
 cargo run -p sim-cli -- curate m4-co2-gas data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json data/generated/damalab-m4-co2-gas-davies-25c/pack.json
 cargo run -p sim-cli -- curate m4-fe-o2-redox data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json
 cargo run -p sim-cli -- equilibrium scenario.toml --database data/generated/damalab-m3-aqueous-davies-25c/pack.json
+cargo run -p sim-cli -- kinetics scenario.toml --database path/to/kinetics-pack.json
 cargo run -p sim-cli -- schema > schema/data-pack.schema.json
 cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
 ```
@@ -152,7 +156,7 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v7):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v8):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
@@ -323,8 +327,8 @@ local Android debug keystore; no release keystore is committed.
     `wateq4f.dat` was checked for missing Fe-complex enthalpies and **also
     lacks `-delta_h` for FeCl+ (line 1590), FeCl2+ (line 279) and FeCl3
     (line 283)**, so no new source was considered and Fe/O2 heat remains
-    unavailable; M5 is on hold until further owner direction and the
-    previously completed decay items remain in `161d3e8`.
+    unavailable; the previously completed decay items remain in `161d3e8`.
+    M5 was subsequently started by the owner and is documented below.
   - Limits/open items: only 298.15 K / 1 bar; ideal gas at 1 bar standard
     state (no Peng-Robinson/water vapour); Davies for all ions; equilibrium
     only (timing Unknown, no kinetic rates); redox packs omit disabled N/S/C
@@ -332,11 +336,46 @@ local Android debug keystore; no release keystore is committed.
     heat capacities not included) and constant reaction enthalpy; adiabatic/
     lossy estimates do not re-solve equilibrium at shifted temperature;
     upstream PHREEQC/NASA/CHNOSZ records carry `accuracy = unknown`.
+- **M5 (time-dependent kinetics — synthetic analytic verification; production rate data gated):**
+  - Schema v8 adds an optional top-level `kinetics` block with explicit
+    species list, balanced-reaction references, mass-action rate laws
+    (integer orders 1 or 2), Arrhenius pre-exponential factors with
+    order-matched units (`1/s`, `m3/(mol*s)`), activation energies and full
+    parameter provenance/uncertainty/temperature ranges. All generated packs
+    were regenerated at schema v8; no new data pack was added.
+  - `sim-core::kinetics` integrates constant-volume isothermal batch networks
+    with TR-BDF2 (L-stable second-order), step-doubling Richardson
+    extrapolation, Newton iterations with an analytic Jacobian, adaptive step
+    control, explicit non-convergence errors and post-solve element/charge
+    conservation checks.
+  - `damalab-cli kinetics scenario.toml|json --database <kinetics-pack.json>`
+    runs a scenario and prints method/assumptions, rate laws and provenance,
+    integration statistics, conservation residuals, time states, amounts,
+    concentrations and rates. A sample scenario uses `schema_version = 1`,
+    `temperature_k`, `volume_m3`, `[[initial]]` (`species`, `amount_mol`) and
+    `[[times]]` (`value`, time `unit`).
+  - **Synthetic tests only:** analytic first-order (`A -> B`), second-order
+    equal and unequal initial concentrations (`A + B -> C`), Arrhenius
+    temperature scaling, stiff sequential first-order chain
+    (`k1 = 1e6 s^-1`, `k2 = 1 s^-1`) vs Bateman solution, charged-species
+    conservation, validator failure paths and CLI report tests pass. These
+    fixtures are explicitly marked synthetic and are not scientific data.
+  - **Data status:** approved `phreeqc.dat`/`wateq4f.dat` contain PHREEQC
+    `RATES` scripts (Basic code) rather than structured rate-law records; no
+    script was reinterpreted as production kinetic data. No new kinetic
+    dataset was imported; the data-licence gate remains open. See
+    [`docs/m5-kinetics-review.md`](docs/m5-kinetics-review.md) for equations,
+    assumptions, verification values and open questions.
+  - Limits: isothermal constant volume; mass-action integer orders 1/2 only;
+    no activity-coefficient correction, equilibrium coupling, heat/energy
+    coupling or variable volume; timing remains Unknown for equilibrium-only
+    data packs; no Kinetics Lab GUI yet.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
 - **Not yet implemented:** temperature-dependent Davies `A` and validated
-  >25 °C ranges; Pitzer activity; kinetics (M5); full 2D bench (M6); data
+  >25 °C ranges; Pitzer activity; production sourced kinetic rate data
+  (schema/solver exists, synthetic fixtures only); full 2D bench (M6); data
   packs/scripting (M7). M3/M4 output accuracy is `unknown` because upstream
   PHREEQC, NASA and CHNOSZ records carry no per-record accuracy labels.

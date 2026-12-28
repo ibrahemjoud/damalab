@@ -1,5 +1,5 @@
 {
-  "schema_version": 7,
+  "schema_version": 8,
   "pack": {
     "id": "usgs-phreeqc-3.8.6-17100-pitzer-dat",
     "name": "Converted pitzer.dat from usgs-phreeqc-3.8.6-17100",

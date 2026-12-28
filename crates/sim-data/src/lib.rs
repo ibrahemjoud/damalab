@@ -11,6 +11,7 @@ pub mod equilibrium;
 pub mod formula;
 pub mod iaea;
 pub mod import;
+pub mod kinetics;
 pub mod models;
 pub mod nasa;
 pub mod phreeqc;
@@ -31,6 +32,7 @@ pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
 };
+pub use kinetics::{KineticsSourceSummary, PreparedKinetics, prepare_kinetics_pack};
 pub use models::{
     IaeaDecayMode, ModelParseError, NasaElement, NasaSection, NasaThermoInterval,
     NasaTransportEntry, NasaTransportProperty, PhreeqcComponent, PhreeqcMasterSection,
@@ -41,7 +43,8 @@ pub use phreeqc::parse_phreeqc;
 pub use schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, Derivation, DerivationInput, ElementRecord,
     EquilibriumGasRecord, EquilibriumLogKRecord, EquilibriumModel, EquilibriumPhaseRecord,
-    EquilibriumRedoxCoupleRecord, EquilibriumValue, Log10KModelRecord, Origin, OriginalValue,
+    EquilibriumRedoxCoupleRecord, EquilibriumValue, KineticOrderTerm, KineticRateLawRecord,
+    KineticReactionRecord, KineticValue, KineticsModel, Log10KModelRecord, Origin, OriginalValue,
     PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
     ReactionRecord, RedoxCoupleStatus, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
     SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,

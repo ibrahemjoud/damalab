@@ -23,6 +23,17 @@
         }
       ]
     },
+    "kinetics": {
+      "description": "Optional solver-ready kinetics model (schema v8).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/KineticsModel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "pack": {
       "description": "Pack identity, version, licence, origin, and reference state.",
       "$ref": "#/$defs/PackMetadata"
@@ -414,7 +425,7 @@
       ]
     },
     "EquilibriumModel": {
-      "description": "Solver-ready aqueous equilibrium block in a schema v7 data pack.",
+      "description": "Solver-ready aqueous equilibrium block (schema v7 and later packs).",
       "type": "object",
       "properties": {
         "activity_model": {
@@ -737,6 +748,192 @@
       "additionalProperties": false,
       "required": [
         "mode"
+      ]
+    },
+    "KineticOrderTerm": {
+      "description": "One explicit reaction-order term in a kinetic rate law.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "description": "Positive reaction order (M5 supports integer orders 1 or 2 with total\norder 1 or 2).",
+          "type": "number",
+          "format": "double"
+        },
+        "species": {
+          "description": "Species identifier from the kinetics model species list.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "species",
+        "order"
+      ]
+    },
+    "KineticRateLawRecord": {
+      "description": "Rate law for one kinetic reaction.",
+      "oneOf": [
+        {
+          "description": "Mass-action extent rate per volume:\n`r = k(T) * product_i (c_i)^order_i`, with `c_i` in mol/m3 and\n`k(T) = A * exp(-Ea / (R T))` in `1/s` (first order) or\n`m3/(mol*s)` (second order).",
+          "type": "object",
+          "properties": {
+            "activation_energy": {
+              "description": "Arrhenius activation energy `Ea` (energy per amount).",
+              "$ref": "#/$defs/KineticValue"
+            },
+            "kind": {
+              "type": "string",
+              "const": "mass_action"
+            },
+            "orders": {
+              "description": "Explicit reaction-order terms.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/KineticOrderTerm"
+              }
+            },
+            "pre_exponential": {
+              "description": "Arrhenius pre-exponential factor `A`.",
+              "$ref": "#/$defs/KineticValue"
+            }
+          },
+          "required": [
+            "kind",
+            "orders",
+            "pre_exponential",
+            "activation_energy"
+          ]
+        }
+      ]
+    },
+    "KineticReactionRecord": {
+      "description": "One kinetic reaction referencing a balanced reaction in the data pack.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label for the kinetic reaction record.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "id": {
+          "description": "Stable kinetic-reaction identifier.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rate_law": {
+          "description": "Rate law for the forward reaction direction.",
+          "$ref": "#/$defs/KineticRateLawRecord"
+        },
+        "reaction": {
+          "description": "Identifier of the balanced reaction in `DataPack::reactions` that\nsupplies stoichiometry and element/charge balance.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Declared source identifier for the kinetic reaction/rate-law selection.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "reaction",
+        "rate_law",
+        "source",
+        "accuracy"
+      ]
+    },
+    "KineticValue": {
+      "description": "One sourced numeric parameter in a solver-ready kinetics model.\n\nMirrors [`EquilibriumValue`] but permits `accuracy = unknown` so curated\nrate records can honestly retain upstream sources without per-record\naccuracy labels.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Identifier of the declared source.",
+          "type": "string"
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the value.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the value, or an explicit `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        },
+        "unit": {
+          "description": "Unit symbol; parsed strictly against [`Unit`].",
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "Numeric value in the given unit.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
+    "KineticsModel": {
+      "description": "Solver-ready kinetics model for a constant-volume, isothermal batch.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable kinetics-model identifier.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable model name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reactions": {
+          "description": "Kinetic reactions in this model.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KineticReactionRecord"
+          }
+        },
+        "species": {
+          "description": "Species identifiers participating in this kinetic model (must be\naqueous species records in the pack).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "species",
+        "reactions"
       ]
     },
     "Log10KModelRecord": {
@@ -2678,6 +2875,11 @@
           "description": "Reciprocal second (first-order rate constant or decay constant).",
           "type": "string",
           "const": "1/s"
+        },
+        {
+          "description": "Cubic metre per mole second (second-order rate constant).",
+          "type": "string",
+          "const": "m3/(mol*s)"
         }
       ]
     },

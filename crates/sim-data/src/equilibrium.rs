@@ -1100,6 +1100,7 @@ pub fn curate_m3_equilibrium_pack(
         source_models: Vec::new(),
         transformations: vec![phreeqc_curation, chnosz_curation],
         equilibrium: Some(equilibrium),
+        kinetics: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -1635,6 +1636,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         source_models: Vec::new(),
         transformations: vec![curation_transformation],
         equilibrium: Some(equilibrium),
+        kinetics: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -2033,6 +2035,7 @@ pub fn curate_m4_co2_gas_pack(
             },
         ],
         equilibrium: Some(equilibrium),
+        kinetics: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -2799,6 +2802,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
             original_retained: true,
         }],
         equilibrium: Some(equilibrium),
+        kinetics: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
