@@ -1,5 +1,8 @@
 # DamaLab
 
+**Live web app (GitHub Pages):** <https://ibrahemjoud.github.io/damalab/>  
+**Source repository:** <https://github.com/ibrahemjoud/damalab>
+
 DamaLab is an open-source, offline chemistry lab simulator written in Rust with
 `egui` + `wgpu` (`eframe`). It aims to calculate outcomes from species
 properties rather than storing reaction outcomes.
