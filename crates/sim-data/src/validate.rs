@@ -6,6 +6,7 @@ use std::fmt;
 use crate::digest::is_sha256_hex;
 use crate::formula::{Formula, element_symbol};
 use crate::import::{FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportRecord, Modifications};
+use crate::models::{NasaTransportProperty, SourceModelRecord, phreeqc_option_problem};
 use crate::schema::{
     AccuracyLabel, DataPack, ElementRecord, Origin, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
     REFERENCE_TEMPERATURE_K, ReactionRecord, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord,
@@ -281,7 +282,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1 packs are not accepted",
+                    "unsupported schema version {}; expected {}; schema v1/v2 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -304,6 +305,520 @@ impl Validator {
         }
         let species = self.validate_species(&pack.species, &sources);
         self.validate_reactions(&pack.reactions, &sources, &species);
+        self.validate_source_models(pack, &sources);
+    }
+
+    fn validate_source_models(&mut self, pack: &DataPack, sources: &BTreeMap<String, Source>) {
+        if pack.source_models.is_empty() && pack.transformations.is_empty() {
+            return;
+        }
+        if pack.pack.origin != Origin::Generated {
+            self.report.push(
+                "source_models",
+                "source model records and transformations require a generated pack origin",
+            );
+        }
+        if !pack.source_models.is_empty() && pack.transformations.is_empty() {
+            self.report.push(
+                "transformations",
+                "source model records require at least one transformation record",
+            );
+        }
+        let mut transformed_sources = BTreeSet::new();
+        for (index, transformation) in pack.transformations.iter().enumerate() {
+            let path = format!("transformations[{index}]");
+            self.check_source(format!("{path}.source"), &transformation.source, sources);
+            if let Some(source) = sources.get(&transformation.source) {
+                if source.origin != Origin::Imported {
+                    self.report.push(
+                        format!("{path}.source"),
+                        "model transformations must reference an imported source",
+                    );
+                }
+                transformed_sources.insert(transformation.source.clone());
+            }
+            if !is_valid_relative_path(&transformation.input_file) {
+                self.report.push(
+                    format!("{path}.input_file"),
+                    "input_file must be a plain relative forward-slash path without traversal components",
+                );
+            }
+            if !is_sha256_hex(&transformation.input_sha256) {
+                self.report.push(
+                    format!("{path}.input_sha256"),
+                    "input_sha256 must be 64 lowercase hexadecimal characters",
+                );
+            }
+            require_non_empty(
+                &mut self.report,
+                format!("{path}.method"),
+                &transformation.method,
+            );
+            require_non_empty(
+                &mut self.report,
+                format!("{path}.reason"),
+                &transformation.reason,
+            );
+            if !transformation.original_retained {
+                self.report.push(
+                    format!("{path}.original_retained"),
+                    "the unmodified original input must be retained",
+                );
+            }
+        }
+
+        for (index, record) in pack.source_models.iter().enumerate() {
+            let path = format!("source_models[{index}]");
+            let (source, source_line) = match record {
+                SourceModelRecord::PhreeqcMasterSpecies {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::PhreeqcSpecies {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::PhreeqcPhase {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::PhreeqcGasBinaryParameter {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::PhreeqcPitzerParameter {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::PhreeqcMeanGamma {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::PhreeqcRateProgram {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::NasaThermoHeader {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::NasaThermoSpecies {
+                    source,
+                    source_line,
+                    ..
+                }
+                | SourceModelRecord::NasaTransportSpecies {
+                    source,
+                    source_line,
+                    ..
+                } => (source, source_line),
+            };
+            self.check_source(format!("{path}.source"), source, sources);
+            if *source_line == 0 {
+                self.report.push(
+                    format!("{path}.source_line"),
+                    "source_line must be positive",
+                );
+            }
+            if !transformed_sources.contains(source) {
+                self.report.push(
+                    format!("{path}.source"),
+                    "model record source has no matching transformation record",
+                );
+            }
+            self.validate_model_record(&path, record);
+        }
+    }
+
+    fn validate_phreeqc_reaction_options(
+        &mut self,
+        path: &str,
+        reaction: &str,
+        options: &[crate::models::PhreeqcOption],
+    ) {
+        if !reaction.contains('=') || reaction.trim().is_empty() {
+            self.report.push(
+                format!("{path}.reaction"),
+                "reaction must be a non-empty equation containing `=`",
+            );
+        }
+        for (option_index, option) in options.iter().enumerate() {
+            let option_path = format!("{path}.options[{option_index}]");
+            if let Some(problem) = phreeqc_option_problem(option) {
+                self.report.push(option_path, problem);
+            }
+        }
+    }
+
+    fn validate_model_record(&mut self, path: &str, record: &SourceModelRecord) {
+        match record {
+            SourceModelRecord::PhreeqcMasterSpecies {
+                section,
+                element,
+                species,
+                alkalinity,
+                gfw_formula,
+                gfw,
+                ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.element"), element);
+                require_non_empty(&mut self.report, format!("{path}.species"), species);
+                if matches!(section, crate::models::PhreeqcMasterSection::Solution) {
+                    if alkalinity.is_none() {
+                        self.report.push(
+                            format!("{path}.alkalinity"),
+                            "solution master species requires alkalinity",
+                        );
+                    }
+                    match gfw_formula {
+                        Some(formula) => {
+                            require_non_empty(
+                                &mut self.report,
+                                format!("{path}.gfw_formula"),
+                                formula,
+                            );
+                        }
+                        None => self.report.push(
+                            format!("{path}.gfw_formula"),
+                            "solution master species requires gfw_formula",
+                        ),
+                    }
+                } else if alkalinity.is_some() || gfw_formula.is_some() || gfw.is_some() {
+                    self.report.push(
+                        format!("{path}.alkalinity"),
+                        "exchange/surface master species must not carry solution-only fields",
+                    );
+                }
+                if let Some(value) = alkalinity
+                    && !value.is_finite()
+                {
+                    self.report
+                        .push(format!("{path}.alkalinity"), "alkalinity must be finite");
+                }
+                if let Some(value) = gfw
+                    && (!value.is_finite() || *value < 0.0)
+                {
+                    self.report
+                        .push(format!("{path}.gfw"), "gfw must be finite and non-negative");
+                }
+            }
+            SourceModelRecord::PhreeqcSpecies {
+                reaction, options, ..
+            } => {
+                self.validate_phreeqc_reaction_options(path, reaction, options);
+            }
+            SourceModelRecord::PhreeqcPhase {
+                name,
+                reaction,
+                options,
+                ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.name"), name);
+                self.validate_phreeqc_reaction_options(path, reaction, options);
+            }
+            SourceModelRecord::PhreeqcGasBinaryParameter {
+                gas_a,
+                gas_b,
+                value,
+                ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.gas_a"), gas_a);
+                require_non_empty(&mut self.report, format!("{path}.gas_b"), gas_b);
+                if !value.is_finite() {
+                    self.report
+                        .push(format!("{path}.value"), "value must be finite");
+                }
+            }
+            SourceModelRecord::PhreeqcPitzerParameter {
+                parameter,
+                components,
+                values,
+                ..
+            } => {
+                let expected_components = if matches!(parameter.as_str(), "-PSI" | "-ZETA") {
+                    3
+                } else {
+                    2
+                };
+                if !matches!(
+                    parameter.as_str(),
+                    "-B0" | "-B1" | "-B2" | "-C0" | "-LAMBDA" | "-THETA" | "-PSI" | "-ZETA"
+                ) {
+                    self.report.push(
+                        format!("{path}.parameter"),
+                        format!("unsupported Pitzer parameter `{parameter}`"),
+                    );
+                }
+                if components.len() != expected_components {
+                    self.report.push(
+                        format!("{path}.components"),
+                        format!(
+                            "Pitzer parameter {parameter} requires {expected_components} components"
+                        ),
+                    );
+                }
+                if components
+                    .iter()
+                    .any(|component| component.trim().is_empty())
+                {
+                    self.report.push(
+                        format!("{path}.components"),
+                        "Pitzer component names must not be empty",
+                    );
+                }
+                if values.is_empty() || values.len() > 6 {
+                    self.report.push(
+                        format!("{path}.values"),
+                        "Pitzer parameter requires one to six values",
+                    );
+                }
+                if values.iter().any(|value| !value.is_finite()) {
+                    self.report.push(
+                        format!("{path}.values"),
+                        "Pitzer parameter values must be finite",
+                    );
+                }
+            }
+            SourceModelRecord::PhreeqcMeanGamma {
+                name, components, ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.name"), name);
+                if components.is_empty() {
+                    self.report
+                        .push(format!("{path}.components"), "components are required");
+                }
+                for (component_index, component) in components.iter().enumerate() {
+                    let component_path = format!("{path}.components[{component_index}]");
+                    require_non_empty(
+                        &mut self.report,
+                        format!("{component_path}.species"),
+                        &component.species,
+                    );
+                    if !component.coefficient.is_finite() || component.coefficient <= 0.0 {
+                        self.report.push(
+                            format!("{component_path}.coefficient"),
+                            "coefficient must be finite and positive",
+                        );
+                    }
+                }
+            }
+            SourceModelRecord::PhreeqcRateProgram {
+                name, script_lines, ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.name"), name);
+                if script_lines.is_empty() {
+                    self.report.push(
+                        format!("{path}.script_lines"),
+                        "rate program must contain script lines",
+                    );
+                }
+            }
+            SourceModelRecord::NasaThermoHeader {
+                global_temperatures_k,
+                date,
+                ..
+            } => {
+                if global_temperatures_k.len() != 4 {
+                    self.report.push(
+                        format!("{path}.global_temperatures_k"),
+                        "NASA thermo header requires four temperature breakpoints",
+                    );
+                } else if global_temperatures_k.iter().any(|value| !value.is_finite())
+                    || global_temperatures_k
+                        .windows(2)
+                        .any(|pair| pair[0] >= pair[1])
+                {
+                    self.report.push(
+                        format!("{path}.global_temperatures_k"),
+                        "temperature breakpoints must be finite and strictly increasing",
+                    );
+                }
+                require_non_empty(&mut self.report, format!("{path}.date"), date);
+            }
+            SourceModelRecord::NasaThermoSpecies {
+                name,
+                reference_text,
+                date,
+                molecular_weight_g_per_mol,
+                standard_enthalpy_j_per_mol,
+                elements,
+                interval_count,
+                intervals,
+                reactant_temperature_bounds_k,
+                reactant_extra_field,
+                ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.name"), name);
+                if reference_text.trim().is_empty() {
+                    self.report.push(
+                        format!("{path}.reference_text"),
+                        "reference_text must not be empty",
+                    );
+                }
+                require_non_empty(&mut self.report, format!("{path}.date"), date);
+                if !molecular_weight_g_per_mol.is_finite() || *molecular_weight_g_per_mol <= 0.0 {
+                    self.report.push(
+                        format!("{path}.molecular_weight_g_per_mol"),
+                        "molecular weight must be finite and positive",
+                    );
+                }
+                if !standard_enthalpy_j_per_mol.is_finite() {
+                    self.report.push(
+                        format!("{path}.standard_enthalpy_j_per_mol"),
+                        "standard enthalpy must be finite",
+                    );
+                }
+                for (element_index, element) in elements.iter().enumerate() {
+                    let element_path = format!("{path}.elements[{element_index}]");
+                    require_non_empty(
+                        &mut self.report,
+                        format!("{element_path}.element"),
+                        &element.element,
+                    );
+                    if !element.atoms.is_finite() {
+                        self.report.push(
+                            format!("{element_path}.atoms"),
+                            "element count must be finite",
+                        );
+                    }
+                }
+                if *interval_count == 0 {
+                    if !intervals.is_empty() {
+                        self.report.push(
+                            format!("{path}.intervals"),
+                            "reactant-only species must not have thermodynamic intervals",
+                        );
+                    }
+                    match reactant_temperature_bounds_k {
+                        Some(bounds)
+                            if bounds.len() == 2 && bounds.iter().all(|v| v.is_finite()) => {}
+                        _ => self.report.push(
+                            format!("{path}.reactant_temperature_bounds_k"),
+                            "reactant-only species requires two finite temperature bounds",
+                        ),
+                    }
+                    match reactant_extra_field {
+                        Some(value) if value.is_finite() => {}
+                        _ => self.report.push(
+                            format!("{path}.reactant_extra_field"),
+                            "reactant-only species requires a finite extra field",
+                        ),
+                    }
+                } else if intervals.len() != usize::from(*interval_count) {
+                    self.report.push(
+                        format!("{path}.intervals"),
+                        "interval count does not match declared interval_count",
+                    );
+                }
+                for (interval_index, interval) in intervals.iter().enumerate() {
+                    let interval_path = format!("{path}.intervals[{interval_index}]");
+                    if !interval.temperature_low_k.is_finite()
+                        || !interval.temperature_high_k.is_finite()
+                        || interval.temperature_low_k < 0.0
+                        || interval.temperature_high_k < 0.0
+                    {
+                        self.report.push(
+                            format!("{interval_path}.temperature_low_k"),
+                            "temperature bounds must be finite and non-negative",
+                        );
+                    }
+                    if !(1..=7).contains(&interval.term_count) {
+                        self.report.push(
+                            format!("{interval_path}.term_count"),
+                            "term_count must be between 1 and 7",
+                        );
+                    }
+                    if interval.exponents.len() != 8
+                        || interval.exponents.iter().any(|value| !value.is_finite())
+                    {
+                        self.report.push(
+                            format!("{interval_path}.exponents"),
+                            "exponents must contain eight finite values",
+                        );
+                    }
+                    if interval.coefficients.len() != 9
+                        || interval.coefficients.iter().any(|value| !value.is_finite())
+                    {
+                        self.report.push(
+                            format!("{interval_path}.coefficients"),
+                            "coefficients must contain nine finite values",
+                        );
+                    }
+                    if !interval.source_extra_field.is_finite() {
+                        self.report.push(
+                            format!("{interval_path}.source_extra_field"),
+                            "source extra field must be finite",
+                        );
+                    }
+                    if interval.source_line == 0 {
+                        self.report.push(
+                            format!("{interval_path}.source_line"),
+                            "source_line must be positive",
+                        );
+                    }
+                }
+            }
+            SourceModelRecord::NasaTransportSpecies {
+                name,
+                reference,
+                viscosity_interval_count,
+                conductivity_interval_count,
+                entries,
+                ..
+            } => {
+                require_non_empty(&mut self.report, format!("{path}.name"), name);
+                require_non_empty(&mut self.report, format!("{path}.reference"), reference);
+                let mut viscosity = 0u8;
+                let mut conductivity = 0u8;
+                for (entry_index, entry) in entries.iter().enumerate() {
+                    let entry_path = format!("{path}.entries[{entry_index}]");
+                    match entry.property {
+                        NasaTransportProperty::Viscosity => viscosity += 1,
+                        NasaTransportProperty::Conductivity => conductivity += 1,
+                    }
+                    if !entry.temperature_low_k.is_finite()
+                        || !entry.temperature_high_k.is_finite()
+                        || entry.temperature_low_k < 0.0
+                        || entry.temperature_high_k < 0.0
+                    {
+                        self.report.push(
+                            format!("{entry_path}.temperature_low_k"),
+                            "temperature bounds must be finite and non-negative",
+                        );
+                    }
+                    if entry.coefficients.len() != 4
+                        || entry.coefficients.iter().any(|value| !value.is_finite())
+                    {
+                        self.report.push(
+                            format!("{entry_path}.coefficients"),
+                            "transport coefficients must contain four finite values",
+                        );
+                    }
+                    if entry.source_line == 0 {
+                        self.report.push(
+                            format!("{entry_path}.source_line"),
+                            "source_line must be positive",
+                        );
+                    }
+                }
+                if viscosity != *viscosity_interval_count
+                    || conductivity != *conductivity_interval_count
+                {
+                    self.report.push(
+                        format!("{path}.entries"),
+                        "transport interval counts do not match header counts",
+                    );
+                }
+            }
+        }
     }
 
     fn validate_metadata(&mut self, pack: &DataPack) {
@@ -1302,6 +1817,8 @@ mod tests {
             elements: Vec::new(),
             species: Vec::new(),
             reactions: Vec::new(),
+            source_models: Vec::new(),
+            transformations: Vec::new(),
         }
     }
 
@@ -1335,7 +1852,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 2"));
+        assert!(has_issue(&report, "schema_version", "expected 3"));
     }
 
     #[test]
@@ -1389,7 +1906,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 2
+schema_version = 3
 
 [pack]
 id = "test"
@@ -2053,5 +2570,65 @@ accuracy = "unknown"
         let report = validate_pack(&pack);
         assert!(has_issue(&report, "reactions[0]", "not finite"));
         assert!(has_issue(&report, "reactions[1].lhs", "duplicate species"));
+    }
+
+    #[test]
+    fn model_records_require_generated_pack_and_transformation() {
+        let model = SourceModelRecord::PhreeqcMasterSpecies {
+            source: "imported-source".to_owned(),
+            source_line: 9,
+            accuracy: AccuracyLabel::Unknown,
+            section: crate::models::PhreeqcMasterSection::Solution,
+            element: "H".to_owned(),
+            species: "H+".to_owned(),
+            alkalinity: Some(-1.0),
+            gfw_formula: Some("H".to_owned()),
+            gfw: Some(1.008),
+        };
+        let mut pack = minimal_pack();
+        pack.source_models.push(model.clone());
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "source_models", "generated pack origin"));
+        assert!(has_issue(
+            &report,
+            "transformations",
+            "at least one transformation"
+        ));
+
+        pack.pack.origin = Origin::Generated;
+        pack.pack.licence = "GPL-3.0-or-later".to_owned();
+        pack.sources = vec![imported_source()];
+        pack.transformations
+            .push(crate::models::TransformationRecord {
+                source: "imported-source".to_owned(),
+                input_file: "phreeqc.dat".to_owned(),
+                input_sha256: "a".repeat(64),
+                method: "synthetic parser test".to_owned(),
+                reason: "synthetic validation test".to_owned(),
+                original_retained: true,
+            });
+        let report = validate_pack(&pack);
+        assert!(report.is_ok(), "{report}");
+
+        let mut bad = pack.clone();
+        bad.transformations[0].input_file = "../outside.dat".to_owned();
+        bad.transformations[0].input_sha256 = "XYZ".to_owned();
+        bad.transformations[0].original_retained = false;
+        let report = validate_pack(&bad);
+        assert!(has_issue(
+            &report,
+            "transformations[0].input_file",
+            "relative"
+        ));
+        assert!(has_issue(
+            &report,
+            "transformations[0].input_sha256",
+            "64 lowercase"
+        ));
+        assert!(has_issue(
+            &report,
+            "transformations[0].original_retained",
+            "retained"
+        ));
     }
 }

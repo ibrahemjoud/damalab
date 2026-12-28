@@ -10,23 +10,24 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: schema
 v2 origin/accuracy/derivation provenance, import-record schema, SHA-256
-hashing, and offline import verification). The approved-in-principle USGS
-PHREEQC 3.8.6-17100 and NASA CEA v3.3.4 source datasets are now stored
-unmodified under `data/imported/` with completed, owner-approved import
-records; they are not yet parsed into DamaLab data packs or used by solvers.
-No reaction solver is bundled yet; the owner licensing decision and per-dataset
-approvals are recorded in `DATA_LICENSES.md`.
+hashing, and offline import verification), plus source-model dataset
+conversion (schema v3). The approved-in-principle USGS PHREEQC 3.8.6-17100
+and NASA CEA v3.3.4 datasets are stored unmodified under `data/imported/`
+with completed, owner-approved import records, and converted into validated,
+source-faithful generated packs under `data/generated/`. No solvers consume
+these packs yet and no reaction solver is bundled; the owner licensing decision
+and per-dataset approvals are recorded in `DATA_LICENSES.md`.
 
 ## Workspace
 
 | Crate | Purpose |
 | --- | --- |
 | `sim-core` | Typed SI quantities and `AccuracyLabel` (with weakest-label propagation); future state and solvers. No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v2 (`DataPack`), formula parser, unit symbols, validator, SHA-256 helper, import-record schema (`ImportRecord`) and validator, JSON Schemas. |
+| `sim-data` | Data-pack schema v3 (`DataPack`, including source-model records and transformations), formula parser, unit symbols, validator, PHREEQC/NASA CEA source parsers, SHA-256 helper, import-record schema (`ImportRecord`) and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
 | `sim-view` | egui views; currently the empty M0 shell. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
-| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, schema printer. |
+| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
 [`DATA_LICENSES.md`](DATA_LICENSES.md) ·
@@ -52,8 +53,11 @@ cargo test --workspace
 cargo run -p sim-app --bin damalab
 
 # Headless data-pack and import-record CLI
-cargo run -p sim-cli -- validate path/to/pack.toml
+cargo run -p sim-cli -- validate path/to/pack.json
 cargo run -p sim-cli -- verify-import path/to/import-record.toml --root data/imported/dataset-id
+cargo run -p sim-cli -- convert phreeqc data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml data/imported/usgs-phreeqc-3.8.6-17100 phreeqc.dat data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json
+cargo run -p sim-cli -- convert nasa-thermo data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 thermo.inp data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json
+cargo run -p sim-cli -- convert nasa-transport data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 trans.inp data/generated/nasa-cea-v3.3.4-trans-inp/pack.json
 cargo run -p sim-cli -- schema > schema/data-pack.schema.json
 cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
 ```
@@ -129,16 +133,27 @@ local Android debug keystore; no release keystore is committed.
   (`phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`, `NOTICE`) and NASA CEA v3.3.4
   (`thermo.inp`, `trans.inp`, `LICENSE.txt`, `NOTICE.txt`) are stored
   unmodified under `data/imported/` with completed, owner-approved import
-  records; `verify-import` passes for both. They are not yet parsed into
-  DamaLab data packs or used by solvers. COD and IAEA/nuclear data remain
+  records; `verify-import` passes for both.
+- **Dataset conversion (schema v3):** `sim-data` now parses the approved
+  PHREEQC database files and NASA CEA thermo/transport files into validated,
+  source-faithful generated packs under `data/generated/`
+  (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
+  `nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`). Schema v3 adds
+  `SourceModelRecord` variants for PHREEQC master species, reactions, phases,
+  Pitzer/gas/mean-gamma parameters and RATES programs, and for NASA CEA thermo
+  headers/species and transport species, plus `TransformationRecord` entries
+  with input file/hash/method/reason. Values and tokens are preserved from the
+  source text; every model record has source id, source line, and accuracy
+  `unknown` (the raw files do not state per-record accuracy). Solver-ready
+  scalar conversion is not yet performed. COD and IAEA/nuclear data remain
   unimported (deferred/on hold); M2 has not started. Deferred to later import
-  milestones: PHREEQC/NASA/COD parsers, temperature/pressure-dependent
-  property models, isotope/decay records, Pitzer/activity models, and UI
-  attribution screens.
+  milestones: temperature/pressure-dependent scalar property models,
+  isotope/decay records, Pitzer/activity solver models, and UI attribution
+  screens.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
-- No parsed scientific data packs, reaction outcomes, solvers, or kinetics
-  are present yet; the raw imported files are not yet consumed by code. M2
-  (decay engine) and later milestones are not started.
+- Source-faithful generated packs are present, but no equilibrium/decay solver,
+  reaction outcomes, or kinetics consume them yet. M2 (decay engine) and later
+  milestones are not started.

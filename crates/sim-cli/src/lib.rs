@@ -3,7 +3,170 @@
 use std::fmt;
 use std::path::{Component, Path};
 
-use sim_data::{ImportRecord, sha256_hex};
+use sim_data::{
+    DataPack, FileRole, ImportRecord, Origin, PackMetadata, REFERENCE_PRESSURE_PA,
+    REFERENCE_TEMPERATURE_K, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
+    TransformationRecord, parse_nasa_thermo, parse_nasa_transport, parse_phreeqc, sha256_hex,
+    validate_import_record, validate_pack,
+};
+
+/// Supported raw dataset conversion kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConversionKind {
+    /// USGS PHREEQC database file.
+    Phreeqc,
+    /// NASA CEA `thermo.inp`.
+    NasaThermo,
+    /// NASA CEA `trans.inp`.
+    NasaTransport,
+}
+
+impl ConversionKind {
+    /// Parse the CLI name for a conversion kind.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "phreeqc" => Some(Self::Phreeqc),
+            "nasa-thermo" => Some(Self::NasaThermo),
+            "nasa-transport" => Some(Self::NasaTransport),
+            _ => None,
+        }
+    }
+
+    fn method(self) -> &'static str {
+        match self {
+            Self::Phreeqc => "DamaLab sim-data PHREEQC database parser v1",
+            Self::NasaThermo => "DamaLab sim-data NASA CEA thermo.inp fixed-width parser v1",
+            Self::NasaTransport => "DamaLab sim-data NASA CEA trans.inp fixed-width parser v1",
+        }
+    }
+}
+
+/// Convert one approved, unmodified imported data file into a generated
+/// source-model `DataPack`.
+///
+/// The function validates the import record, verifies all listed files and
+/// hashes under `record_root`, parses the requested data file, builds a
+/// generated pack with transformation provenance, and validates the pack.
+pub fn convert_imported_file(
+    import_record: &ImportRecord,
+    record_root: &Path,
+    file_name: &str,
+    kind: ConversionKind,
+) -> Result<DataPack, String> {
+    let validation = validate_import_record(import_record);
+    if !validation.is_ok() {
+        return Err(format!("invalid import record:\n{validation}"));
+    }
+    if !import_record.check.owner_approved {
+        return Err("import record is not owner-approved".to_owned());
+    }
+    let file = import_record
+        .files
+        .iter()
+        .find(|file| file.path == file_name && file.role == FileRole::Data)
+        .ok_or_else(|| format!("data file `{file_name}` is not listed in the import record"))?;
+    let verification = verify_import_files(import_record, record_root);
+    if !verification.is_ok() {
+        return Err(format!("import file verification failed:\n{verification}"));
+    }
+    let bytes = std::fs::read(record_root.join(file_name))
+        .map_err(|error| format!("cannot read `{file_name}`: {error}"))?;
+    let records = match kind {
+        ConversionKind::Phreeqc => parse_phreeqc(&bytes, &import_record.dataset_id),
+        ConversionKind::NasaThermo => parse_nasa_thermo(&bytes, &import_record.dataset_id),
+        ConversionKind::NasaTransport => parse_nasa_transport(&bytes, &import_record.dataset_id),
+    }
+    .map_err(|error| format!("parse error in `{file_name}`: {error}"))?;
+
+    let source = Source {
+        id: import_record.dataset_id.clone(),
+        title: format!("Imported dataset {}", import_record.dataset_id),
+        version: import_record.upstream_version.clone(),
+        licence: import_record.licence.clone(),
+        accessed: import_record.accessed.clone(),
+        origin: Origin::Imported,
+        reference: import_record
+            .references
+            .iter()
+            .map(|reference| reference.citation.as_str())
+            .collect::<Vec<_>>()
+            .join(" | "),
+        attribution: import_record.attribution.clone(),
+        upstream_version: Some(import_record.upstream_version.clone()),
+        dataset_id: Some(import_record.dataset_id.clone()),
+        url: Some(import_record.upstream_location.clone()),
+        notes: Some(format!(
+            "Import record: data/imported/{}/import-record.toml",
+            import_record.dataset_id
+        )),
+    };
+    let pack_id = format!(
+        "{}-{}",
+        import_record.dataset_id,
+        sanitize_id_component(file_name)
+    );
+    let pack = DataPack {
+        schema_version: SUPPORTED_SCHEMA_VERSION,
+        pack: PackMetadata {
+            id: pack_id,
+            name: format!("Converted {file_name} from {}", import_record.dataset_id),
+            version: "1".to_owned(),
+            licence: "GPL-3.0-or-later".to_owned(),
+            description: Some(format!(
+                "Generated from unmodified imported file data/imported/{dataset_id}/{file_name} (SHA-256 {hash}); source values are preserved as source-model records. The imported file retains its original licence.",
+                dataset_id = import_record.dataset_id,
+                hash = file.sha256,
+            )),
+            reference_state: ReferenceState {
+                temperature_k: REFERENCE_TEMPERATURE_K,
+                pressure_pa: REFERENCE_PRESSURE_PA,
+            },
+            origin: Origin::Generated,
+        },
+        sources: vec![source],
+        elements: Vec::new(),
+        species: Vec::new(),
+        reactions: Vec::new(),
+        source_models: records,
+        transformations: vec![TransformationRecord {
+            source: import_record.dataset_id.clone(),
+            input_file: file_name.to_owned(),
+            input_sha256: file.sha256.clone(),
+            method: kind.method().to_owned(),
+            reason: "Convert approved raw imported file into validated source-faithful model records; numeric values are copied from source text and the raw file is retained for audit.".to_owned(),
+            original_retained: true,
+        }],
+    };
+    let report = validate_pack(&pack);
+    if report.is_ok() {
+        Ok(pack)
+    } else {
+        Err(format!("generated pack failed validation:\n{report}"))
+    }
+}
+
+fn sanitize_id_component(value: &str) -> String {
+    value
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_') {
+                ch.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+/// Serialize a generated pack to pretty JSON.
+pub fn pack_to_json(pack: &DataPack) -> Result<String, String> {
+    serde_json::to_string_pretty(pack)
+        .map(|mut text| {
+            text.push('\n');
+            text
+        })
+        .map_err(|error| format!("cannot serialize pack: {error}"))
+}
 
 /// One file-verification failure.
 #[derive(Debug, Clone, PartialEq, Eq)]

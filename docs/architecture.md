@@ -1,4 +1,4 @@
-# DamaLab Architecture (M0–M1.5)
+# DamaLab Architecture (M0–M1.5 and dataset conversion)
 
 ## Crate boundaries
 
@@ -9,14 +9,14 @@
                  +---------+--------+
                            |
                  +---------v--------+
-                 |     sim-data     |  schema v2, formulas, validator, units,
-                 |  (no fs/network) |  SHA-256 helper, import-record schema
+                 |     sim-data     |  schema v3, formulas, validator, units,
+                 |  (no fs/network) |  source parsers, SHA-256, import records
                  +----+--------+----+
                       |        |
         +-------------+        +--------------+
         v                                       v
   +-----------+                           +----------+
-  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / schema
+  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / convert / schema
   +-----------+                           +----------+
 
   +-----------+     +------------------+     +------------------+
@@ -90,15 +90,15 @@ strings fail deserialization; known units with the wrong dimension fail
 validation. `Quantity::to_si()` returns the finite SI value (or `None` if
 conversion overflows).
 
-## Data-pack schema v2 (`sim-data::schema`)
+## Data-pack schema v3 (`sim-data::schema`)
 
-Schema version: `2`. Schema v1 packs are rejected with an actionable migration
-message because mandatory provenance/origin fields cannot be invented
-silently. No production packs exist yet.
+Schema version: `3`. Schema v1/v2 packs are rejected with an actionable
+migration message because mandatory provenance and source-model fields cannot
+be invented silently.
 
 A pack contains:
 
-- `schema_version`: must be `2`.
+- `schema_version`: must be `3`.
 - `pack`: id, name, version, licence, optional description, `reference_state`
   (must be 298.15 K and 100 000 Pa), and `origin`.
 - `sources`: each source has id, title, version, licence, accessed date
@@ -109,6 +109,10 @@ A pack contains:
   `liquid`, `solid`), and a map of sourced properties.
 - `reactions`: id, optional name, left/right stoichiometric terms, source,
   and optional sourced properties.
+- `source_models`: source-faithful model records converted from imported
+  datasets (PHREEQC database and NASA CEA thermo/transport records).
+- `transformations`: conversion records referencing the unmodified input file
+  path, SHA-256, parser method, reason, and original-retention flag.
 
 ### Origin separation
 
@@ -124,7 +128,57 @@ A pack contains:
 - `Origin::Generated`: DamaLab-calculated or derived data. Every quantity must
   carry a derivation record; sources may be `generated` or `imported`, not
   `synthetic_fixture`. A derivation whose `quantity.source` is an imported
-  source must retain the `original` value.
+  source must retain the `original` value. Packs with `source_models` or
+  `transformations` must be generated packs, and every transformation must
+  reference an imported source with a valid relative input path, 64-hex
+  SHA-256, method, reason, and `original_retained = true`.
+
+### Source-model records
+
+`SourceModelRecord` (internally tagged by `kind`) preserves imported source
+data that is not yet converted into solver-curated scalar quantities:
+
+- PHREEQC: `phreeqc_master_species`, `phreeqc_species`, `phreeqc_phase`,
+  `phreeqc_gas_binary_parameter`, `phreeqc_pitzer_parameter`,
+  `phreeqc_mean_gamma`, `phreeqc_rate_program`. Every record has `source`,
+  `source_line`, `accuracy`, and source-faithful fields. Reaction/phase
+  options store the source option name (without leading `-`, lower-case) and
+  exact argument tokens in order; semicolon-separated source options are split
+  into separate entries. Supported options are validated for numeric arity
+  and units as written (`log_k`, `delta_h`, `analytic`, `analytical`,
+  `analytical_expression`, `gamma`, `vm`, `viscosity`, `dw`, `mass_balance`,
+  `no_check`, `omega`, `p_c`, `t_c`). Pitzer rows retain the source
+  subkeyword, 2/3 components, and 1–6 numeric values. RATES programs retain
+  script lines verbatim between `-start` and `-end`.
+- NASA CEA: `nasa_thermo_header` (global temperature breakpoints/date),
+  `nasa_thermo_species` (section, name, reference text, date, raw phase code,
+  molecular weight in g/mol, standard enthalpy in J/mol, element/electron
+  counts, declared interval count, thermodynamic intervals with temperature
+  bounds, exponents, nine template coefficients, extra source field, and
+  source line; reactant-only records retain their temperature bounds/extra
+  field), and `nasa_transport_species` (name, optional second name, reference,
+  declared viscosity/conductivity interval counts, and property intervals with
+  four source coefficients and source line).
+
+Conversion rules:
+
+- Numeric values are parsed from source text without unit conversion. All
+  records use `accuracy = unknown` because the source files do not state
+  per-record accuracy labels; the raw files are retained under `data/imported/`.
+- PHREEQC comments are stripped for parsing; non-UTF-8 comment bytes (present
+  in `phreeqc.dat`/`pitzer.dat`) are decoded with a Latin-1 fallback and do
+  not affect scientific tokens. NASA fixed-width fields follow the formats in
+  NASA CEA `database_compile.f90`.
+- Source anomalies are preserved rather than "fixed": NASA thermo contains 11
+  intervals with low bound >= high bound (e.g. `Br2(cr)` 300.0 to 265.9),
+  reactant-only entries, and duplicate transport species names (all entries
+  kept in order). Validation checks finiteness/non-negativity but does not
+  reorder or rewrite source bounds.
+- `phreeqc.dat`, `wateq4f.dat`, and `pitzer.dat` convert to separate packs
+  with exact source counts; `thermo.inp` and `trans.inp` convert similarly.
+  Generated packs remain source-faithful records; scalar solver models
+  (temperature-dependent property representations and unit conversions) are
+  a later curation step.
 
 ### Quantity, accuracy, and derivation
 
@@ -245,11 +299,16 @@ completed, owner-approved import records exist under `data/imported/`
   `sha2`; tests use published SHA-256 known-answer vectors.
 - `damalab-cli schema` / `schema import-record` print the JSON Schemas.
 - `damalab-cli validate <pack.toml|pack.json>` parses and validates a data
-  pack (schema v2).
+  pack (schema v3).
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
   compares its SHA-256 with the recorded hash. It is read-only and offline.
+- `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport> <import-record>
+  <root-dir> <file-name> <output.json>` requires a valid owner-approved import
+  record, verifies the imported files and hashes, parses one data file, builds
+  a generated schema v3 pack with transformation provenance, validates it, and
+  writes pretty JSON.
 
 ## Data layout and separation
 
@@ -264,35 +323,44 @@ completed, owner-approved import records exist under `data/imported/`
     `pitzer.dat`, `NOTICE`, `import-record.toml`.
   - `data/imported/nasa-cea-v3.3.4/`: `thermo.inp`, `trans.inp`,
     `LICENSE.txt`, `NOTICE.txt`, `import-record.toml`.
-- No generated data or parsed DamaLab data packs exist yet; the raw files are
-  not yet consumed by code.
+- Currently generated (validated schema v3 source-model packs):
+  - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
+  - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
+- The generated packs are not yet consumed by solvers.
 
 ## Testing in M0–M1.5
 
 - `sim-core`: typed quantities/conversions and accuracy-label weakest
   propagation.
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
-  answers/format, schema v2 pack validation (provenance, origin separation,
+  answers/format, schema v3 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
-  duplicate terms), import-record validation, JSON/TOML round trips, schema
-  generation.
-- `sim-cli`: schema command output, v2 validation/v1 rejection, offline file
+  duplicate terms, source-model records and transformations), import-record
+  validation, JSON/TOML round trips, schema generation, synthetic PHREEQC/NASA
+  parser tests, and integration tests against the approved imported files and
+  generated packs (counts, representative values, source anomalies, hashes).
+- `sim-cli`: schema command output, v3 validation/v1 rejection, offline file
   verification success/tamper/missing/path traversal/symlink escape/missing
-  licence role, using temporary synthetic fixtures only.
+  licence role, dataset conversion to a valid pack, using temporary synthetic
+  fixtures plus one integration conversion of the approved raw PHREEQC file.
 - Data-source audit, approval status, and mandatory requirements are in
   `DATA_LICENSES.md`.
 
 ## Known gaps / deferred
 
 - Raw USGS PHREEQC 3.8.6-17100 and NASA CEA v3.3.4 files are imported and
-  hash-verified, but not yet parsed into DamaLab data packs. COD and IAEA data
-  are not imported.
-- Deferred to later import-preparation milestones: PHREEQC/NASA/COD parsers
-  and conversion pipelines; temperature-dependent property models (PHREEQC
-  log K expressions, NASA polynomials/transport), pressure applicability and
-  source-native reference-state conversion records; Pitzer/activity
-  parameters; crystallographic records/units.
+  converted into source-faithful generated packs, but no solver consumes them
+  yet. COD and IAEA data are not imported.
+- Deferred to later curation/solver milestones: scalar
+  `Quantity`/temperature-dependent property models (PHREEQC log K expressions,
+  NASA polynomial/transport evaluation), pressure applicability and
+  source-native reference-state conversion records; Pitzer/activity solver
+  parameters; crystallographic records/units; source data anomalies noted
+  above need scientific review before use (not silently corrected).
+- PHREEQC non-UTF-8 comment bytes and NASA fixed-width parsing quirks are
+  handled in the parsers, but the generated model records are an intermediate
+  source-faithful layer, not a validated thermodynamic model.
 - Decay engine (M2), equilibrium (M3), precipitation/gases/redox/heat (M4),
   kinetics (M5), full 2D bench (M6), and data packs/scripting (M7) are not
   implemented. M2 production nuclear data is blocked (IAEA on hold,

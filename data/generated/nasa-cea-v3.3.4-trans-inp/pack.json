@@ -1,0 +1,5985 @@
+{
+  "schema_version": 3,
+  "pack": {
+    "id": "nasa-cea-v3.3.4-trans-inp",
+    "name": "Converted trans.inp from nasa-cea-v3.3.4",
+    "version": "1",
+    "licence": "GPL-3.0-or-later",
+    "description": "Generated from unmodified imported file data/imported/nasa-cea-v3.3.4/trans.inp (SHA-256 379c514a7f7638371d8d9254a1d653cd078084a9371061aa0b45c5a5c3334d41); source values are preserved as source-model records. The imported file retains its original licence.",
+    "reference_state": {
+      "temperature_k": 298.15,
+      "pressure_pa": 100000.0
+    },
+    "origin": "generated"
+  },
+  "sources": [
+    {
+      "id": "nasa-cea-v3.3.4",
+      "title": "Imported dataset nasa-cea-v3.3.4",
+      "version": "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)",
+      "licence": "Apache-2.0",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "NASA TP-2002-211556, NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species (2002).",
+      "attribution": "CEA - Chemical Equilibrium with Applications. Copyright (c) 2025, United States Government as represented by the Administrator of the National Aeronautics and Space Administration. Licensed under the Apache License, Version 2.0. Data source: NASA TP-2002-211556. Retain LICENSE.txt and NOTICE.txt.",
+      "upstream_version": "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)",
+      "dataset_id": "nasa-cea-v3.3.4",
+      "url": "https://github.com/nasa/cea",
+      "notes": "Import record: data/imported/nasa-cea-v3.3.4/import-record.toml"
+    }
+  ],
+  "elements": [],
+  "species": [],
+  "reactions": [],
+  "source_models": [
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 2,
+      "accuracy": "unknown",
+      "name": "Ar",
+      "secondary_name": null,
+      "reference": "BICH ET AL (1990)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.61205763,
+            -67.714354,
+            190.4066,
+            2.1588272
+          ],
+          "source_line": 3
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69357334,
+            70.953943,
+            -28386.007,
+            1.4856447
+          ],
+          "source_line": 4
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.76608935,
+            678.67215,
+            -849914.17,
+            0.77935167
+          ],
+          "source_line": 5
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.60968928,
+            -70.892249,
+            584.20624,
+            1.9337152
+          ],
+          "source_line": 6
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69075463,
+            62.676058,
+            -25667.413,
+            1.2664189
+          ],
+          "source_line": 7
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.76269502,
+            623.41752,
+            -718995.52,
+            0.56927918
+          ],
+          "source_line": 8
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 9,
+      "accuracy": "unknown",
+      "name": "BCL3",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.5257259,
+            -278.03504,
+            19159.256,
+            2.437379
+          ],
+          "source_line": 10
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62929553,
+            -60.72356,
+            -37711.618,
+            1.5615047
+          ],
+          "source_line": 11
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.41518585,
+            -481.4996,
+            30788.06,
+            3.3168239
+          ],
+          "source_line": 12
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61148589,
+            -181.67042,
+            -20976.969,
+            1.7127671
+          ],
+          "source_line": 13
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 14,
+      "accuracy": "unknown",
+      "name": "BF3",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962,1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.58778079,
+            -96.213686,
+            -376.60007,
+            2.1035273
+          ],
+          "source_line": 15
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64430285,
+            7.3362845,
+            -23890.605,
+            1.6330508
+          ],
+          "source_line": 16
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.39288181,
+            -537.81426,
+            39023.491,
+            4.2287006
+          ],
+          "source_line": 17
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60695214,
+            -198.89031,
+            -23403.767,
+            2.4734586
+          ],
+          "source_line": 18
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 19,
+      "accuracy": "unknown",
+      "name": "Br2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962,1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.45241871,
+            -525.42766,
+            61354.23,
+            3.532287
+          ],
+          "source_line": 20
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60111079,
+            -224.99274,
+            -14517.179,
+            2.2805949
+          ],
+          "source_line": 21
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.13579199,
+            -801.37295,
+            83046.621,
+            4.8052172
+          ],
+          "source_line": 22
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.13602376,
+            -2190.4601,
+            777699.13,
+            5.4980508
+          ],
+          "source_line": 23
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 24,
+      "accuracy": "unknown",
+      "name": "C",
+      "secondary_name": null,
+      "reference": "BIOLSI (1982)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.80124735,
+            172.61643,
+            -69940.019,
+            0.08836487
+          ],
+          "source_line": 25
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.0344416,
+            3131.0924,
+            -4551202.0,
+            -2.3102402
+          ],
+          "source_line": 26
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.80224051,
+            177.39617,
+            -72350.849,
+            1.0329911
+          ],
+          "source_line": 27
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.0355137,
+            3148.983,
+            -4585402.8,
+            -1.3676372
+          ],
+          "source_line": 28
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 29,
+      "accuracy": "unknown",
+      "name": "C",
+      "secondary_name": "O",
+      "reference": "CAPITELLI & FICOCELLI (1973)",
+      "viscosity_interval_count": 1,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 4000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.2635466,
+            4686.6528,
+            -5978929.2,
+            -4.3066246
+          ],
+          "source_line": 30
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 31,
+      "accuracy": "unknown",
+      "name": "CCLF3",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57775962,
+            -115.95656,
+            1389.4846,
+            2.0719367
+          ],
+          "source_line": 32
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64278913,
+            1.8533422,
+            -25000.775,
+            1.5313091
+          ],
+          "source_line": 33
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.30701673,
+            -586.2112,
+            37562.739,
+            4.5977739
+          ],
+          "source_line": 34
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.59447897,
+            -254.05493,
+            15214.514,
+            2.302247
+          ],
+          "source_line": 35
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 36,
+      "accuracy": "unknown",
+      "name": "CCL2F2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.55188576,
+            -180.84616,
+            7439.9094,
+            2.2089157
+          ],
+          "source_line": 37
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63820813,
+            -16.395245,
+            -31624.406,
+            1.4872353
+          ],
+          "source_line": 38
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.37505967,
+            -459.75338,
+            13246.268,
+            3.8355232
+          ],
+          "source_line": 39
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.59226968,
+            -259.88712,
+            21916.978,
+            2.1265525
+          ],
+          "source_line": 40
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 41,
+      "accuracy": "unknown",
+      "name": "CCL3F",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52599241,
+            -274.66441,
+            18699.061,
+            2.3965367
+          ],
+          "source_line": 42
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62963969,
+            -58.775545,
+            -37421.689,
+            1.5207986
+          ],
+          "source_line": 43
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.25082525,
+            -692.36016,
+            58465.61,
+            4.6480202
+          ],
+          "source_line": 44
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.58847038,
+            -296.13903,
+            29176.214,
+            1.9487185
+          ],
+          "source_line": 45
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 46,
+      "accuracy": "unknown",
+      "name": "CCL4",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52914726,
+            -261.73707,
+            16983.586,
+            2.2508228
+          ],
+          "source_line": 47
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63117223,
+            -50.873987,
+            -37435.436,
+            1.3896152
+          ],
+          "source_line": 48
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.39796301,
+            -459.70713,
+            25887.539,
+            3.2182809
+          ],
+          "source_line": 49
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60345477,
+            -226.65258,
+            12105.253,
+            1.5795218
+          ],
+          "source_line": 50
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 51,
+      "accuracy": "unknown",
+      "name": "CF4",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.62364242,
+            -15.73454,
+            -11268.526,
+            1.782656
+          ],
+          "source_line": 52
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.52895824,
+            -344.4129,
+            105727.86,
+            2.6483931
+          ],
+          "source_line": 53
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.29102001,
+            -625.44847,
+            40137.545,
+            5.0559989
+          ],
+          "source_line": 54
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.46958735,
+            -718.64138,
+            176015.42,
+            3.7798145
+          ],
+          "source_line": 55
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 56,
+      "accuracy": "unknown",
+      "name": "CHCLF2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.55518512,
+            -191.51112,
+            9230.2454,
+            2.2465942
+          ],
+          "source_line": 57
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63832814,
+            -18.642363,
+            -35632.589,
+            1.5442566
+          ],
+          "source_line": 58
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57111784,
+            -403.44356,
+            7684.1854,
+            2.6855196
+          ],
+          "source_line": 59
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.57237181,
+            -421.44805,
+            17313.314,
+            2.6852328
+          ],
+          "source_line": 60
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 61,
+      "accuracy": "unknown",
+      "name": "CHCL2F",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.54261029,
+            -236.93132,
+            14722.387,
+            2.2950603
+          ],
+          "source_line": 62
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.6332205,
+            -43.091499,
+            -36892.355,
+            1.5269221
+          ],
+          "source_line": 63
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.64554399,
+            -296.14334,
+            -3430.5973,
+            1.8524599
+          ],
+          "source_line": 64
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.58133799,
+            -384.61009,
+            8699.9769,
+            2.3723154
+          ],
+          "source_line": 65
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 66,
+      "accuracy": "unknown",
+      "name": "CHCL3",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962,1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52563815,
+            -280.25371,
+            19479.241,
+            2.3475804
+          ],
+          "source_line": 67
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62913497,
+            -61.794789,
+            -38001.753,
+            1.4716717
+          ],
+          "source_line": 68
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.43704658,
+            -536.48192,
+            29187.663,
+            3.2672103
+          ],
+          "source_line": 69
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.55383193,
+            -510.59645,
+            74636.57,
+            2.3891512
+          ],
+          "source_line": 70
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 71,
+      "accuracy": "unknown",
+      "name": "CHF3",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.58092199,
+            -118.62927,
+            2503.9931,
+            2.0948315
+          ],
+          "source_line": 72
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64363521,
+            -0.70920001,
+            -25099.472,
+            1.5713073
+          ],
+          "source_line": 73
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.73882642,
+            -170.58713,
+            -32698.111,
+            1.6126977
+          ],
+          "source_line": 74
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.58787951,
+            -352.03256,
+            -17448.254,
+            2.8215977
+          ],
+          "source_line": 75
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 76,
+      "accuracy": "unknown",
+      "name": "CH2CL2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57185884,
+            -345.99168,
+            32975.791,
+            2.1786059
+          ],
+          "source_line": 77
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60922943,
+            -187.84625,
+            -27411.214,
+            1.8227006
+          ],
+          "source_line": 78
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.25979341,
+            -1051.0041,
+            110788.5,
+            5.1956543
+          ],
+          "source_line": 79
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.48080771,
+            -951.2053,
+            171394.52,
+            3.5085367
+          ],
+          "source_line": 80
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 81,
+      "accuracy": "unknown",
+      "name": "CH3CL",
+      "secondary_name": null,
+      "reference": "MONCHICK & MASON (1961)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.58181268,
+            -307.14376,
+            27516.618,
+            2.0941516
+          ],
+          "source_line": 82
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61479454,
+            -163.27574,
+            -27926.072,
+            1.7778956
+          ],
+          "source_line": 83
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.4304839,
+            -965.86387,
+            91616.26,
+            4.4424192
+          ],
+          "source_line": 84
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.44418462,
+            -1157.3896,
+            194228.38,
+            4.4366915
+          ],
+          "source_line": 85
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 86,
+      "accuracy": "unknown",
+      "name": "CH4",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57643622,
+            -93.704079,
+            869.92395,
+            1.7333347
+          ],
+          "source_line": 87
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66400044,
+            10.860843,
+            -7630.7841,
+            1.0323984
+          ],
+          "source_line": 88
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            1.0238177,
+            -310.92375,
+            32944.309,
+            0.67787437
+          ],
+          "source_line": 89
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.77485028,
+            -400.89627,
+            -46551.082,
+            2.5671481
+          ],
+          "source_line": 90
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 91,
+      "accuracy": "unknown",
+      "name": "CH4",
+      "secondary_name": "O2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.68971658,
+            -0.82884483,
+            -4755.7575,
+            1.149747
+          ],
+          "source_line": 92
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69426262,
+            -17.685146,
+            5945.2784,
+            1.1244994
+          ],
+          "source_line": 93
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 94,
+      "accuracy": "unknown",
+      "name": "CH3OH",
+      "secondary_name": null,
+      "reference": "MONCHICK & MASON (1961)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.5840839,
+            -306.77174,
+            27569.892,
+            1.9794348
+          ],
+          "source_line": 95
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61454903,
+            -165.40203,
+            -27881.995,
+            1.6830713
+          ],
+          "source_line": 96
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.33374512,
+            -1161.7154,
+            108942.11,
+            5.7684124
+          ],
+          "source_line": 97
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.42733576,
+            -1268.2528,
+            209004.63,
+            5.128386
+          ],
+          "source_line": 98
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 99,
+      "accuracy": "unknown",
+      "name": "CO",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.62526577,
+            -31.779652,
+            -1640.7983,
+            1.7454992
+          ],
+          "source_line": 100
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.87395209,
+            561.52222,
+            -173948.09,
+            -0.39335958
+          ],
+          "source_line": 101
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.88503551,
+            909.02171,
+            -731290.61,
+            -0.53503838
+          ],
+          "source_line": 102
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.85439436,
+            105.73224,
+            -12347.848,
+            0.47793128
+          ],
+          "source_line": 103
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.88407146,
+            133.57293,
+            -11429.64,
+            0.24417019
+          ],
+          "source_line": 104
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            2.4175411,
+            8046.2671,
+            3109074.0,
+            -14.516932
+          ],
+          "source_line": 105
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 106,
+      "accuracy": "unknown",
+      "name": "CO",
+      "secondary_name": "CO2",
+      "reference": "SVEHLA (1995)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.68926185,
+            -1.3796096,
+            -4684.7568,
+            1.3060681
+          ],
+          "source_line": 107
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69417954,
+            -18.02184,
+            6095.0694,
+            1.2779603
+          ],
+          "source_line": 108
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.61979004,
+            -798.30067,
+            1113085.8,
+            2.0233248
+          ],
+          "source_line": 109
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 110,
+      "accuracy": "unknown",
+      "name": "CO",
+      "secondary_name": "N2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.62526577,
+            -31.779652,
+            -1640.7983,
+            1.7454992
+          ],
+          "source_line": 111
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.87395209,
+            561.52222,
+            -173948.09,
+            -0.39335958
+          ],
+          "source_line": 112
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.88503551,
+            909.02171,
+            -731290.61,
+            -0.53503838
+          ],
+          "source_line": 113
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 114,
+      "accuracy": "unknown",
+      "name": "CO",
+      "secondary_name": "O2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.70122551,
+            5.1717887,
+            -1424.0838,
+            1.2895991
+          ],
+          "source_line": 115
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66744478,
+            -86.348036,
+            27445.341,
+            1.5855986
+          ],
+          "source_line": 116
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.21151565,
+            -9188.1544,
+            18253525.0,
+            6.5600002
+          ],
+          "source_line": 117
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 118,
+      "accuracy": "unknown",
+      "name": "COS",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52573161,
+            -276.6829,
+            18982.511,
+            2.535986
+          ],
+          "source_line": 119
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62947137,
+            -59.744762,
+            -37616.63,
+            1.6590382
+          ],
+          "source_line": 120
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.56172985,
+            -421.67958,
+            28198.92,
+            2.6921796
+          ],
+          "source_line": 121
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.65503267,
+            -171.03349,
+            -50472.397,
+            1.8756918
+          ],
+          "source_line": 122
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 123,
+      "accuracy": "unknown",
+      "name": "CO2",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.51137258,
+            -229.51321,
+            13710.678,
+            2.7075538
+          ],
+          "source_line": 124
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63978285,
+            -42.637076,
+            -15522.605,
+            1.6628843
+          ],
+          "source_line": 125
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.72150912,
+            750.12895,
+            -1182550.7,
+            0.85493645
+          ],
+          "source_line": 126
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.48056568,
+            -507.8672,
+            35088.811,
+            3.6747794
+          ],
+          "source_line": 127
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69857277,
+            -118.30477,
+            -50688.859,
+            1.8650551
+          ],
+          "source_line": 128
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.0518358,
+            -4255.5944,
+            14288688.0,
+            -0.88950473
+          ],
+          "source_line": 129
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 130,
+      "accuracy": "unknown",
+      "name": "CO2",
+      "secondary_name": "H2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.66101867,
+            -40.651732,
+            -4287.7325,
+            0.74444661
+          ],
+          "source_line": 131
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.70351908,
+            19.946369,
+            -13336.698,
+            0.39931502
+          ],
+          "source_line": 132
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.66401272,
+            -336.71205,
+            416706.34,
+            0.78993145
+          ],
+          "source_line": 133
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 134,
+      "accuracy": "unknown",
+      "name": "CO2",
+      "secondary_name": "H2O",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.564991,
+            -322.1955,
+            26301.733,
+            2.6351165
+          ],
+          "source_line": 135
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.68455483,
+            -33.114757,
+            -58456.473,
+            1.6048763
+          ],
+          "source_line": 136
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.70748069,
+            115.8607,
+            -227728.41,
+            1.3865863
+          ],
+          "source_line": 137
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 138,
+      "accuracy": "unknown",
+      "name": "CO2",
+      "secondary_name": "N2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.68926185,
+            -1.3796096,
+            -4684.7568,
+            1.3060681
+          ],
+          "source_line": 139
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69417954,
+            -18.02184,
+            6095.0694,
+            1.2779603
+          ],
+          "source_line": 140
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.61979004,
+            -798.30067,
+            1113085.8,
+            2.0233248
+          ],
+          "source_line": 141
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 142,
+      "accuracy": "unknown",
+      "name": "CO2",
+      "secondary_name": "O2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.55753165,
+            -171.4002,
+            7259.445,
+            2.4603725
+          ],
+          "source_line": 143
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66011947,
+            25.362441,
+            -39828.007,
+            1.6020458
+          ],
+          "source_line": 144
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.66564107,
+            130.62608,
+            -275194.63,
+            1.5433736
+          ],
+          "source_line": 145
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 146,
+      "accuracy": "unknown",
+      "name": "CS2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.5457374,
+            -360.42852,
+            33177.885,
+            2.3235206
+          ],
+          "source_line": 147
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61427787,
+            -153.37427,
+            -36078.656,
+            1.7122621
+          ],
+          "source_line": 148
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52603181,
+            -507.80062,
+            41502.601,
+            2.6684257
+          ],
+          "source_line": 149
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66331137,
+            -150.58989,
+            -68462.565,
+            1.4728865
+          ],
+          "source_line": 150
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 151,
+      "accuracy": "unknown",
+      "name": "C2H2,acetylene",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962,1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.56299896,
+            -153.04865,
+            4601.9734,
+            1.8854528
+          ],
+          "source_line": 152
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64038318,
+            -7.2360229,
+            -29612.277,
+            1.2393032
+          ],
+          "source_line": 153
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.84030505,
+            -100.5161,
+            -26171.483,
+            1.1926036
+          ],
+          "source_line": 154
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62672572,
+            -581.47342,
+            107517.24,
+            3.015226
+          ],
+          "source_line": 155
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 156,
+      "accuracy": "unknown",
+      "name": "C2H4",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.59136053,
+            -140.88938,
+            3001.28,
+            1.7018932
+          ],
+          "source_line": 157
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66000894,
+            39.114999,
+            -52676.489,
+            1.1033601
+          ],
+          "source_line": 158
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.2473665,
+            -1058.9987,
+            89911.568,
+            6.4456092
+          ],
+          "source_line": 159
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.51616035,
+            -924.86351,
+            157238.87,
+            4.3873845
+          ],
+          "source_line": 160
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 161,
+      "accuracy": "unknown",
+      "name": "C2H6",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.59089348,
+            -139.94405,
+            2986.8374,
+            1.5988866
+          ],
+          "source_line": 162
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66061323,
+            41.06222,
+            -52656.212,
+            0.9919164
+          ],
+          "source_line": 163
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.7086749,
+            -630.16563,
+            50951.026,
+            2.9508724
+          ],
+          "source_line": 164
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.57947247,
+            -649.90228,
+            -3780.6714,
+            3.9178395
+          ],
+          "source_line": 165
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 166,
+      "accuracy": "unknown",
+      "name": "C2H5OH",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.54586031,
+            -313.82676,
+            26089.2,
+            2.1078504
+          ],
+          "source_line": 167
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61957901,
+            -119.35847,
+            -34285.357,
+            1.4645259
+          ],
+          "source_line": 168
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.22185435,
+            -1225.1941,
+            117166.32,
+            6.557158
+          ],
+          "source_line": 169
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.4291584,
+            -1212.8199,
+            214629.28,
+            5.0153152
+          ],
+          "source_line": 170
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 171,
+      "accuracy": "unknown",
+      "name": "C2N2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52471007,
+            -288.39713,
+            20625.913,
+            2.3625791
+          ],
+          "source_line": 172
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62832879,
+            -66.440897,
+            -38542.772,
+            1.4840188
+          ],
+          "source_line": 173
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.76361743,
+            -240.78764,
+            11152.243,
+            1.3726624
+          ],
+          "source_line": 174
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66495585,
+            -197.33792,
+            -59902.201,
+            2.0817971
+          ],
+          "source_line": 175
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 176,
+      "accuracy": "unknown",
+      "name": "CL2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.53516134,
+            -236.24735,
+            13738.454,
+            2.4970463
+          ],
+          "source_line": 177
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.6334843,
+            -38.78624,
+            -35830.615,
+            1.6699633
+          ],
+          "source_line": 178
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.34156262,
+            -460.59166,
+            34712.872,
+            3.7412367
+          ],
+          "source_line": 179
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.87392526,
+            198.7612,
+            -28784.264,
+            -0.53204988
+          ],
+          "source_line": 180
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 181,
+      "accuracy": "unknown",
+      "name": "D2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.74566381,
+            43.611949,
+            -3239.6252,
+            0.48064872
+          ],
+          "source_line": 182
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.96835229,
+            682.41861,
+            -211297.75,
+            -1.4883773
+          ],
+          "source_line": 183
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            1.1180891,
+            297.71761,
+            -23323.095,
+            0.0942083
+          ],
+          "source_line": 184
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            1.0670411,
+            498.11245,
+            -149042.99,
+            0.37216028
+          ],
+          "source_line": 185
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 186,
+      "accuracy": "unknown",
+      "name": "D2O",
+      "secondary_name": null,
+      "reference": "MATSUNAGA & NAGASHIMA(1983) SVEHLA(1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.51773336,
+            -664.1368,
+            82973.607,
+            2.9575078
+          ],
+          "source_line": 187
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.58703537,
+            -551.0154,
+            61063.786,
+            2.387575
+          ],
+          "source_line": 188
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.74656939,
+            -1059.2831,
+            178383.77,
+            2.6602773
+          ],
+          "source_line": 189
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.50642285,
+            -1692.5317,
+            374934.03,
+            4.7558493
+          ],
+          "source_line": 190
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 191,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": null,
+      "reference": "MASON ET AL (1967)",
+      "viscosity_interval_count": 1,
+      "conductivity_interval_count": 1,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            5.9319174,
+            5659.4215,
+            -2257612.5,
+            -53.458874
+          ],
+          "source_line": 192
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            5.9320964,
+            5660.1476,
+            -2257733.2,
+            -42.5126
+          ],
+          "source_line": 193
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 194,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "H",
+      "reference": "CAPITELLI ET AL (1976)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 8000.0,
+          "coefficients": [
+            1.2996657,
+            2904.92,
+            -1931588.0,
+            -9.6081497
+          ],
+          "source_line": 195
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 8000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.3439163,
+            6298.1265,
+            -14088393.0,
+            -10.24004
+          ],
+          "source_line": 196
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 197,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "H2",
+      "reference": "CAPITELLI ET AL (1976)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 8000.0,
+          "coefficients": [
+            1.3682927,
+            7066.5102,
+            -5674856.1,
+            -10.480386
+          ],
+          "source_line": 198
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 8000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            2.0875514,
+            27345.7,
+            -63775336.0,
+            -18.571585
+          ],
+          "source_line": 199
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 200,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "N",
+      "reference": "CAPITELLI & DEVOTO (1973)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.4373966,
+            18230.345,
+            -27492090.0,
+            -9.6279246
+          ],
+          "source_line": 201
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 10000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            2.2566004,
+            48916.05,
+            -139960430.0,
+            -19.116958
+          ],
+          "source_line": 202
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 203,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "NO",
+      "reference": "GUPTA ET AL (1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 6000.0,
+          "coefficients": [
+            0.61252493,
+            4676.8585,
+            -3029208.0,
+            -3.0467956
+          ],
+          "source_line": 204
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 6000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            -3.1058569,
+            -69841.116,
+            153593840.0,
+            37.370344
+          ],
+          "source_line": 205
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 206,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "N2",
+      "reference": "CAPITELLI & DEVOTO (1973)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            2.2167522,
+            22078.28,
+            -26142843.0,
+            -18.975334
+          ],
+          "source_line": 207
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 10000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.4276153,
+            8130.6835,
+            4138292.5,
+            -10.615166
+          ],
+          "source_line": 208
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 209,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "O",
+      "reference": "GUPTA ET AL (1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 6000.0,
+          "coefficients": [
+            -0.3687646,
+            -1926.1587,
+            722351.59,
+            8.2699294
+          ],
+          "source_line": 210
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 6000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.12858415,
+            8817.334,
+            -22555849.0,
+            2.7992711
+          ],
+          "source_line": 211
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 212,
+      "accuracy": "unknown",
+      "name": "e-",
+      "secondary_name": "O2",
+      "reference": "GUPTA ET AL (1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 6000.0,
+          "coefficients": [
+            -1.2686144,
+            -6496.1158,
+            3761599.8,
+            15.676996
+          ],
+          "source_line": 213
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 6000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            4.4642126,
+            65553.833,
+            -109197360.0,
+            -43.066392
+          ],
+          "source_line": 214
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 215,
+      "accuracy": "unknown",
+      "name": "F2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962,1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.61198519,
+            -39.64796,
+            -1729.4474,
+            2.123771
+          ],
+          "source_line": 216
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64406091,
+            -0.58273377,
+            -5224.3255,
+            1.8666294
+          ],
+          "source_line": 217
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.46767823,
+            -266.24115,
+            18169.657,
+            3.6165585
+          ],
+          "source_line": 218
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            -0.19981248,
+            -2512.9092,
+            807753.79,
+            9.6845049
+          ],
+          "source_line": 219
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 220,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": null,
+      "reference": "VANDERSLICE ET AL (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.74226149,
+            -401.32865,
+            185541.65,
+            0.046741844
+          ],
+          "source_line": 221
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.87486623,
+            -2502.2902,
+            7095504.8,
+            -0.93888455
+          ],
+          "source_line": 222
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.74166119,
+            -404.87203,
+            187756.42,
+            3.4843121
+          ],
+          "source_line": 223
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.87447639,
+            -2508.9452,
+            7108129.4,
+            2.4970991
+          ],
+          "source_line": 224
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 225,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": "H+",
+      "reference": "CAPITELLI ET AL (1976)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 8000.0,
+          "coefficients": [
+            0.65497943,
+            436.20326,
+            -200322.9,
+            -1.5933989
+          ],
+          "source_line": 226
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 8000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.35775595,
+            -5629.8406,
+            14552701.0,
+            1.6055465
+          ],
+          "source_line": 227
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 228,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": "H2",
+      "reference": "TANG & WEI (1974)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.91735768,
+            220.52887,
+            -57464.994,
+            -0.9374149
+          ],
+          "source_line": 229
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.9405621,
+            -17.266834,
+            827079.57,
+            -1.1228741
+          ],
+          "source_line": 230
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 231,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": "Li",
+      "reference": "KRUPENIE ET AL (1963)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.888708,
+            254.60216,
+            -71635.951,
+            -2.4355021
+          ],
+          "source_line": 232
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.96451195,
+            781.51762,
+            -441375.15,
+            -3.1717326
+          ],
+          "source_line": 233
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 234,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": "N",
+      "reference": "STALLCOP ET AL (1992b)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 6000.0,
+          "coefficients": [
+            0.75455738,
+            -156.97085,
+            97258.456,
+            -0.048331565
+          ],
+          "source_line": 235
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 6000.0,
+          "temperature_high_k": 16000.0,
+          "coefficients": [
+            1.5653364,
+            8740.468,
+            -12001036.0,
+            -8.2485581
+          ],
+          "source_line": 236
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 237,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": "N2",
+      "reference": "STALLCOP ET AL (1992a)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 600.0,
+          "temperature_high_k": 3000.0,
+          "coefficients": [
+            1.0228384,
+            533.49114,
+            -113653.13,
+            -2.3880331
+          ],
+          "source_line": 238
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 3000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.3275932,
+            1470.1554,
+            -147252.96,
+            -5.1365002
+          ],
+          "source_line": 239
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 240,
+      "accuracy": "unknown",
+      "name": "H",
+      "secondary_name": "O",
+      "reference": "KRUPENIE ET AL (1963)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.8547948,
+            186.80077,
+            -46790.687,
+            -1.1272657
+          ],
+          "source_line": 241
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.88515794,
+            64.12728,
+            639432.3,
+            -1.3887887
+          ],
+          "source_line": 242
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 243,
+      "accuracy": "unknown",
+      "name": "HBr",
+      "secondary_name": null,
+      "reference": "ZELEZNIK & SVEHLA (1970)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.54286515,
+            -329.09036,
+            28143.861,
+            2.9266732
+          ],
+          "source_line": 244
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61904039,
+            -123.70443,
+            -36461.217,
+            2.2596924
+          ],
+          "source_line": 245
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.9126976,
+            -154.5615,
+            21177.636,
+            -0.43914664
+          ],
+          "source_line": 246
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63722827,
+            -354.34488,
+            -16663.585,
+            1.7013527
+          ],
+          "source_line": 247
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 248,
+      "accuracy": "unknown",
+      "name": "HCN",
+      "secondary_name": null,
+      "reference": "ZELEZNIK & SVEHLA (1970)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.94863717,
+            -148.9149,
+            15258.721,
+            -0.72592817
+          ],
+          "source_line": 249
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.57370725,
+            -852.39973,
+            179536.41,
+            2.4032031
+          ],
+          "source_line": 250
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            1.1749061,
+            -191.00307,
+            15714.065,
+            -1.3488014
+          ],
+          "source_line": 251
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.50543688,
+            -1389.1056,
+            280031.44,
+            4.209513
+          ],
+          "source_line": 252
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 253,
+      "accuracy": "unknown",
+      "name": "HCL",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.54302009,
+            -278.82979,
+            20927.618,
+            2.58955
+          ],
+          "source_line": 254
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62673906,
+            -81.516979,
+            -35869.154,
+            1.8707238
+          ],
+          "source_line": 255
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.90670645,
+            -135.61693,
+            18563.886,
+            0.060312859
+          ],
+          "source_line": 256
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62521138,
+            -437.42347,
+            28720.932,
+            2.2964614
+          ],
+          "source_line": 257
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 258,
+      "accuracy": "unknown",
+      "name": "HF",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.81674828,
+            -236.35428,
+            22759.084,
+            0.70625888
+          ],
+          "source_line": 259
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.58742532,
+            -555.43347,
+            67637.899,
+            2.5645661
+          ],
+          "source_line": 260
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            1.2590294,
+            1.1896441,
+            -475.58763,
+            -1.9367617
+          ],
+          "source_line": 261
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.51518587,
+            -1493.2469,
+            374820.86,
+            4.3206676
+          ],
+          "source_line": 262
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 263,
+      "accuracy": "unknown",
+      "name": "HF",
+      "secondary_name": "H6F6",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52633473,
+            -328.96634,
+            26842.682,
+            2.2132195
+          ],
+          "source_line": 264
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62213454,
+            -102.39431,
+            -38543.254,
+            1.3902717
+          ],
+          "source_line": 265
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 266,
+      "accuracy": "unknown",
+      "name": "HI",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.53718504,
+            -225.04609,
+            12416.876,
+            2.7888146
+          ],
+          "source_line": 267
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63448421,
+            -33.714923,
+            -34599.137,
+            1.9723806
+          ],
+          "source_line": 268
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.83653272,
+            -104.34645,
+            9007.5923,
+            -0.3898228
+          ],
+          "source_line": 269
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.6586601,
+            -188.46822,
+            -37866.478,
+            0.9698736
+          ],
+          "source_line": 270
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 271,
+      "accuracy": "unknown",
+      "name": "H2",
+      "secondary_name": null,
+      "reference": "ASSAEL ET AL (1986)  SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.74553182,
+            43.555109,
+            -3257.934,
+            0.13556243
+          ],
+          "source_line": 272
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.96730605,
+            679.31897,
+            -210251.79,
+            -1.8251697
+          ],
+          "source_line": 273
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.0126129,
+            1497.3739,
+            -1442848.4,
+            -2.3254928
+          ],
+          "source_line": 274
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            1.0059461,
+            279.51262,
+            -29792.018,
+            1.1996252
+          ],
+          "source_line": 275
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            1.058245,
+            248.75372,
+            11736.907,
+            0.82758695
+          ],
+          "source_line": 276
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            -0.2236442,
+            -6965.0442,
+            -77771.313,
+            13.189369
+          ],
+          "source_line": 277
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 278,
+      "accuracy": "unknown",
+      "name": "H2",
+      "secondary_name": "H2O",
+      "reference": "SVEHLA (1964)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.6008549,
+            -67.691161,
+            -2131.9326,
+            1.4199776
+          ],
+          "source_line": 279
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64550551,
+            10.165601,
+            -18735.061,
+            1.0502885
+          ],
+          "source_line": 280
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.66153255,
+            223.89456,
+            -370736.22,
+            0.88511419
+          ],
+          "source_line": 281
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 282,
+      "accuracy": "unknown",
+      "name": "H2",
+      "secondary_name": "N2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.66038264,
+            3.5574798,
+            -957.78014,
+            0.70536614
+          ],
+          "source_line": 283
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62938039,
+            -69.072207,
+            19855.881,
+            0.97133819
+          ],
+          "source_line": 284
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 8000.0,
+          "coefficients": [
+            -0.07781866,
+            -8276.4842,
+            11699769.0,
+            8.1689807
+          ],
+          "source_line": 285
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 286,
+      "accuracy": "unknown",
+      "name": "H2",
+      "secondary_name": "O2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.69018087,
+            -0.23876092,
+            -4843.2502,
+            0.66856355
+          ],
+          "source_line": 287
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.69427291,
+            -17.583177,
+            5874.8504,
+            0.64692305
+          ],
+          "source_line": 288
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.62089983,
+            -782.64233,
+            1086404.4,
+            1.3816401
+          ],
+          "source_line": 289
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 290,
+      "accuracy": "unknown",
+      "name": "H2O",
+      "secondary_name": null,
+      "reference": "SENGERS & WATSON (1986)  SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 373.2,
+          "temperature_high_k": 1073.2,
+          "coefficients": [
+            0.50019557,
+            -697.12796,
+            88163.892,
+            3.0836508
+          ],
+          "source_line": 291
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1073.2,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.58988538,
+            -537.69814,
+            54263.513,
+            2.3386375
+          ],
+          "source_line": 292
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.64330087,
+            -95.668913,
+            -377422.83,
+            1.812519
+          ],
+          "source_line": 293
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 373.2,
+          "temperature_high_k": 1073.2,
+          "coefficients": [
+            1.0966389,
+            -555.13429,
+            106234.08,
+            -0.2466455
+          ],
+          "source_line": 294
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1073.2,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.39367933,
+            -2252.4226,
+            612174.58,
+            5.8011317
+          ],
+          "source_line": 295
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            -0.41858737,
+            -14096.649,
+            19179190.0,
+            14.345613
+          ],
+          "source_line": 296
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 297,
+      "accuracy": "unknown",
+      "name": "H2O",
+      "secondary_name": "N2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57304553,
+            -148.53813,
+            3902.9324,
+            2.346278
+          ],
+          "source_line": 298
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64243064,
+            2.501838,
+            -36924.43,
+            1.75677
+          ],
+          "source_line": 299
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.64420052,
+            1.0592615,
+            -34300.588,
+            1.7418827
+          ],
+          "source_line": 300
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 301,
+      "accuracy": "unknown",
+      "name": "H2O",
+      "secondary_name": "O2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.64727375,
+            -4.2110733,
+            -4525.549,
+            1.6510807
+          ],
+          "source_line": 302
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.65299406,
+            -17.723412,
+            5090.653,
+            1.6154623
+          ],
+          "source_line": 303
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            0.60614671,
+            -452.18012,
+            561493.52,
+            2.0791053
+          ],
+          "source_line": 304
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 305,
+      "accuracy": "unknown",
+      "name": "H2S",
+      "secondary_name": null,
+      "reference": "ZELEZNIK & SVEHLA (1970)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.54078516,
+            -303.04377,
+            24073.168,
+            2.4952022
+          ],
+          "source_line": 306
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62320319,
+            -98.355396,
+            -37061.803,
+            1.7823252
+          ],
+          "source_line": 307
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.99442135,
+            -198.49376,
+            18380.943,
+            -0.19947763
+          ],
+          "source_line": 308
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60597875,
+            -563.57581,
+            6702.7311,
+            2.860549
+          ],
+          "source_line": 309
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 310,
+      "accuracy": "unknown",
+      "name": "H6F6",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.59712969,
+            -367.75006,
+            38256.1,
+            1.5811495
+          ],
+          "source_line": 311
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60263706,
+            -236.19918,
+            -24765.049,
+            1.4745761
+          ],
+          "source_line": 312
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.82019209,
+            -297.83007,
+            17372.752,
+            0.9470668
+          ],
+          "source_line": 313
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.53249125,
+            -759.21725,
+            104216.49,
+            3.3089772
+          ],
+          "source_line": 314
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 315,
+      "accuracy": "unknown",
+      "name": "He",
+      "secondary_name": null,
+      "reference": "BICH ET AL (1990)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.75015944,
+            35.763243,
+            -2212.1291,
+            0.92126352
+          ],
+          "source_line": 316
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.83394166,
+            220.82656,
+            -52852.591,
+            0.20809361
+          ],
+          "source_line": 317
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.86316349,
+            962.05176,
+            -1249870.5,
+            -0.14115714
+          ],
+          "source_line": 318
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.75007833,
+            36.577987,
+            -2363.66,
+            2.9766475
+          ],
+          "source_line": 319
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.83319259,
+            221.57417,
+            -53304.53,
+            2.2684592
+          ],
+          "source_line": 320
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.85920953,
+            898.73206,
+            -1106926.2,
+            1.9535742
+          ],
+          "source_line": 321
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 322,
+      "accuracy": "unknown",
+      "name": "He",
+      "secondary_name": "N2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.70332377,
+            7.7412205,
+            -1771.54,
+            1.1440787
+          ],
+          "source_line": 323
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66785742,
+            -84.659628,
+            26695.708,
+            1.4530051
+          ],
+          "source_line": 324
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.6804077,
+            15615.203,
+            -28112833.0,
+            -9.1877596
+          ],
+          "source_line": 325
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 326,
+      "accuracy": "unknown",
+      "name": "I2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.54929498,
+            -361.86119,
+            33655.931,
+            2.6154108
+          ],
+          "source_line": 327
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.61338027,
+            -159.38416,
+            -35539.572,
+            2.0394438
+          ],
+          "source_line": 328
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.29817264,
+            -624.70054,
+            63289.228,
+            3.0234067
+          ],
+          "source_line": 329
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            -0.15544742,
+            -2884.3448,
+            966294.57,
+            7.5135419
+          ],
+          "source_line": 330
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 331,
+      "accuracy": "unknown",
+      "name": "Kr",
+      "secondary_name": null,
+      "reference": "BICH ET AL (1990)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.58597795,
+            -129.24832,
+            4749.5759,
+            2.579365
+          ],
+          "source_line": 332
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.68985845,
+            56.296306,
+            -36082.6,
+            1.7170715
+          ],
+          "source_line": 333
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.76582939,
+            686.10377,
+            -825371.9,
+            0.97565128
+          ],
+          "source_line": 334
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.58008139,
+            -137.92556,
+            6077.146,
+            1.6420039
+          ],
+          "source_line": 335
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.68859431,
+            51.765647,
+            -34512.131,
+            0.7433213
+          ],
+          "source_line": 336
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.76365443,
+            651.75847,
+            -735898.0,
+            0.012112126
+          ],
+          "source_line": 337
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 338,
+      "accuracy": "unknown",
+      "name": "Li",
+      "secondary_name": null,
+      "reference": "HOLLAND ET AL (1986)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 3000.0,
+          "coefficients": [
+            1.18089,
+            1042.7008,
+            -426428.19,
+            -4.0060038
+          ],
+          "source_line": 339
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 3000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.3061758,
+            1044.6775,
+            134392.72,
+            -5.0720601
+          ],
+          "source_line": 340
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 3000.0,
+          "coefficients": [
+            1.1802957,
+            1040.871,
+            -426554.45,
+            -2.4982084
+          ],
+          "source_line": 341
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 3000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.3086032,
+            1069.5497,
+            107810.83,
+            -3.5944181
+          ],
+          "source_line": 342
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 343,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": null,
+      "reference": "LEVIN ET AL (1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.83724737,
+            439.9715,
+            -174507.53,
+            0.10365689
+          ],
+          "source_line": 344
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.89986588,
+            1411.2801,
+            -1820047.8,
+            -0.55811716
+          ],
+          "source_line": 345
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.83771661,
+            442.4327,
+            -175784.46,
+            0.89942915
+          ],
+          "source_line": 346
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.9000171,
+            1414.1175,
+            -1826240.3,
+            0.24048513
+          ],
+          "source_line": 347
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 348,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": "N+",
+      "reference": "STALLCOP ET AL (1991)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.81904143,
+            -59.239089,
+            21722.555,
+            -0.14759287
+          ],
+          "source_line": 349
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.4065434,
+            5244.7258,
+            -5894415.5,
+            -5.9756079
+          ],
+          "source_line": 350
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 351,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": "NO",
+      "reference": "CUBLEY & MASON (1975)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.79891098,
+            169.29386,
+            -49068.896,
+            0.47986716
+          ],
+          "source_line": 352
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.85695322,
+            702.23546,
+            -655894.91,
+            -0.096805084
+          ],
+          "source_line": 353
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 354,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": "N2",
+      "reference": "CUBLEY & MASON (1975)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.84730498,
+            221.58858,
+            -65003.723,
+            0.051991532
+          ],
+          "source_line": 355
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.92821273,
+            971.22155,
+            -927739.23,
+            -0.75253261
+          ],
+          "source_line": 356
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 357,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": "O",
+      "reference": "LEVIN ET AL (1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.70857405,
+            -140.2553,
+            76739.975,
+            1.3001914
+          ],
+          "source_line": 358
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.98622236,
+            2365.32,
+            -2716594.5,
+            -1.4539746
+          ],
+          "source_line": 359
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 360,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": "O+",
+      "reference": "PARTRIDGE ET AL (1991)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.71806621,
+            -226.92123,
+            630.51343,
+            0.88739853
+          ],
+          "source_line": 361
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.2913413,
+            4952.2731,
+            -5781416.5,
+            -4.7998532
+          ],
+          "source_line": 362
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 363,
+      "accuracy": "unknown",
+      "name": "N",
+      "secondary_name": "O2",
+      "reference": "CUBLEY & MASON (1975)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.76538325,
+            136.24746,
+            -39083.438,
+            0.80110069
+          ],
+          "source_line": 364
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.81011289,
+            543.73468,
+            -498680.94,
+            0.35701613
+          ],
+          "source_line": 365
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 366,
+      "accuracy": "unknown",
+      "name": "N+",
+      "secondary_name": "O",
+      "reference": "PARTRIDGE ET AL (1991)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            1.1462863,
+            1241.0378,
+            -567940.94,
+            -2.9071183
+          ],
+          "source_line": 367
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            1.0155522,
+            -327.31184,
+            1718757.3,
+            -1.5714289
+          ],
+          "source_line": 368
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 369,
+      "accuracy": "unknown",
+      "name": "NH3",
+      "secondary_name": null,
+      "reference": "ZELEZNIK & SVEHLA (1970)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.56652403,
+            -367.18083,
+            31663.844,
+            2.2647443
+          ],
+          "source_line": 370
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.59761003,
+            -280.27339,
+            3753.2457,
+            1.9910129
+          ],
+          "source_line": 371
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            1.7498387,
+            291.95254,
+            -33033.738,
+            -5.0944985
+          ],
+          "source_line": 372
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64477673,
+            -912.94723,
+            16890.182,
+            3.6939751
+          ],
+          "source_line": 373
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 374,
+      "accuracy": "unknown",
+      "name": "NO",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.60262029,
+            -62.017783,
+            -139.54524,
+            2.0268332
+          ],
+          "source_line": 375
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.7800905,
+            304.86891,
+            -94847.722,
+            0.52873381
+          ],
+          "source_line": 376
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.80580582,
+            624.27878,
+            -578792.1,
+            0.2651645
+          ],
+          "source_line": 377
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.95028758,
+            76.667058,
+            -9989.4764,
+            -0.0062776717
+          ],
+          "source_line": 378
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.86215238,
+            445.68223,
+            -238564.66,
+            0.46209876
+          ],
+          "source_line": 379
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            -1.0377865,
+            -34486.864,
+            67451187.0,
+            20.928749
+          ],
+          "source_line": 380
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 381,
+      "accuracy": "unknown",
+      "name": "NO",
+      "secondary_name": "O",
+      "reference": "CUBLEY & MASON (1975)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.75990752,
+            131.33851,
+            -37679.635,
+            0.8780754
+          ],
+          "source_line": 382
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.8025908,
+            519.91196,
+            -475572.26,
+            0.45433467
+          ],
+          "source_line": 383
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 384,
+      "accuracy": "unknown",
+      "name": "NOCL",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.6050364,
+            -305.99542,
+            28616.29,
+            2.0637208
+          ],
+          "source_line": 385
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60958727,
+            -199.72327,
+            -22243.863,
+            1.9768724
+          ],
+          "source_line": 386
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52036442,
+            -537.58642,
+            52600.561,
+            2.9380096
+          ],
+          "source_line": 387
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.92835992,
+            135.1124,
+            -79751.817,
+            -0.42066992
+          ],
+          "source_line": 388
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 389,
+      "accuracy": "unknown",
+      "name": "NO2",
+      "secondary_name": null,
+      "reference": "SVEHLA (1966)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.573791,
+            -126.36034,
+            2156.6823,
+            2.2287492
+          ],
+          "source_line": 390
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64239645,
+            0.60012144,
+            -27020.876,
+            1.6570566
+          ],
+          "source_line": 391
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.48574998,
+            -507.0211,
+            46605.82,
+            3.6444556
+          ],
+          "source_line": 392
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.97660465,
+            727.60751,
+            -325279.89,
+            -0.60899123
+          ],
+          "source_line": 393
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 394,
+      "accuracy": "unknown",
+      "name": "N2",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.62526577,
+            -31.779652,
+            -1640.7983,
+            1.7454992
+          ],
+          "source_line": 395
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.87395209,
+            561.52222,
+            -173948.09,
+            -0.39335958
+          ],
+          "source_line": 396
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.88503551,
+            909.02171,
+            -731290.61,
+            -0.53503838
+          ],
+          "source_line": 397
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.85439436,
+            105.73224,
+            -12347.848,
+            0.47793128
+          ],
+          "source_line": 398
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.88407146,
+            133.57293,
+            -11429.64,
+            0.24417019
+          ],
+          "source_line": 399
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            2.4176185,
+            8047.7749,
+            3105580.2,
+            -14.517761
+          ],
+          "source_line": 400
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 401,
+      "accuracy": "unknown",
+      "name": "N2",
+      "secondary_name": "O",
+      "reference": "CUBLEY & MASON (1975)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.79176378,
+            162.26176,
+            -47001.647,
+            0.58989646
+          ],
+          "source_line": 402
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.84676036,
+            666.85159,
+            -621018.96,
+            0.043522696
+          ],
+          "source_line": 403
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 404,
+      "accuracy": "unknown",
+      "name": "N2",
+      "secondary_name": "O2",
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.70122551,
+            5.1717887,
+            -1424.0838,
+            1.2895991
+          ],
+          "source_line": 405
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.66744478,
+            -86.348036,
+            27445.341,
+            1.5855986
+          ],
+          "source_line": 406
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.21151565,
+            -9188.1544,
+            18253525.0,
+            6.5600002
+          ],
+          "source_line": 407
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 408,
+      "accuracy": "unknown",
+      "name": "N2O",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL(1987)  URIBE ET AL(1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.58959112,
+            -155.65178,
+            3763.0431,
+            2.1223853
+          ],
+          "source_line": 409
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64571469,
+            -8.8806585,
+            -41560.559,
+            1.6332498
+          ],
+          "source_line": 410
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.65165376,
+            -343.73058,
+            15090.399,
+            2.4242359
+          ],
+          "source_line": 411
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64720604,
+            -78.680195,
+            -119657.29,
+            2.3246569
+          ],
+          "source_line": 412
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 413,
+      "accuracy": "unknown",
+      "name": "N2O4",
+      "secondary_name": null,
+      "reference": "SVEHLA (1966)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52508683,
+            -286.52689,
+            20354.406,
+            2.5287873
+          ],
+          "source_line": 414
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62841605,
+            -65.798081,
+            -38345.315,
+            1.6529852
+          ],
+          "source_line": 415
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.33364942,
+            -687.02644,
+            52625.318,
+            4.7685793
+          ],
+          "source_line": 416
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.59441359,
+            -262.39268,
+            -29309.96,
+            2.6245858
+          ],
+          "source_line": 417
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 418,
+      "accuracy": "unknown",
+      "name": "Na",
+      "secondary_name": null,
+      "reference": "HOLLAND & BIOLSI (1987)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 500.0,
+          "temperature_high_k": 2000.0,
+          "coefficients": [
+            0.91803855,
+            227.90517,
+            -63721.828,
+            -1.281341
+          ],
+          "source_line": 419
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.1882599,
+            486.28768,
+            218338.35,
+            -3.5349734
+          ],
+          "source_line": 420
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 500.0,
+          "temperature_high_k": 2000.0,
+          "coefficients": [
+            0.91834808,
+            228.37346,
+            -63906.051,
+            -0.97901956
+          ],
+          "source_line": 421
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 2000.0,
+          "temperature_high_k": 10000.0,
+          "coefficients": [
+            1.1900946,
+            498.42922,
+            209531.2,
+            -3.2479254
+          ],
+          "source_line": 422
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 423,
+      "accuracy": "unknown",
+      "name": "Ne",
+      "secondary_name": null,
+      "reference": "BICH ET AL (1990)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.68398511,
+            18.732366,
+            -2366.3189,
+            1.8284755
+          ],
+          "source_line": 424
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.72333495,
+            104.20872,
+            -25429.545,
+            1.4942434
+          ],
+          "source_line": 425
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.7754935,
+            594.1485,
+            -696707.86,
+            0.97885712
+          ],
+          "source_line": 426
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.68509965,
+            19.794924,
+            -2452.5539,
+            2.2586136
+          ],
+          "source_line": 427
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.72278122,
+            105.2829,
+            -26355.706,
+            1.9367337
+          ],
+          "source_line": 428
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.77589413,
+            612.83778,
+            -740157.05,
+            1.4114011
+          ],
+          "source_line": 429
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 430,
+      "accuracy": "unknown",
+      "name": "O",
+      "secondary_name": null,
+      "reference": "LEVIN ET AL (1990)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.77269241,
+            83.842977,
+            -58502.098,
+            0.85100827
+          ],
+          "source_line": 431
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.87669586,
+            1015.842,
+            -1088456.6,
+            -0.18001077
+          ],
+          "source_line": 432
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.77271664,
+            83.9891,
+            -58580.966,
+            1.51799
+          ],
+          "source_line": 433
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.87676666,
+            1017.0744,
+            -1090669.0,
+            0.48644232
+          ],
+          "source_line": 434
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 435,
+      "accuracy": "unknown",
+      "name": "O",
+      "secondary_name": "O+",
+      "reference": "STALLCOP ET AL (1991)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.96270522,
+            579.16036,
+            -285499.38,
+            -1.2297154
+          ],
+          "source_line": 436
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.99113919,
+            -80.815595,
+            1719865.1,
+            -1.4201124
+          ],
+          "source_line": 437
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 438,
+      "accuracy": "unknown",
+      "name": "O",
+      "secondary_name": "O2",
+      "reference": "CUBLEY & MASON (1975)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.73493993,
+            109.11663,
+            -31057.767,
+            1.0998186
+          ],
+          "source_line": 439
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.76924754,
+            420.04937,
+            -379544.41,
+            0.75936688
+          ],
+          "source_line": 440
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 441,
+      "accuracy": "unknown",
+      "name": "OH",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.59711536,
+            -461.00678,
+            37606.286,
+            2.4041761
+          ],
+          "source_line": 442
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.64287721,
+            -181.73747,
+            -88543.767,
+            1.9636057
+          ],
+          "source_line": 443
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.68627561,
+            -740.33274,
+            27559.033,
+            2.8308741
+          ],
+          "source_line": 444
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            -0.47918112,
+            -9376.9908,
+            7050995.2,
+            14.203688
+          ],
+          "source_line": 445
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 446,
+      "accuracy": "unknown",
+      "name": "O2",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.6091618,
+            -52.244847,
+            -599.74009,
+            2.0410801
+          ],
+          "source_line": 447
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.72216486,
+            175.50839,
+            -57974.816,
+            1.0901044
+          ],
+          "source_line": 448
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.73981127,
+            391.94906,
+            -378331.68,
+            0.9093178
+          ],
+          "source_line": 449
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.77229167,
+            6.846321,
+            -5893.3377,
+            1.2210365
+          ],
+          "source_line": 450
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.90917351,
+            291.24182,
+            -79650.171,
+            0.064851631
+          ],
+          "source_line": 451
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            -1.1218262,
+            -19286.378,
+            23295011.0,
+            20.342043
+          ],
+          "source_line": 452
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 453,
+      "accuracy": "unknown",
+      "name": "SF6",
+      "secondary_name": null,
+      "reference": "BOUSHEHRI ET AL (1987)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.49748474,
+            -218.64084,
+            14509.989,
+            2.7631958
+          ],
+          "source_line": 454
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60769589,
+            -142.30978,
+            31449.312,
+            1.9086137
+          ],
+          "source_line": 455
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.41857258,
+            -197.33612,
+            -25661.949,
+            3.4555207
+          ],
+          "source_line": 456
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60633905,
+            44.458129,
+            -52676.509,
+            1.9436963
+          ],
+          "source_line": 457
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 458,
+      "accuracy": "unknown",
+      "name": "SO2",
+      "secondary_name": null,
+      "reference": "ZELEZNIK & SVEHLA (1970)  SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.53157084,
+            -295.89873,
+            21224.84,
+            2.5975549
+          ],
+          "source_line": 459
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.60783098,
+            -192.83581,
+            7823.2002,
+            1.9811072
+          ],
+          "source_line": 460
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.61476551,
+            -564.09295,
+            49580.787,
+            2.3940064
+          ],
+          "source_line": 461
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.53617558,
+            -694.13085,
+            75304.908,
+            3.0412002
+          ],
+          "source_line": 462
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 463,
+      "accuracy": "unknown",
+      "name": "SiCL4",
+      "secondary_name": null,
+      "reference": "SVEHLA (1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.52724861,
+            -269.92512,
+            18062.726,
+            2.2413435
+          ],
+          "source_line": 464
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63025696,
+            -55.616232,
+            -37587.506,
+            1.3711284
+          ],
+          "source_line": 465
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.48928637,
+            -340.31669,
+            15336.652,
+            2.3608171
+          ],
+          "source_line": 466
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62189282,
+            -146.44974,
+            -15293.955,
+            1.2815679
+          ],
+          "source_line": 467
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 468,
+      "accuracy": "unknown",
+      "name": "SiF4",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962,1994)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.59609697,
+            -79.178529,
+            -1591.5012,
+            1.958054
+          ],
+          "source_line": 469
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64527457,
+            10.34818,
+            -21766.101,
+            1.5489951
+          ],
+          "source_line": 470
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.44281914,
+            -380.82561,
+            16794.039,
+            3.5456135
+          ],
+          "source_line": 471
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.62544021,
+            -111.92686,
+            -26345.285,
+            2.0583524
+          ],
+          "source_line": 472
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 473,
+      "accuracy": "unknown",
+      "name": "SiH4",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 2,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57519423,
+            -123.26162,
+            1882.4028,
+            1.8761319
+          ],
+          "source_line": 474
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.64257687,
+            1.2846016,
+            -26699.436,
+            1.3147047
+          ],
+          "source_line": 475
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.5540867,
+            -643.3963,
+            55747.611,
+            3.7641386
+          ],
+          "source_line": 476
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.56234379,
+            -449.31035,
+            -37165.926,
+            3.6059282
+          ],
+          "source_line": 477
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 478,
+      "accuracy": "unknown",
+      "name": "UF6",
+      "secondary_name": null,
+      "reference": "SVEHLA (1962)",
+      "viscosity_interval_count": 2,
+      "conductivity_interval_count": 0,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 300.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.56019928,
+            -159.78215,
+            5286.6529,
+            2.4249812
+          ],
+          "source_line": 479
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.63981806,
+            -9.5366264,
+            -30026.765,
+            1.760062
+          ],
+          "source_line": 480
+        }
+      ]
+    },
+    {
+      "kind": "nasa_transport_species",
+      "source": "nasa-cea-v3.3.4",
+      "source_line": 481,
+      "accuracy": "unknown",
+      "name": "Xe",
+      "secondary_name": null,
+      "reference": "BICH ET AL (1990)",
+      "viscosity_interval_count": 3,
+      "conductivity_interval_count": 3,
+      "entries": [
+        {
+          "property": "viscosity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57988418,
+            -188.06666,
+            10508.723,
+            2.6502107
+          ],
+          "source_line": 482
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.68506945,
+            47.671749,
+            -54767.718,
+            1.7531546
+          ],
+          "source_line": 483
+        },
+        {
+          "property": "viscosity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.75436414,
+            691.00248,
+            -751405.93,
+            1.0621747
+          ],
+          "source_line": 484
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 200.0,
+          "temperature_high_k": 1000.0,
+          "coefficients": [
+            0.57308328,
+            -199.91432,
+            12872.027,
+            1.2718931
+          ],
+          "source_line": 485
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 1000.0,
+          "temperature_high_k": 5000.0,
+          "coefficients": [
+            0.6831965,
+            40.020092,
+            -52038.474,
+            0.33623407
+          ],
+          "source_line": 486
+        },
+        {
+          "property": "conductivity",
+          "temperature_low_k": 5000.0,
+          "temperature_high_k": 15000.0,
+          "coefficients": [
+            0.7559364,
+            729.23858,
+            -824078.34,
+            -0.39025477
+          ],
+          "source_line": 487
+        }
+      ]
+    }
+  ],
+  "transformations": [
+    {
+      "source": "nasa-cea-v3.3.4",
+      "input_file": "trans.inp",
+      "input_sha256": "379c514a7f7638371d8d9254a1d653cd078084a9371061aa0b45c5a5c3334d41",
+      "method": "DamaLab sim-data NASA CEA trans.inp fixed-width parser v1",
+      "reason": "Convert approved raw imported file into validated source-faithful model records; numeric values are copied from source text and the raw file is retained for audit.",
+      "original_retained": true
+    }
+  ]
+}

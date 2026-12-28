@@ -3,6 +3,9 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use sim_cli::{ConversionKind, convert_imported_file, pack_to_json, verify_import_files};
+use sim_data::ImportRecord;
+
 const USAGE: &str = "\
 DamaLab CLI
 
@@ -10,6 +13,7 @@ Usage:
   damalab-cli --version
   damalab-cli validate <data-pack.toml|data-pack.json>
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
+  damalab-cli convert <phreeqc|nasa-thermo|nasa-transport> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli schema
   damalab-cli schema import-record
   damalab-cli help
@@ -53,10 +57,23 @@ fn main() -> ExitCode {
         },
         ["validate", path] => validate_file(path),
         ["verify-import", path, "--root", root] => verify_import_file(path, root),
+        ["convert", kind, record_path, root, file_name, output] => {
+            convert_file(kind, record_path, root, file_name, output)
+        }
         _ => {
             eprint!("{USAGE}");
             ExitCode::from(2)
         }
+    }
+}
+
+fn read_import_record(path: &str) -> Result<ImportRecord, String> {
+    let input =
+        std::fs::read_to_string(path).map_err(|error| format!("cannot read `{path}`: {error}"))?;
+    if path.ends_with(".json") {
+        sim_data::parse_import_record_json(&input).map_err(|error| format!("parse error: {error}"))
+    } else {
+        sim_data::parse_import_record_toml(&input).map_err(|error| format!("parse error: {error}"))
     }
 }
 
@@ -97,28 +114,11 @@ fn validate_file(path: &str) -> ExitCode {
 }
 
 fn verify_import_file(record_path: &str, root: &str) -> ExitCode {
-    let input = match std::fs::read_to_string(record_path) {
-        Ok(input) => input,
+    let record = match read_import_record(record_path) {
+        Ok(record) => record,
         Err(error) => {
-            eprintln!("cannot read `{record_path}`: {error}");
+            eprintln!("{error}");
             return ExitCode::FAILURE;
-        }
-    };
-    let record = if record_path.ends_with(".json") {
-        match sim_data::parse_import_record_json(&input) {
-            Ok(record) => record,
-            Err(error) => {
-                eprintln!("parse error: {error}");
-                return ExitCode::FAILURE;
-            }
-        }
-    } else {
-        match sim_data::parse_import_record_toml(&input) {
-            Ok(record) => record,
-            Err(error) => {
-                eprintln!("parse error: {error}");
-                return ExitCode::FAILURE;
-            }
         }
     };
     let validation = sim_data::validate_import_record(&record);
@@ -127,7 +127,7 @@ fn verify_import_file(record_path: &str, root: &str) -> ExitCode {
         eprintln!("{validation}");
         return ExitCode::FAILURE;
     }
-    let report = sim_cli::verify_import_files(&record, Path::new(root));
+    let report = verify_import_files(&record, Path::new(root));
     if report.is_ok() {
         println!(
             "verified: {record_path} ({} files)",
@@ -139,4 +139,55 @@ fn verify_import_file(record_path: &str, root: &str) -> ExitCode {
         eprintln!("{report}");
         ExitCode::FAILURE
     }
+}
+
+fn convert_file(
+    kind: &str,
+    record_path: &str,
+    root: &str,
+    file_name: &str,
+    output: &str,
+) -> ExitCode {
+    let Some(kind) = ConversionKind::parse(kind) else {
+        eprintln!("unknown conversion kind `{kind}`");
+        return ExitCode::from(2);
+    };
+    let record = match read_import_record(record_path) {
+        Ok(record) => record,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match convert_imported_file(&record, Path::new(root), file_name, kind) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("conversion failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let text = match pack_to_json(&pack) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let output_path = Path::new(output);
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(
+            "cannot create output directory `{}`: {error}",
+            parent.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = std::fs::write(output_path, text) {
+        eprintln!("cannot write `{output}`: {error}");
+        return ExitCode::FAILURE;
+    }
+    println!("wrote: {output}");
+    ExitCode::SUCCESS
 }

@@ -9,7 +9,9 @@ owner-approved, unmodified USGS PHREEQC 3.8.6-17100 files (`phreeqc.dat`,
 `wateq4f.dat`, `pitzer.dat`, `NOTICE`) and NASA CEA v3.3.4 files
 (`thermo.inp`, `trans.inp`, `LICENSE.txt`, `NOTICE.txt`) under
 `data/imported/`, each with a completed, owner-approved `import-record.toml`.
-No other third-party scientific data is bundled. COD is deferred; IAEA
+DamaLab-generated source-model packs derived from those files are stored
+separately under `data/generated/` with transformation records. No other
+third-party scientific data is bundled. COD is deferred; IAEA
 remains on hold; not-approved sources are not present. Any additional dataset
 requires a completed dataset check approved by the owner before import.
 
@@ -142,6 +144,30 @@ under `data/imported/`; both pass `verify-import`.
 | `LICENSE.txt` | `a60026be9384468d074c19425e552f1bb4a6f507f805e55a96fad586716168ed` | licence |
 | `NOTICE.txt` | `03b64364559d540d97615c31675a69e8eb1965e30de8859a2f8c5c9a38ecb55e` | notice |
 
+### Generated source-model packs (derived, 2026-12-28)
+
+These are DamaLab-generated schema v3 packs under `data/generated/`. They
+carry `origin = generated`, a `Source` with `origin = imported` preserving the
+original licence/attribution, and a `transformations` record containing the
+input file name, SHA-256, parser method, reason, and `original_retained =
+true`. Every model record carries a `source_line` pointing into the unmodified
+raw file.
+
+- `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
+- `data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json`
+- `data/generated/usgs-phreeqc-3.8.6-17100-pitzer-dat/pack.json`
+- `data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json`
+- `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
+
+The generated packs are source-faithful model records (PHREEQC species,
+phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
+and transport records), not yet solver-curated scalar quantities. They inherit
+no new third-party rights; the underlying imported files remain under their
+original licences. Values are unchanged from the source text (for example,
+NASA's unusual non-monotonic thermo interval bounds are preserved, and the
+duplicate transport species entries are preserved in order); record accuracy
+is `unknown` because the source files do not state per-record accuracy labels.
+
 ## Approved-in-principle sources
 
 | Source | Owner decision | Current status |
@@ -175,8 +201,9 @@ under `data/imported/`; both pass `verify-import`.
   licence/notice, references, and import record (including SHA-256 hashes and
   upstream version). Imported files are treated as read-only source records.
   `.gitattributes` marks the area `-text` so exact bytes and hashes remain
-  stable across platforms. Only the two owner-approved datasets listed above
-  are present; no generated data or parsed DamaLab data packs exist yet.
+  stable across platforms. Only the two owner-approved imported datasets
+  listed above are present; generated source-model packs derived from them
+  are kept separately under `data/generated/` with transformation records.
 - DamaLab-generated or calculated results are stored separately
   (`data/generated/<pack-id>/`) and marked as generated/calculated with their
   method, accuracy label, and inputs. They are never stored in, or presented
@@ -368,12 +395,15 @@ relabelled as GPL-licensed DamaLab-generated data.
 
 ## Open items
 
-1. The raw USGS and NASA datasets are imported and hash-verified but are not
-   yet parsed into DamaLab data packs. Before scientific use, convert them with
-   explicit transformation records, tests, units, uncertainty/temperature
-   ranges, and accuracy labels. Any additional dataset (including COD or other
-   PHREEQC/NASA files) requires a completed `ImportRecord` approved by the
-   owner before import.
+1. The raw USGS and NASA datasets are imported and hash-verified, and
+   source-faithful generated packs now exist under `data/generated/` with
+   transformation records and tests. Before solver use, curate them into
+   scalar `Quantity`/property models with explicit units, uncertainty,
+   temperature ranges, accuracy labels, and documented transformations
+   (especially temperature-dependent PHREEQC log K models and NASA polynomial
+   records). Any additional dataset (including COD or other PHREEQC/NASA
+   files) requires a completed `ImportRecord` approved by the owner before
+   import.
 2. Confirm the final attribution text shown in the app's About/Data browser
    screens for USGS PHREEQC, NASA CEA, and (if used) COD; attribution wording
    in the two current import records is provisional.

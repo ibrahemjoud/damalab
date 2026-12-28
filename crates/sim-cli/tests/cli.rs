@@ -252,11 +252,11 @@ fn schema_commands_print_expected_schemas() {
 }
 
 #[test]
-fn validate_accepts_v2_pack_and_rejects_v1() {
+fn validate_accepts_v3_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 2
+schema_version = 3
 
 [pack]
 id = "synthetic-cli-pack"
@@ -290,11 +290,42 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 2", "schema_version = 1"),
+        pack.replace("schema_version = 3", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("schema_version"), "{stderr}");
+}
+
+#[test]
+fn convert_command_builds_valid_pack_from_imported_phreeqc() {
+    let dir = TempDir::new("convert-phreeqc");
+    let output_path = dir.path().join("phreeqc-pack.json");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let record = "data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml";
+    let root = "data/imported/usgs-phreeqc-3.8.6-17100";
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("convert")
+        .arg("phreeqc")
+        .arg(record)
+        .arg(root)
+        .arg("phreeqc.dat")
+        .arg(&output_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output_path.is_file());
+    let validation = cli().arg("validate").arg(&output_path).output().unwrap();
+    assert!(
+        validation.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&validation.stderr)
+    );
 }

@@ -11,12 +11,23 @@ Currently imported (owner-approved 2026-12-28, unmodified raw files):
   licence/notice files, references, and a completed `import-record.toml`/`.json`.
   Imported files are read-only source records and must not be edited in place
   or mixed with generated data.
-- `data/generated/<pack-id>/` is reserved for DamaLab-generated or calculated
-  data, which must be labelled with its method, accuracy label, and inputs.
-  Nothing has been generated there yet, and the raw imported files are not yet
-  parsed into DamaLab data packs.
+Currently generated (schema v3 source-faithful packs, validated and derived
+from the imported files with transformation records):
+
+- `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
+- `data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json`
+- `data/generated/usgs-phreeqc-3.8.6-17100-pitzer-dat/pack.json`
+- `data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json`
+- `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
+
+- `data/generated/<pack-id>/` holds DamaLab-generated or calculated data,
+  labelled with its method, accuracy, inputs, and transformation record. It is
+  never mixed into or overwritten by imported originals. These packs are not
+  yet consumed by solvers.
 
 Both areas are marked `-text` in `.gitattributes` to preserve exact bytes for
 SHA-256 verification. Any import requires a completed dataset check and owner
 approval; see `DATA_LICENSES.md`. The `sim-data` import-record schema and
-`damalab-cli verify-import` command enforce and verify the manifest fields.
+`damalab-cli verify-import` command enforce and verify the manifest fields;
+`damalab-cli convert` regenerates the source-model packs from the imported
+files.

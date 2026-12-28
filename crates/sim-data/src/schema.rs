@@ -17,10 +17,11 @@ use std::collections::BTreeMap;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 2;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 3;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -47,6 +48,13 @@ pub struct DataPack {
     /// Balanced reactions with optional sourced properties.
     #[serde(default)]
     pub reactions: Vec<ReactionRecord>,
+    /// Source-faithful model records converted from imported datasets.
+    #[serde(default)]
+    pub source_models: Vec<SourceModelRecord>,
+    /// Conversion records linking generated packs to unmodified imported
+    /// files.
+    #[serde(default)]
+    pub transformations: Vec<TransformationRecord>,
 }
 
 /// Where the contents of a pack or source came from.

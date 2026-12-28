@@ -30,6 +30,14 @@
       "format": "uint32",
       "minimum": 0
     },
+    "source_models": {
+      "description": "Source-faithful model records converted from imported datasets.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SourceModelRecord"
+      }
+    },
     "sources": {
       "description": "Sources referenced by quantities and reactions.",
       "type": "array",
@@ -43,6 +51,14 @@
       "default": [],
       "items": {
         "$ref": "#/$defs/SpeciesRecord"
+      }
+    },
+    "transformations": {
+      "description": "Conversion records linking generated packs to unmodified imported\nfiles.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TransformationRecord"
       }
     }
   },
@@ -193,6 +209,158 @@
         "name"
       ]
     },
+    "NasaElement": {
+      "description": "One element/electron count from a NASA CEA thermo species header.",
+      "type": "object",
+      "properties": {
+        "atoms": {
+          "description": "Element count as written.",
+          "type": "number",
+          "format": "double"
+        },
+        "element": {
+          "description": "Element symbol as written (`E` is used by CEA for electron count).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "element",
+        "atoms"
+      ]
+    },
+    "NasaSection": {
+      "description": "NASA CEA thermo section marker.",
+      "oneOf": [
+        {
+          "description": "Species before `END PRODUCTS`.",
+          "type": "string",
+          "const": "products"
+        },
+        {
+          "description": "Species after `END PRODUCTS`.",
+          "type": "string",
+          "const": "reactants"
+        }
+      ]
+    },
+    "NasaThermoInterval": {
+      "description": "One NASA CEA thermodynamic temperature interval.",
+      "type": "object",
+      "properties": {
+        "coefficients": {
+          "description": "Nine template coefficients in source order (a1..a7, b1, b2 slots).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "exponents": {
+          "description": "Exponent list in source order (eight values as written).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "source_extra_field": {
+          "description": "Final source `f15.3` field from the interval header line.\n\nThe NASA CEA compiler reads this field but does not use it when\ncompiling the database; it is preserved here rather than discarded.",
+          "type": "number",
+          "format": "double"
+        },
+        "source_line": {
+          "description": "One-based line number of the interval header line in the source file.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temperature_high_k": {
+          "description": "Upper temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_low_k": {
+          "description": "Lower temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "term_count": {
+          "description": "Number of polynomial coefficients used from the template line.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "temperature_low_k",
+        "temperature_high_k",
+        "term_count",
+        "exponents",
+        "coefficients",
+        "source_extra_field",
+        "source_line"
+      ]
+    },
+    "NasaTransportEntry": {
+      "description": "One NASA CEA transport polynomial interval.",
+      "type": "object",
+      "properties": {
+        "coefficients": {
+          "description": "Four source polynomial coefficients in order.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "property": {
+          "description": "Property kind (`viscosity` or `conductivity`).",
+          "$ref": "#/$defs/NasaTransportProperty"
+        },
+        "source_line": {
+          "description": "One-based line number of this interval in the source file.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temperature_high_k": {
+          "description": "Upper temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_low_k": {
+          "description": "Lower temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "property",
+        "temperature_low_k",
+        "temperature_high_k",
+        "coefficients",
+        "source_line"
+      ]
+    },
+    "NasaTransportProperty": {
+      "description": "NASA CEA transport property kind.",
+      "oneOf": [
+        {
+          "description": "Viscosity polynomial (`V`).",
+          "type": "string",
+          "const": "viscosity"
+        },
+        {
+          "description": "Thermal conductivity polynomial (`C`).",
+          "type": "string",
+          "const": "conductivity"
+        }
+      ]
+    },
     "Origin": {
       "description": "Where the contents of a pack or source came from.",
       "oneOf": [
@@ -315,6 +483,88 @@
           "description": "Solid (including minerals and precipitates).",
           "type": "string",
           "const": "solid"
+        }
+      ]
+    },
+    "PhreeqcComponent": {
+      "description": "One species/coefficient pair from a PHREEQC `MEAN_GAMMAS` entry.",
+      "type": "object",
+      "properties": {
+        "coefficient": {
+          "description": "Stoichiometric coefficient.",
+          "type": "number",
+          "format": "double"
+        },
+        "species": {
+          "description": "Species name.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "species",
+        "coefficient"
+      ]
+    },
+    "PhreeqcMasterSection": {
+      "description": "PHREEQC master-species section.",
+      "oneOf": [
+        {
+          "description": "`SOLUTION_MASTER_SPECIES`.",
+          "type": "string",
+          "const": "solution"
+        },
+        {
+          "description": "`EXCHANGE_MASTER_SPECIES`.",
+          "type": "string",
+          "const": "exchange"
+        },
+        {
+          "description": "`SURFACE_MASTER_SPECIES`.",
+          "type": "string",
+          "const": "surface"
+        }
+      ]
+    },
+    "PhreeqcOption": {
+      "description": "One source-token option line from a PHREEQC reaction or phase block.",
+      "type": "object",
+      "properties": {
+        "arguments": {
+          "description": "Source argument tokens in their original order and spelling.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "description": "Option name without the leading `-`, lower-case as in the source.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "arguments"
+      ]
+    },
+    "PhreeqcSpeciesSection": {
+      "description": "PHREEQC reaction-block section.",
+      "oneOf": [
+        {
+          "description": "`SOLUTION_SPECIES`.",
+          "type": "string",
+          "const": "solution"
+        },
+        {
+          "description": "`EXCHANGE_SPECIES`.",
+          "type": "string",
+          "const": "exchange"
+        },
+        {
+          "description": "`SURFACE_SPECIES`.",
+          "type": "string",
+          "const": "surface"
         }
       ]
     },
@@ -539,6 +789,591 @@
         "attribution"
       ]
     },
+    "SourceModelRecord": {
+      "description": "A source-faithful converted record with explicit provenance.",
+      "oneOf": [
+        {
+          "description": "PHREEQC master species entry.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label (source files do not state per-record accuracy;\nconversion uses `unknown` until curated).",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "alkalinity": {
+              "description": "Alkalinity value (solution master species only).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "element": {
+              "description": "Master element or site name.",
+              "type": "string"
+            },
+            "gfw": {
+              "description": "Gram-formula weight value if supplied.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "gfw_formula": {
+              "description": "Formula used for gram-formula weight (solution master species only).",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_master_species"
+            },
+            "section": {
+              "description": "Section containing the entry.",
+              "$ref": "#/$defs/PhreeqcMasterSection"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number in the source file.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "species": {
+              "description": "Master species name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "section",
+            "element",
+            "species"
+          ]
+        },
+        {
+          "description": "PHREEQC solution/exchange/surface species reaction block.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_species"
+            },
+            "options": {
+              "description": "Ordered option entries as written.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PhreeqcOption"
+              }
+            },
+            "reaction": {
+              "description": "Reaction text as written (left-to-right).",
+              "type": "string"
+            },
+            "section": {
+              "description": "Section containing the reaction.",
+              "$ref": "#/$defs/PhreeqcSpeciesSection"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number of the reaction line.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "section",
+            "reaction",
+            "options"
+          ]
+        },
+        {
+          "description": "PHREEQC phase definition.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_phase"
+            },
+            "name": {
+              "description": "Phase name.",
+              "type": "string"
+            },
+            "options": {
+              "description": "Ordered option entries as written.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PhreeqcOption"
+              }
+            },
+            "reaction": {
+              "description": "Reaction text as written.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number of the phase name line.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "name",
+            "reaction",
+            "options"
+          ]
+        },
+        {
+          "description": "PHREEQC gas binary interaction parameter.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "gas_a": {
+              "description": "First gas name.",
+              "type": "string"
+            },
+            "gas_b": {
+              "description": "Second gas name.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_gas_binary_parameter"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "value": {
+              "description": "Interaction coefficient.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "gas_a",
+            "gas_b",
+            "value"
+          ]
+        },
+        {
+          "description": "PHREEQC Pitzer parameter row.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "components": {
+              "description": "Component species tokens (two or three as required by the keyword).",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_pitzer_parameter"
+            },
+            "parameter": {
+              "description": "Source subkeyword (for example `-B0`).",
+              "type": "string"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "values": {
+              "description": "Numeric parameter values in source order.",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "parameter",
+            "components",
+            "values"
+          ]
+        },
+        {
+          "description": "PHREEQC `MEAN_GAMMAS` entry.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "components": {
+              "description": "Species/coefficient pairs in source order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PhreeqcComponent"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_mean_gamma"
+            },
+            "name": {
+              "description": "Mixture/name token.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "name",
+            "components"
+          ]
+        },
+        {
+          "description": "PHREEQC Basic RATES program.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label (the program is a source record, not a scalar\nvalue).",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "kind": {
+              "type": "string",
+              "const": "phreeqc_rate_program"
+            },
+            "name": {
+              "description": "Rate program name.",
+              "type": "string"
+            },
+            "script_lines": {
+              "description": "Script lines between `-start` and `-end`, preserved verbatim.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number of the rate name line.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "name",
+            "script_lines"
+          ]
+        },
+        {
+          "description": "NASA CEA `thermo.inp` global header.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "date": {
+              "description": "Source reference date string as written.",
+              "type": "string"
+            },
+            "global_temperatures_k": {
+              "description": "Four global temperature breakpoints in kelvin.",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "nasa_thermo_header"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number of the header values line.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "global_temperatures_k",
+            "date"
+          ]
+        },
+        {
+          "description": "NASA CEA thermodynamic species record.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "date": {
+              "description": "Six-character reference date/phase code string as written.",
+              "type": "string"
+            },
+            "elements": {
+              "description": "Element/electron counts from the species header.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NasaElement"
+              }
+            },
+            "interval_count": {
+              "description": "Number of thermodynamic intervals declared by the source (`ntl`).",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "intervals": {
+              "description": "Temperature intervals for `interval_count > 0`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NasaThermoInterval"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "nasa_thermo_species"
+            },
+            "molecular_weight_g_per_mol": {
+              "description": "Molecular weight in g/mol as written.",
+              "type": "number",
+              "format": "double"
+            },
+            "name": {
+              "description": "Species name as written.",
+              "type": "string"
+            },
+            "phase_code": {
+              "description": "Raw CEA `ifaz` phase code from the source line.",
+              "type": "integer",
+              "format": "int32"
+            },
+            "reactant_extra_field": {
+              "description": "Final field from the reactant-only record line.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "reactant_temperature_bounds_k": {
+              "description": "Temperature bounds from the single record line for reactant-only\nentries (`interval_count == 0`).",
+              "type": [
+                "array",
+                "null"
+              ],
+              "default": null,
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "reference_text": {
+              "description": "Reference/notes text on the species name line.",
+              "type": "string"
+            },
+            "section": {
+              "description": "Products or reactants section.",
+              "$ref": "#/$defs/NasaSection"
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number of the species name line.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "standard_enthalpy_j_per_mol": {
+              "description": "Standard enthalpy in J/mol as written (CEA `hform` field).",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "section",
+            "name",
+            "reference_text",
+            "date",
+            "phase_code",
+            "molecular_weight_g_per_mol",
+            "standard_enthalpy_j_per_mol",
+            "elements",
+            "interval_count",
+            "intervals"
+          ]
+        },
+        {
+          "description": "NASA CEA `trans.inp` transport species record.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "conductivity_interval_count": {
+              "description": "Number of conductivity intervals declared in the header.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "entries": {
+              "description": "Interval entries in source order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NasaTransportEntry"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "nasa_transport_species"
+            },
+            "name": {
+              "description": "Species name as written.",
+              "type": "string"
+            },
+            "reference": {
+              "description": "Reference text after the coefficient counts.",
+              "type": "string"
+            },
+            "secondary_name": {
+              "description": "Optional second species/collision-partner name from the header.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based line number of the species header line.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "viscosity_interval_count": {
+              "description": "Number of viscosity intervals declared in the header.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "name",
+            "reference",
+            "viscosity_interval_count",
+            "conductivity_interval_count",
+            "entries"
+          ]
+        }
+      ]
+    },
     "SpeciesRecord": {
       "description": "Chemical species record.",
       "type": "object",
@@ -656,6 +1491,45 @@
             "reason"
           ]
         }
+      ]
+    },
+    "TransformationRecord": {
+      "description": "Record of a conversion from an unmodified imported file to a generated\npack.",
+      "type": "object",
+      "properties": {
+        "input_file": {
+          "description": "Relative path of the input file inside its imported dataset directory.",
+          "type": "string"
+        },
+        "input_sha256": {
+          "description": "SHA-256 of the unmodified input file.",
+          "type": "string"
+        },
+        "method": {
+          "description": "Method or parser version used.",
+          "type": "string"
+        },
+        "original_retained": {
+          "description": "Whether the original unmodified input file is retained in the\nrepository.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Reason for the conversion.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Declared source id.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "input_file",
+        "input_sha256",
+        "method",
+        "reason",
+        "original_retained"
       ]
     },
     "Uncertainty": {

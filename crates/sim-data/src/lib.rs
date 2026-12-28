@@ -8,6 +8,9 @@
 pub mod digest;
 pub mod formula;
 pub mod import;
+pub mod models;
+pub mod nasa;
+pub mod phreeqc;
 pub mod schema;
 pub mod units;
 pub mod validate;
@@ -18,11 +21,18 @@ pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
 };
+pub use models::{
+    ModelParseError, NasaElement, NasaSection, NasaThermoInterval, NasaTransportEntry,
+    NasaTransportProperty, PhreeqcComponent, PhreeqcMasterSection, PhreeqcOption,
+    PhreeqcSpeciesSection, SourceModelRecord, TransformationRecord,
+};
+pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
+pub use phreeqc::parse_phreeqc;
 pub use schema::{
     AccuracyLabel, DataPack, Derivation, DerivationInput, ElementRecord, Origin, OriginalValue,
-    PackMetadata, Phase, PropertyKind, Quantity, ReactionRecord, ReferenceState,
-    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
-    Uncertainty,
+    PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
+    ReactionRecord, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord,
+    StoichiometricTerm, TemperatureRange, Uncertainty,
 };
 pub use units::{Dimension, Unit};
 pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};
