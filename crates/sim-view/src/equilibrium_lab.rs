@@ -211,6 +211,7 @@ impl EquilibriumLabState {
         if ui.button("Run equilibrium").clicked() {
             self.run();
         }
+        ui.small("Timing: Unknown (equilibrium state only; no time or kinetics modelled in M3).");
         ui.separator();
         match &self.result {
             None => {

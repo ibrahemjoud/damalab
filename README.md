@@ -37,6 +37,7 @@ approvals are recorded in `DATA_LICENSES.md`.
 | `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3 equilibrium curation/scenario runner, decay scenario runner, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
+[`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) ·
 [`DATA_LICENSES.md`](DATA_LICENSES.md) ·
 [`data/README.md`](data/README.md) ·
 [`schema/data-pack.schema.json`](schema/data-pack.schema.json) ·
@@ -202,10 +203,20 @@ local Android debug keystore; no release keystore is committed.
     acetic-acid presets plus free reagent/amount input at 25 °C, showing pH,
     species, residuals, warnings, and provenance. The Data Browser shows all
     seven embedded packs.
+  - **PHREEQC reference comparison:** PHREEQC 3.8.6-17100 was built from the
+    USGS source archive and run as a local test tool against the approved
+    `phreeqc.dat` (plus an input-only custom acetate species pair using the
+    CHNOSZ-derived logK). It reproduces the four DamaLab cases within 0.001 pH
+    unit and 1% relative ionic strength; see
+    [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) for input
+    decks, values, model differences and limitations.
   - Synthetic-fixture tests cover a weak monoprotic acid, synthetic strong
     acid, random HCl property checks (mass/charge conservation, monotonic pH,
     Davies warning), and failure paths. These fixtures are marked synthetic
     and are not production scientific data.
+  - The chemist-facing review packet (models, assumptions, ranges, gaps,
+    validation evidence and questions) is
+    [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md).
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform

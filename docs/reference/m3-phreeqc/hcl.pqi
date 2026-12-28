@@ -1,0 +1,14 @@
+SELECTED_OUTPUT 1
+    -file hcl.tsv
+    -reset false
+    -high_precision true
+    -pH true
+    -ionic_strength true
+    -water true
+SOLUTION 1 HCl 0.001 mol/kgw
+    units mol/kgw
+    temp 25
+    pH 7 charge
+    Cl 0.001
+    water 1
+END

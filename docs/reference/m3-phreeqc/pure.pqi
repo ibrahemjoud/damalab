@@ -1,0 +1,13 @@
+SELECTED_OUTPUT 1
+    -file pure.tsv
+    -reset false
+    -high_precision true
+    -pH true
+    -ionic_strength true
+    -water true
+SOLUTION 1 Pure water
+    units mol/kgw
+    temp 25
+    pH 7 charge
+    water 1
+END

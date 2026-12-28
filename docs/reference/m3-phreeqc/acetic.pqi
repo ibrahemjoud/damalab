@@ -1,0 +1,24 @@
+SELECTED_OUTPUT 1
+    -file acetic.tsv
+    -reset false
+    -high_precision true
+    -pH true
+    -ionic_strength true
+    -water true
+
+SOLUTION_MASTER_SPECIES
+    Acetate    Acetate-    0.0    Acetate    59.044
+
+SOLUTION_SPECIES
+    Acetate- = Acetate-
+        log_k     0.0
+    H+ + Acetate- = HAcetate
+        log_k     4.757203012352951
+
+SOLUTION 1 Acetic acid 0.1 mol/kgw
+    units mol/kgw
+    temp 25
+    pH 7 charge
+    Acetate 0.1
+    water 1
+END

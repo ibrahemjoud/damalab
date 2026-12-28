@@ -132,6 +132,10 @@ pub fn format_equilibrium_report(
         out,
         "assumptions: ideal mole-fraction water activity; phases, gases, redox and heat are not included in M3"
     );
+    let _ = writeln!(
+        out,
+        "timing: Unknown (equilibrium state only; no time or kinetics modelled in M3)"
+    );
 
     let _ = writeln!(out, "inputs:");
     let _ = writeln!(

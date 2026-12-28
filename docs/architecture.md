@@ -516,6 +516,11 @@ completed, owner-approved import records exist under `data/imported/`
 - `sim-data` additional: curated M3 pack provenance/reproducibility from both
   approved sources, CHNOSZ parser tests and real imported CSV coverage, schema
   v4 equilibrium validation, solver-model preparation.
+- `sim-cli` reference comparison: `tests/m3_reference.rs` compares DamaLab pH
+  and ionic strength against actual PHREEQC 3.8.6-17100 runs recorded in
+  `docs/m3-equilibrium-review.md` (tolerance 0.01 pH / 1% relative ionic
+  strength); PHREEQC is a test tool, not a dependency, and the binary is not
+  committed.
 - `sim-view`: all seven embedded packs load/validate; embedded IAEA Decay Lab
   Co-60 half-life and Equilibrium Lab pure-water/HCl/acetic-acid computation.
 - `sim-cli`: schema command output, v4 validation/v1 rejection, offline file
@@ -538,14 +543,17 @@ completed, owner-approved import records exist under `data/imported/`
   or parsed for curation. The IAEA pack is consumed by M2 and the curated
   PHREEQC + CHNOSZ subset by M3. COD remains deferred; other IAEA endpoints
   remain on hold.
-- M3 is complete for the specification table checks. Model limits: only
-  298.15 K and 1 bar are enabled because the curated records and Davies `A`
-  lack source-stated wider validity ranges and no temperature-dependent `A`
-  source is approved; PHREEQC- and CHNOSZ-derived inputs and all results carry
-  `accuracy = unknown`; Davies A = 0.509 and the 0.5 mol/kg warning threshold
-  are project-specification assumptions labelled `estimated`; water activity
-  is ideal mole-fraction; no Pitzer, phases, gases, redox, kinetics, pressure
-  dependence, or heat are implemented.
+- M3 is complete for the specification table checks, with actual PHREEQC
+  reference runs recorded and reviewed in `docs/m3-equilibrium-review.md`.
+  Model limits: only 298.15 K and 1 bar are enabled because the curated
+  records and Davies `A` lack source-stated wider validity ranges and no
+  temperature-dependent `A` source is approved; PHREEQC- and CHNOSZ-derived
+  inputs and all results carry `accuracy = unknown`; Davies A = 0.509 and the
+  0.5 mol/kg warning threshold are project-specification assumptions labelled
+  `estimated`; water activity is ideal mole-fraction; the PHREEQC cross-check
+  uses stock inorganic activity parameters rather than an identical Davies
+  model; no Pitzer, phases, gases, redox, kinetics, pressure dependence, or
+  heat are implemented.
 - Deferred to later curation/solver milestones: NASA polynomial/transport
   evaluation and broader PHREEQC species/phase curation, pressure
   applicability and source-native reference-state conversion records;

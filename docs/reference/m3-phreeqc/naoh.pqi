@@ -1,0 +1,14 @@
+SELECTED_OUTPUT 1
+    -file naoh.tsv
+    -reset false
+    -high_precision true
+    -pH true
+    -ionic_strength true
+    -water true
+SOLUTION 1 NaOH 0.001 mol/kgw
+    units mol/kgw
+    temp 25
+    pH 7 charge
+    Na 0.001
+    water 1
+END
