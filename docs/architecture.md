@@ -171,4 +171,8 @@ temperature range, reaction balance, sign constraints).
   quantity/provenance model.
 - Molarity-to-molality conversion needs sourced density data; it is not
   implemented and no default density is guessed.
-- No owner approval of the data source list has been recorded yet.
+- The owner licensing decision is recorded in `DATA_LICENSES.md`, but no
+  scientific data may be imported until individual dataset checks are
+  complete and the updated policy is approved. Import hashes, licence/notice
+  retention, and imported-vs-generated separation still need enforcement in
+  the schema/validator before the first import.

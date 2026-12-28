@@ -9,7 +9,9 @@ Licence: **GPL-3.0-or-later** (see `LICENSE`).
 This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android) and **M1** (data-licence audit, versioned data schema,
 validator, and typed units). No scientific data or reaction solver is bundled
-yet; the source audit awaits owner approval.
+yet; the owner licensing decision is recorded in `DATA_LICENSES.md`, and the
+import gate remains closed pending individual dataset checks and approval of
+the updated policy.
 
 ## Workspace
 
@@ -101,10 +103,11 @@ local Android debug keystore; no release keystore is committed.
   CI builds the Windows MSVC release executable and both Android ABIs.
 - **M1:** data schema, formula parser, unit validation, provenance checks,
   reaction balance checks, and CLI validator are implemented with tests and a
-  generated JSON Schema. The candidate data-source audit is in
-  `DATA_LICENSES.md`; **no third-party data is bundled**, and owner approval
-  of the proposed source list is still required. M1 is therefore complete
-  technically but the milestone approval gate is still open.
+  generated JSON Schema. The owner licensing decision and audit are in
+  `DATA_LICENSES.md`; **no third-party data is bundled or may be imported**
+  until individual dataset checks are complete and the updated policy is
+  approved. M1 is therefore complete technically but the milestone approval
+  gate is still open.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform

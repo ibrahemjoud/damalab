@@ -1,31 +1,138 @@
-# DamaLab Data Licence Audit
+# DamaLab Data Licence Policy and Audit
 
-Audit date: 2026-12-28. Scope: candidate scientific data sources named in the
-build specification, plus the NIST Chemistry WebBook exclusion. This audit is
-based on each source's own published terms; secondary summaries were not used
-as the basis for a decision.
+Audit date: 2026-12-28
+Owner licensing decision recorded: 2026-12-28
 
-**No third-party scientific data is bundled in this repository at M1.** This
-document records the audit findings and proposes a source list for the owner's
-approval, as required by the M1 milestone. A source marked **EXCLUDE** or
-**HOLD** must not be bundled. A source marked **RECOMMEND APPROVE** still needs
-the owner's approval before data is added.
+**Status: No third-party scientific data is bundled in this repository.**
+This revision records the owner's licensing decision and the mandatory data
+handling rules. Approval in principle is **not** import permission:
+individual dataset checks have not yet been completed, so the import gate
+remains **CLOSED**. This document is submitted for owner approval of the
+updated policy and import-check process before any data is imported.
 
-## Summary for owner approval
+The audit is based on each source's own published terms; secondary summaries
+were not used as the basis for a decision.
 
-| Source | Audit finding | Proposed status |
+## Owner licensing decision (2026-12-28)
+
+### Approved in principle
+
+1. **Crystallography Open Database (COD)** — CC0-1.0.
+2. **NASA CEA datasets** — retaining Apache-2.0 licensing and the required
+   `LICENSE` and `NOTICE` files.
+3. **USGS-authored PHREEQC databases** — `phreeqc.dat`, `wateq4f.dat`, and
+   `pitzer.dat`, subject to recording exact versions, SHA-256 hashes, original
+   references, and required notices.
+
+### Not approved
+
+- LLNL databases
+- MINTEQ databases
+- ThermoChimie
+- PubChem bulk datasets
+- ENSDF / NNDC
+- NIST Chemistry WebBook
+- CODATA datasets without explicit redistribution permission
+
+### On hold
+
+- **IAEA nuclear datasets** remain on hold pending dataset-specific licensing
+  review.
+
+## Mandatory requirements
+
+These requirements apply to every dataset even where the source is approved
+in principle:
+
+1. **Preserve original dataset licences independently of DamaLab's GPL
+   licence.** DamaLab code is GPL-3.0-or-later. Imported datasets remain under
+   their original licences; they are not relicensed as GPL. Original licence
+   and notice files must accompany the imported data and be retained in
+   distributions.
+2. **Record SHA-256 hashes and upstream versions.** Every imported file must
+   have its SHA-256 hash and upstream release/tag/commit recorded in the
+   import record. Hashes must be of the unmodified source file as obtained.
+3. **Preserve scientific references and attribution.** Record the original
+   publication/reference, authors, title, DOI/URL where available, and any
+   attribution text required by the source.
+4. **Never silently modify imported scientific values.** Imported values must
+   be preserved as supplied. If any transformation or normalization is
+   required, it must be explicit and documented (original value, derived
+   value, method, and reason), with the original retained. No silent
+   corrections, edits, or roundings are permitted.
+5. **Separate imported data from DamaLab-generated or calculated data.**
+   Imported datasets must be kept in a distinct, read-only import area with
+   their original files, licences, notices, references, and import manifest.
+   Data generated or calculated by DamaLab must live in a separate area and be
+   labelled as generated/calculated; it must never be mixed into or overwrite
+   imported datasets.
+6. **No scientific data import until individual dataset checks are complete.**
+   Each dataset must have a completed dataset check record (template below)
+   before it is imported.
+
+## Import gate and dataset check template
+
+A dataset is eligible for import only after all of the following are recorded
+and reviewed:
+
+| Field | Required content |
+| --- | --- |
+| Dataset ID | Stable identifier for the dataset and pack |
+| Source / maintainer | Originating organisation and authors |
+| Upstream location | Repository URL, release page, or dataset URL |
+| Upstream version | Release/tag/commit (or exact snapshot date if no version) |
+| Files | Every imported file with SHA-256 hash |
+| Original licence | Licence identifier and stored copy of the original licence/notice |
+| References / attribution | Scientific citation and required acknowledgement text |
+| Access date | Date obtained |
+| Modifications | `none`, or a complete documented list of transformations with original and derived values; silent changes prohibited |
+| Origin | Marked as imported data |
+| Check completed | Reviewer/date confirming this dataset check |
+
+Individual dataset checks for the approved-in-principle sources are **not yet
+complete**. No data may be imported until those checks are recorded here.
+
+## Approved-in-principle sources
+
+| Source | Owner decision | Conditions before import |
 | --- | --- | --- |
-| USGS PHREEQC (USGS-authored databases inside the PHREEQC distribution) | USGS User Rights Notice permits use, copy, modification, and distribution, with notice/attribution and modification-marking conditions. | **RECOMMEND APPROVE**, with notice and attribution conditions. Per-database check required; see below. |
-| NASA CEA (software repository and `data/thermo.inp`, `data/trans.inp`, `data/thermo.lib`, `data/trans.lib`) | Repository is Apache-2.0; `NOTICE.txt` lists the databases under the same repository and requires NOTICE attribution. | **RECOMMEND APPROVE**, with LICENSE and NOTICE retention. |
-| CODATA Key Values for Thermodynamics | Web table encourages use but gives no redistribution licence and cites a copyrighted 1989 Hemisphere book. | **EXCLUDE** pending written permission. |
-| CODATA fundamental constants (NIST/CODATA pages) | No clear redistribution grant for a bundled dataset; CODATA reports are separately published (e.g. Reviews of Modern Physics). | **HOLD / EXCLUDE** unless explicit permission or a clearly licensed source is selected. |
-| PubChem | Data comes from hundreds of contributors with differing terms; bulk downloads may be blocked by contributor agreements; PubChem tells users to check each source's licence. | **EXCLUDE as a bulk source.** Individual records only after record/source-level audit. |
-| IAEA Nuclear Data Section / LiveChart | IAEA terms allow use, reproduction, adaptation, and dissemination in products with acknowledgement and no implied endorsement, but specific materials can have additional restrictions and some data are third-party. | **HOLD** for dataset-level check; if used, acknowledgement and no-endorsement required. |
-| ENSDF / NNDC | Only citation guidance was found; no explicit redistribution licence. Evaluations are published in Nuclear Data Sheets (Elsevier). | **EXCLUDE** without written permission. |
-| Crystallography Open Database (COD) | All COD data and the database are dedicated to the public domain under CC0 1.0; acknowledgement is requested. | **RECOMMEND APPROVE** (CC0-1.0). |
-| NIST Chemistry WebBook (SRD 69) | NIST Standard Reference Data is copyrighted under the Standard Reference Data Act; all rights reserved, no reproduction without prior permission. CAS Registry Numbers are reserved by ACS. | **EXCLUDE** (matches specification). |
+| Crystallography Open Database (COD) | Approved in principle | CC0-1.0; preserve COD/authors acknowledgement; complete dataset check with SHA-256, upstream version, and references |
+| NASA CEA datasets | Approved in principle | Retain Apache-2.0 licence and required NASA `NOTICE`; record exact upstream release/commit, file hashes, and NASA TP-2002-211556 attribution |
+| USGS PHREEQC: `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat` | Approved in principle | Retain USGS User Rights Notice; record exact file versions, SHA-256 hashes, original references, modification notices where applicable, and attribution; complete dataset check |
 
-## Evidence per source
+### Not approved
+
+| Source | Owner decision | Effect |
+| --- | --- | --- |
+| LLNL databases (`llnl.dat`, LLNL data) | Not approved | Must not be imported or bundled |
+| MINTEQ databases (`minteq*.dat`, MINTEQ data) | Not approved | Must not be imported or bundled |
+| ThermoChimie (`sit.dat`, ThermoChimie data) | Not approved | Must not be imported or bundled |
+| PubChem bulk datasets | Not approved | Must not be imported or bundled |
+| ENSDF / NNDC | Not approved | Must not be imported or bundled |
+| NIST Chemistry WebBook (SRD 69) | Not approved | Must not be imported or bundled |
+| CODATA datasets | Not approved without explicit redistribution permission | Must not be imported unless explicit permission is obtained and recorded |
+
+### On hold
+
+| Source | Owner decision | Effect |
+| --- | --- | --- |
+| IAEA nuclear datasets | On hold | Must not be imported until dataset-specific licensing review is completed and recorded |
+
+## Separation of imported and generated data
+
+- Imported scientific data will be kept under a dedicated imported-data area
+  with its original files, original licence/notice, references, and import
+  manifest (including SHA-256 hashes and upstream version). Imported files are
+  treated as read-only source records.
+- DamaLab-generated or calculated results will be stored separately and marked
+  as generated/calculated with their method, accuracy label, and inputs. They
+  will not be stored in, or presented as, imported source data.
+- The existing `sim-data` schema and validator will need to record and enforce
+  these import fields (hashes, original licence/notice, origin separation)
+  before the first import. That enforcement is not yet implemented and is
+  pending approval of this policy.
+
+## Audit evidence per source
 
 ### 1. USGS PHREEQC
 
@@ -48,27 +155,28 @@ the owner's approval before data is added.
 - GPL-3.0-or-later assessment: the notice permits modification and
   distribution without a non-commercial or field-of-use restriction. GPL
   distributions can satisfy the notice, attribution, and modification-marking
-  conditions. Store the USGS notice with the copied data and record
+  conditions. Store the USGS notice with the copied data and record any
   modifications.
 
-**Per-database check.** The PHREEQC `database/` directory is a distribution
-collection, not a single data source. Files with third-party origins need
-their own audit before use:
+**Approved databases.** Only the following USGS-authored PHREEQC databases
+are approved in principle: `phreeqc.dat`, `wateq4f.dat`, and `pitzer.dat`.
+The rest of the PHREEQC `database/` collection is not approved:
 
-| PHREEQC database file | Origin noted in file / distribution | Proposed status |
+| PHREEQC database file | Origin noted in file / distribution | Owner decision |
 | --- | --- | --- |
-| `phreeqc.dat` | USGS PHREEQC distribution; references published data (Appelo, Parkhurst, Post; Laliberté; etc.) | Include under USGS notice, with citations |
-| `wateq4f.dat` | USGS WATEQ4F/PHREEQC distribution; includes revised arsenic data (Archer & Nordstrom 2002) | Include under USGS notice, with citations |
-| `pitzer.dat` | USGS PHREEQC distribution | Include under USGS notice, with citations |
-| `llnl.dat` | Data from LLNL `thermo.com.V8.R6.230` (Jim Johnson, LLNL), converted by Greg Anderson/David Parkhurst; no separate licence found in header | **HOLD** pending LLNL/DOE terms confirmation |
-| `minteq.v4.dat` | MINTEQA2/MINTEQ version 4 derived file; no separate licence found in header | **HOLD** pending EPA/source confirmation |
-| `sit.dat` | ThermoChimie database v12a (Andra/NWS/ONDRAF), external database | **HOLD**; ThermoChimie terms not audited |
-| Other files (`Amm.dat`, `ColdChem.dat`, `THEREDA_*`, `iso.dat`, `llnl-organics`, `Tipping_Hurley.dat`, etc.) | Mixed external origins | **HOLD**; audit individually before any use |
+| `phreeqc.dat` | USGS PHREEQC distribution; references published data (Appelo, Parkhurst, Post; Laliberté; etc.) | Approved in principle; dataset check required |
+| `wateq4f.dat` | USGS WATEQ4F/PHREEQC distribution; includes revised arsenic data (Archer & Nordstrom 2002) | Approved in principle; dataset check required |
+| `pitzer.dat` | USGS PHREEQC distribution | Approved in principle; dataset check required |
+| `llnl.dat` | Data from LLNL `thermo.com.V8.R6.230` (Jim Johnson, LLNL), converted by Greg Anderson/David Parkhurst | **Not approved** |
+| `minteq.v4.dat` | MINTEQA2/MINTEQ version 4 derived file | **Not approved** |
+| `sit.dat` | ThermoChimie database v12a (Andra/NWS/ONDRAF), external database | **Not approved** |
+| Other files (`Amm.dat`, `ColdChem.dat`, `THEREDA_*`, `iso.dat`, `llnl-organics`, `Tipping_Hurley.dat`, etc.) | Mixed external origins | **Not approved** |
 
-- Reference version used for this audit: PHREEQC 3 distribution page lists
-  3.8.6-17100; database headers inspected from the USGS-coupled PHREEQC
-  repository (<https://github.com/usgs-coupled/phreeqc3>) on 2026-12-28.
-  Exact file versions/hashes must be recorded when data is imported.
+- Reference version noted during this audit: the PHREEQC 3 distribution page
+  lists 3.8.6-17100; database headers were inspected from the USGS-coupled
+  PHREEQC repository (<https://github.com/usgs-coupled/phreeqc3>) on
+  2026-12-28. The exact file versions and SHA-256 hashes must be recorded in
+  the dataset check before import.
 
 ### 2. NASA CEA
 
@@ -85,9 +193,10 @@ their own audit before use:
   transport databases.
 - GPL-3.0-or-later assessment: Apache-2.0 is compatible with
   GPL-3.0-or-later. Retain the Apache LICENSE and NOTICE attribution,
-  including the NASA notice text, in distributions.
+  including the NASA notice text, in distributions. Imported NASA datasets
+  retain Apache-2.0; DamaLab's GPL licence does not replace it.
 
-### 3. CODATA
+### 3. CODATA — not approved without explicit permission
 
 - CODATA Key Values for Thermodynamics table:
   <https://www.codata.info/resources/databases/key1.html>. The page states
@@ -102,11 +211,10 @@ their own audit before use:
   unmarked information, but NIST Standard Reference Data is separately
   copyrighted (see NIST WebBook entry below), and CODATA reports are also
   published in scholarly journals.
-- GPL-3.0-or-later assessment: no clear redistribution grant found for a
-  bundled CODATA dataset. **EXCLUDE** Key Values and **HOLD** CODATA constants
-  until explicit permission or a clearly licensed source is selected.
+- Decision: **not approved** without explicit redistribution permission.
+  Do not import or bundle CODATA datasets.
 
-### 4. PubChem
+### 4. PubChem — not approved for bulk datasets
 
 - PubChem Downloads page:
   <https://pubchem.ncbi.nlm.nih.gov/docs/downloads>. It states PubChem is
@@ -119,11 +227,10 @@ their own audit before use:
 - PubChem Data Sources page: <https://pubchem.ncbi.nlm.nih.gov/sources/>.
   Licence text is shown per source; the public-domain statement is not a
   blanket licence over all aggregated PubChem content.
-- GPL-3.0-or-later assessment: **EXCLUDE PubChem as a bulk source.** A
-  specific record may be considered only after auditing the exact contributing
-  source and its terms; do not assume all PubChem content is public domain.
+- Decision: **PubChem bulk datasets are not approved.** Do not import or
+  bundle PubChem bulk data.
 
-### 5. IAEA Nuclear Data Section / LiveChart
+### 5. IAEA Nuclear Data Section / LiveChart — on hold
 
 - IAEA NUCLEUS Terms of Use (linked from NDS/LiveChart):
   <https://nucleus.iaea.org/Pages/Others/Terms-Of-Use.aspx>.
@@ -139,15 +246,14 @@ their own audit before use:
   specific Materials within this Site." The terms also state that the IAEA
   databases may contain third-party data for which the IAEA is not
   responsible for copyright infringement.
-- LiveChart API documentation: <https://www-nds.iaea.org/relnsd/vcharthtml/api_v0_guide.html>.
-- GPL-3.0-or-later assessment: the stated terms are broadly compatible if
-  attribution and no-endorsement conditions are met, but the "specific
-  restrictions" and third-party-data caveats mean a blanket approval would
-  be unsafe. **HOLD** until a concrete dataset is checked; then record its
-  exact attribution and any dataset-specific notice. Do not imply IAEA
-  endorsement.
+- LiveChart API documentation:
+  <https://www-nds.iaea.org/relnsd/vcharthtml/api_v0_guide.html>.
+- Decision: **on hold.** Do not import any IAEA dataset until a
+  dataset-specific licensing review is completed. If approved later, record
+  exact datasets/API endpoints, attribution, any dataset-specific notices,
+  and ensure no implication of IAEA endorsement.
 
-### 6. ENSDF / NNDC
+### 6. ENSDF / NNDC — not approved
 
 - ENSDF portal: <https://www.nndc.bnl.gov/ensdf/>.
 - ENSDF citation guidance: <https://www.nndc.bnl.gov/ensdf/citations.pdf>
@@ -157,21 +263,21 @@ their own audit before use:
 - ENSDF information page:
   <https://www.nndc.bnl.gov/ensdf/ensdf/ensdf-info.jsp> notes recent
   evaluations are published in *Nuclear Data Sheets* (Elsevier).
-- GPL-3.0-or-later assessment: no explicit redistribution grant found.
-  **EXCLUDE** direct ENSDF/NNDC bundling without written permission.
+- Decision: **not approved.** Do not import or bundle ENSDF/NNDC data
+  without written permission.
 
-### 7. Crystallography Open Database (COD)
+### 7. Crystallography Open Database (COD) — approved in principle
 
 - COD home page: <https://www.crystallography.net/cod/>.
 - Terms shown on the site: "All data in the COD and the database itself are
   dedicated to the public domain and licensed under the CC0 License. Users
   of the data should acknowledge the COD." The site links to
   <https://creativecommons.org/publicdomain/zero/1.0/>.
-- GPL-3.0-or-later assessment: CC0-1.0 places no restrictions on reuse and is
-  compatible with GPL-3.0-or-later. Acknowledgement of COD and original
-  authors is requested and must be preserved in provenance.
+- Decision: **approved in principle** under CC0-1.0. Preserve COD and
+  author acknowledgement, record upstream versions and SHA-256 hashes, and
+  complete the dataset check before import.
 
-### 8. NIST Chemistry WebBook / NIST SRD
+### 8. NIST Chemistry WebBook / NIST SRD — not approved
 
 - NIST Standard Reference Data public-law page:
   <https://www.nist.gov/srd/public-law>: "Standard Reference Data (SRD) are
@@ -184,32 +290,26 @@ their own audit before use:
   <https://webbook.nist.gov/chemistry/download> notes: "CAS registry numbers
   are copyrighted by the American Chemical Society. Redistribution rights for
   CAS registry numbers are reserved by the American Chemical Society."
-- GPL-3.0-or-later assessment: **EXCLUDE**. Do not bundle NIST WebBook/SRD 69
-  data. This matches the specification's instruction not to bundle NIST
-  WebBook data unless its terms clearly allow it.
+- Decision: **not approved.** Do not bundle NIST WebBook/SRD 69 data.
 
-## Conditions to carry into data packs
+## Relationship of DamaLab's GPL licence to data
 
-When approved data is imported, every `Source` record must include at least:
+DamaLab source code and original DamaLab-generated material are licensed
+GPL-3.0-or-later. Imported datasets are separate works under their own
+licences (for example, NASA CEA data remains Apache-2.0 and COD data remains
+CC0-1.0). Distributions must retain the original licence and notice files for
+imported data alongside the DamaLab GPL licence. Imported values must never be
+relabelled as GPL-licensed DamaLab-generated data.
 
-- source title and version/release;
-- the URL or citation used;
-- the licence identifier (for example `Apache-2.0`, `CC0-1.0`, or the USGS
-  notice reference);
-- the date accessed;
-- attribution/notice requirements and modification notes where applicable.
+## Open items for owner approval
 
-The validator in `sim-data` requires each quantity to reference a declared
-source carrying version and licence, and requires units, uncertainty (or
-`not_stated`), and a valid temperature range. The schema does not replace
-this licence audit; no data file may add a source that is not approved here.
+1. Approve this updated policy and the mandatory requirements above.
+2. Approve the dataset-check record template and the separation of imported
+   data from generated/calculated data.
+3. Confirm the required attribution text for COD, NASA CEA, and USGS PHREEQC
+   in the app's About/Data browser screens.
+4. If IAEA data is desired for M2, identify the exact datasets/API endpoints
+   for dataset-specific licensing review.
 
-## Open items for the owner
-
-1. Approve, amend, or reject the proposed source list above.
-2. Decide whether to seek written permission for CODATA, ENSDF/NNDC, LLNL
-   `llnl.dat`, and MINTEQ data, or proceed without them.
-3. If IAEA data is needed for M2, identify the exact datasets/API endpoints so
-   their dataset-level notices can be checked before import.
-4. Confirm acceptable attribution text for USGS, NASA, COD, and (if used)
-   IAEA in the app's About/Data browser screens.
+**Until this policy is approved and each dataset check is completed, no
+scientific data will be imported.**
