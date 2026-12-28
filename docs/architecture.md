@@ -9,7 +9,7 @@
                  +---------+--------+
                            |
                  +---------v--------+
-                 |     sim-data     |  schema v4, formulas, validator, units,
+                 |     sim-data     |  schema v5, formulas, validator, units,
                  |  (no fs/network) |  parsers/curation, SHA-256, import records, model adapter
                  +----+--------+----+
                       |        |
@@ -90,11 +90,11 @@ strings fail deserialization; known units with the wrong dimension fail
 validation. `Quantity::to_si()` returns the finite SI value (or `None` if
 conversion overflows).
 
-## Data-pack schema v4 (`sim-data::schema`)
+## Data-pack schema v5 (`sim-data::schema`)
 
 Schema version: `4`. Schema v1/v2/v3 packs are rejected with an actionable
 migration message because mandatory provenance/source-model/equilibrium
-fields cannot be invented silently. Schema v4 adds an optional solver-ready
+fields cannot be invented silently. Schema v5 adds an optional solver-ready
 `equilibrium` block; existing generated packs were regenerated at v4.
 
 A pack contains:
@@ -117,7 +117,11 @@ A pack contains:
 - `equilibrium` (optional): solver-ready aqueous model containing species and
   reaction references, basis species, solvent molar mass, `log10 K(T)` models
   (constant, van't Hoff, or PHREEQC analytical expression), activity model
-  and parameters, water-activity model, and standard-state notes.
+  and parameters, water-activity model, standard-state notes, and (schema v5)
+  pure solid phase records (`phases`) with formula, aqueous `lhs`/`rhs`
+  dissolution reaction (`solid + lhs = rhs`), logK model and provenance. All
+  top-level `species` remain aqueous; solid phases are declared in the
+  `phases` block.
 
 ### Origin separation
 
@@ -283,13 +287,14 @@ Validation rules include:
 - Both are checked for drift in CI. The Rust validators are authoritative for
   semantic checks.
 
-### Equilibrium model data (schema v4)
+### Equilibrium model data (schema v5)
 
 The optional `equilibrium` block is validated with the rest of the pack:
 
 - It is rejected on imported packs; curated models belong in generated packs.
 - `equilibrium.solvent_species` must name a neutral aqueous species; all
-  species in an equilibrium pack must be aqueous (phases/gases are M4).
+  species in an equilibrium pack must be aqueous; pure solid phases are
+  declared separately in `equilibrium.phases`.
 - `equilibrium.basis_species` must be unique, known aqueous species and
   include the solvent; `basis species + reactions = species`, and every
   reaction in the pack must have exactly one `log_k_models` record.
@@ -319,6 +324,14 @@ The optional `equilibrium` block is validated with the rest of the pack:
   OBIGT CSV with quote-aware CSV handling, optional `NA` numeric values, and
   source line numbers; it is used by M3 curation and tested on synthetic CSV
   plus the approved imported file.
+- M4 precipitation data: `damalab-cli curate m4-agcl <wateq4f-source-pack.json>
+  <output.json>` builds the Ag/AgCl pack from the approved `wateq4f.dat`
+  source pack. It selects H2O/H+/OH-, Ag+/Na+/Cl-/NO3-, AgCl(aq), AgCl2-,
+  AgCl3-2, AgCl4-3, AgNO3, AgOH, Ag(OH)2- and Cerargyrite (`AgCl = Ag+ +
+  Cl-`, log10 K = -9.75). All aqueous species are validated for element/charge
+  balance; the phase record is validated as `solid + lhs = rhs` against its
+  formula. Source `-gamma` parameters are retained in raw data but not used:
+  the curated model applies Davies to every ion and documents that choice.
 
 ## Import-record schema (`sim-data::import`)
 
@@ -353,7 +366,7 @@ completed, owner-approved import records exist under `data/imported/`
   `sha2`; tests use published SHA-256 known-answer vectors.
 - `damalab-cli schema` / `schema import-record` print the JSON Schemas.
 - `damalab-cli validate <pack.toml|pack.json>` parses and validates a data
-  pack (schema v4).
+  pack (schema v5).
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
@@ -361,7 +374,7 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states>
   <import-record> <root-dir> <file-name> <output.json>` requires a valid
   owner-approved import record, verifies the imported files and hashes, parses
-  one data file, builds a generated schema v4 pack with transformation
+  one data file, builds a generated schema v5 pack with transformation
   provenance, validates it, and writes pretty JSON.
 - `damalab-cli decay <scenario.toml|scenario.json> --database <pack.json>`
   runs a decay scenario against the IAEA ground-state generated pack and
@@ -377,11 +390,13 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli equilibrium <scenario.toml|scenario.json> --database
   <curated-pack.json>` runs an aqueous equilibrium scenario and prints
   sources/licences, method/assumptions, accuracy, convergence and conservation
-  residuals, pH, ionic strength, water activity, species table, and warnings.
+  residuals, pH, ionic strength, water activity, species table, solid-phase
+  table (initial/final/change moles and saturation index), and warnings.
   Scenario schema version 1 contains `temperature_k`, `pressure_pa`,
-  `water_mass_kg`, and optional `additions` of neutral `{ formula,
-  amount_mol }` reagents. M3 supports 298.15 K and 1 bar only; other
-  conditions return explicit errors.
+  `water_mass_kg`, optional `additions` of neutral `{ formula, amount_mol }`
+  reagents, and optional `initial_solids` of `{ phase, amount_mol }`. M3/M4
+  precipitation stage support 298.15 K and 1 bar only; other conditions return
+  explicit errors.
 
 ## Data layout and separation
 
@@ -401,15 +416,18 @@ completed, owner-approved import records exist under `data/imported/`
     `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
   - `data/imported/chnosz-v2.3.0-obigt-organic-aq/`: `organic_aq.csv`,
     `LICENSE` (GPL-3), `DESCRIPTION`, `import-record.toml`.
-- Currently generated (validated schema v4 packs):
+- Currently generated (validated schema v5 packs):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
   - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
   - `data/generated/damalab-m3-aqueous-davies-25c/pack.json` (curated M3)
+  - `data/generated/damalab-m4-agcl-davies-25c/pack.json` (curated M4
+    precipitation stage)
 - The IAEA pack is consumed by M2 decay; the curated aqueous acid/base pack
-  is consumed by M3 equilibrium. Source-faithful PHREEQC/NASA packs are inputs
-  to curation, not direct solver inputs. CHNOSZ raw data is parsed directly by
-  M3 curation and retained under `data/imported/`.
+  is consumed by M3 equilibrium; the M4 Ag/AgCl pack is consumed by the
+  precipitation CLI stage and tests. Source-faithful PHREEQC/NASA packs are
+  inputs to curation, not direct solver inputs. CHNOSZ raw data is parsed
+  directly by M3 curation and retained under `data/imported/`.
 
 ## GUI (`sim-view`)
 
@@ -444,17 +462,34 @@ completed, owner-approved import records exist under `data/imported/`
   fraction, mode }`, `Nuclide`, `DecayNetwork`, `DecayState`, and
   `daughter_from_mode(z, n, mode)` mapping supported modes to daughters.
 - `DecayNetwork::solve` exposes only the reachable sub-network from the
-  initial nuclides, builds the column-substochastic decay generator, and
-  evaluates its matrix exponential by uniformization (Poisson series) plus
-  scaling and squaring, using double-double arithmetic internally. This keeps
-  slow-parent decay accurate even when a reachable daughter has a half-life
-  many orders of magnitude shorter, handles branching and near-equal
-  half-lives, and avoids the cancellation of naive Bateman formulas.
+  initial nuclides, builds a column-stochastic transition matrix augmented by
+  one explicit absorbing sink compartment, and evaluates its matrix
+  exponential by uniformization (Poisson series) plus scaling and squaring,
+  using quad-double arithmetic (four non-overlapping f64 components) for the
+  matrix entries. This retains slow-parent decay even when a reachable
+  daughter is many orders of magnitude shorter, handles branching and
+  near-equal half-lives, and avoids the cancellation of naive Bateman
+  formulas.
+- Stiffness bound: if the smallest non-zero rate / largest rate in the
+  reachable network is below `1e-48`, `solve` returns
+  `DecayError::StiffnessLimit` instead of computing an inaccurate result.
+  Scaling steps above 1000 and non-finite scaling intermediates also return
+  explicit numerical errors.
+- Conservation: all unmodelled branches and missing branch fractions are
+  routed into the explicit sink state; every solve (including zero-time and
+  stable-only cases) passes through a post-solve check that final tracked
+  atoms plus sink atoms equal initial atoms within `1e-10` relative, with
+  non-negative finite amounts. Violations return
+  `DecayError::Conservation`.
 - Branch fractions from the IAEA adapter are `source branch_percent /
   sum(branch_percent)` per nuclide (documented in each report); branches with
   no tracked single daughter (SF, cluster emission, unsupported modes) are
   explicit sink branches and are reported as warnings. Missing half-life or
   branching data on a reachable nuclide is an error, never guessed.
+- Analytic stiff-chain tests use closed-form Bateman values generated
+  independently at 120-digit Decimal precision by
+  `scripts/decay_bateman_reference.py` (for example 4.5-billion-year parent
+  with 1e-12 s and 1e-22 s daughters, and a stiff branching sink case).
 - `sim-cli`'s decay scenario runner and report formatter print source/licence
   metadata, model assumptions, accuracy (`unknown`, inherited from source
   model records), warnings, initial inventory, per-time atom/activity tables,
@@ -495,15 +530,29 @@ completed, owner-approved import records exist under `data/imported/`
   and weakens accuracy to at most `Estimated`; PHREEQC-derived inputs remain
   `Unknown`. M3 scope is aqueous acid/base only: no phases, gases, redox,
   pressure dependence, or heat.
+- M4 precipitation extends the same solver with pure solid phases. Aqueous
+  mass-action/balance equations are augmented by phase equilibrium rows
+  `solid + lhs = rhs` (unit solid activity; `log10(IAP/K) = SI`) and one log
+  amount variable per present phase. An active-set loop starts with no solid
+  present, adds the most supersaturated available phase when
+  `SI > 1e-8`, removes a phase whose equilibrium amount falls below
+  `1e-12 mol`, and recomputes; absent phases report `SI <= 0`. Initial solid
+  amounts contribute to element totals and are reported as
+  initial/final/change. Phase Gibbs potentials and element balances include
+  solids; phase-equilibrium residuals are part of convergence and reporting.
+  This mechanism handles precipitation and complete/partial dissolution while
+  preserving M3 aqueous behavior.
 
 ## Testing in M0–M3
 
 - `sim-core`: typed quantities/conversions, accuracy-label weakest
   propagation, analytic decay tests (one half-life 50%, two-step near-equal
-  half-lives, multiscale parent/daughter, branching/sink, stable/zero time,
-  mode mapping).
+  half-lives, multiscale parent/daughter, stiff 1e-12 s and 1e-22 s chains
+  against independent 120-digit Decimal Bateman values, stiff branching/sink,
+  stiffness-limit error, conservation-check rejection, stable/zero time, mode
+  mapping).
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
-  answers/format, schema v4 pack validation (provenance, origin separation,
+  answers/format, schema v5 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
@@ -521,6 +570,12 @@ completed, owner-approved import records exist under `data/imported/`
   `docs/m3-equilibrium-review.md` (tolerance 0.01 pH / 1% relative ionic
   strength); PHREEQC is a test tool, not a dependency, and the binary is not
   committed.
+- `sim-cli` M4 tests: `tests/m4_reference.rs` checks AgCl precipitation
+  against a recorded PHREEQC 3.8.6-17100/`wateq4f.dat` run (amount tolerance
+  2%; observed difference ~0.0002%), plus initial-solid partial and complete
+  dissolution, absent phase in pure water, saturation index, and element/charge
+  conservation. `sim-data` tests cover M4 pack provenance/reproducibility and
+  phase validation. Reference input/output are in `docs/reference/m4-phreeqc/`.
 - `sim-view`: all seven embedded packs load/validate; embedded IAEA Decay Lab
   Co-60 half-life and Equilibrium Lab pure-water/HCl/acetic-acid computation.
 - `sim-cli`: schema command output, v4 validation/v1 rejection, offline file
@@ -545,15 +600,21 @@ completed, owner-approved import records exist under `data/imported/`
   remain on hold.
 - M3 is complete for the specification table checks, with actual PHREEQC
   reference runs recorded and reviewed in `docs/m3-equilibrium-review.md`.
-  Model limits: only 298.15 K and 1 bar are enabled because the curated
+  M4 precipitation stage is implemented and the AgNO3 + NaCl -> AgCl check
+  matches PHREEQC within 0.0002% on amount (tolerance 2%); see
+  `docs/reference/m4-phreeqc/`. Remaining M4 work: gases, redox (including
+  disabled/slow couple metadata), heat, their PHREEQC comparisons, and GUI
+  support for solid phases.
+- Shared model limits: only 298.15 K and 1 bar are enabled because the curated
   records and Davies `A` lack source-stated wider validity ranges and no
   temperature-dependent `A` source is approved; PHREEQC- and CHNOSZ-derived
   inputs and all results carry `accuracy = unknown`; Davies A = 0.509 and the
   0.5 mol/kg warning threshold are project-specification assumptions labelled
   `estimated`; water activity is ideal mole-fraction; the PHREEQC cross-check
   uses stock inorganic activity parameters rather than an identical Davies
-  model; no Pitzer, phases, gases, redox, kinetics, pressure dependence, or
-  heat are implemented.
+  model; M4 precipitation pack applies Davies rather than source `-gamma`
+  parameters; no Pitzer, gases, redox, kinetics, pressure dependence, or heat
+  are implemented.
 - Deferred to later curation/solver milestones: NASA polynomial/transport
   evaluation and broader PHREEQC species/phase curation, pressure
   applicability and source-native reference-state conversion records;
@@ -568,9 +629,10 @@ completed, owner-approved import records exist under `data/imported/`
   normalized per nuclide by the decay adapter, unsupported/cluster/SF modes
   are explicit sink branches reported as warnings, and decay heat/radiation
   transport are not implemented yet.
-- Precipitation/gases/redox/heat (M4), kinetics (M5), the full 2D
-  bench/experiment UI (M6), and data packs/scripting (M7) are not implemented.
-  The current GUI is the Equilibrium Lab, Decay Lab, and Data Browser only.
+- M4 gases, redox and heat are not implemented yet; M4 precipitation is the
+  current partial stage. Kinetics (M5), the full 2D bench/experiment UI (M6),
+  and data packs/scripting (M7) are not implemented. The current GUI is the
+  Equilibrium Lab, Decay Lab, and Data Browser only.
 - `sim-core` quantity newtypes still derive `Default`/manual defaults that can
   bypass constructor invariants (e.g. `Temperature::default()` is 0 K);
   revisit when state types are designed.

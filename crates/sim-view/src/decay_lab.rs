@@ -398,7 +398,7 @@ impl DecayLabState {
             .default_open(false)
             .show(ui, |ui| {
                 ui.small(
-                    "Bateman matrix exponential via uniformization + scaling/squaring with double-double arithmetic.",
+                    "Bateman matrix exponential via uniformization + scaling/squaring with quad-double arithmetic (minimum rate ratio 1e-48), explicit sink compartment, and post-solve atom-conservation check.",
                 );
                 ui.small(
                     "Ground-state IAEA nuclides only; branch fractions = source branch_percent / sum(branch_percent) per nuclide; unmodelled branches (SF, cluster, unsupported modes) are reported sinks.",

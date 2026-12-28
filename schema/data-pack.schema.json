@@ -13,7 +13,7 @@
       }
     },
     "equilibrium": {
-      "description": "Optional solver-ready aqueous equilibrium model (schema v4).",
+      "description": "Optional solver-ready aqueous equilibrium model (schema v5).",
       "anyOf": [
         {
           "$ref": "#/$defs/EquilibriumModel"
@@ -311,7 +311,7 @@
       ]
     },
     "EquilibriumModel": {
-      "description": "Solver-ready aqueous equilibrium block in a schema v4 data pack.",
+      "description": "Solver-ready aqueous equilibrium block in a schema v5 data pack.",
       "type": "object",
       "properties": {
         "activity_model": {
@@ -347,6 +347,13 @@
             "null"
           ]
         },
+        "phases": {
+          "description": "Pure solid phases allowed to appear/disappear at equilibrium.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EquilibriumPhaseRecord"
+          }
+        },
         "solvent_molar_mass": {
           "description": "Solvent molar mass with provenance.",
           "$ref": "#/$defs/EquilibriumValue"
@@ -375,6 +382,87 @@
         "water_activity_model",
         "log_k_models",
         "standard_state_note"
+      ]
+    },
+    "EquilibriumPhaseRecord": {
+      "description": "Pure solid phase equilibrium record.\n\nThe reaction convention is `solid + lhs = rhs`: the solid formula is the\npure phase (unit activity) and `lhs`/`rhs` reference only aqueous species\nin the same data pack. `lhs` may be empty (for example AgCl(s) = Ag+ + Cl-).",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label (may be `unknown` for source-faithful curated data).",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "formula": {
+          "description": "Neutral solid formula (for example `AgCl`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable phase identifier used by solver inputs and reports.",
+          "type": "string"
+        },
+        "lhs": {
+          "description": "Aqueous reactants on the same side as the solid.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StoichiometricTerm"
+          }
+        },
+        "model": {
+          "description": "Temperature model for the dissolution `log10 K`.",
+          "$ref": "#/$defs/Log10KModelRecord"
+        },
+        "name": {
+          "description": "Human-readable phase name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rhs": {
+          "description": "Aqueous dissolution products.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoichiometricTerm"
+          }
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line number.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the phase equilibrium.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the logK model, or `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "formula",
+        "rhs",
+        "model",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
       ]
     },
     "EquilibriumValue": {

@@ -210,7 +210,7 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v4 packs under `data/generated/`. They
+These are DamaLab-generated schema v5 packs under `data/generated/`. They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -223,6 +223,18 @@ raw file.
 - `data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json`
 - `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
 - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
+
+M4 adds one curated precipitation-stage generated pack derived from the
+approved `wateq4f.dat` file:
+
+- `data/generated/damalab-m4-agcl-davies-25c/pack.json` — selects
+  `wateq4f.dat` aqueous Ag+/Na+/Cl-/NO3-/OH- and silver-chloride/nitrate/
+  hydroxide complex records plus the Cerargyrite (AgCl) phase (`AgCl = Ag+ +
+  Cl-`, log_k -9.75, line 3046), retaining the USGS source/licence and original
+  `wateq4f.dat` hash. Source `-gamma` parameters are retained in raw data but
+  not used; DamaLab applies Davies to all ions. PHREEQC-derived records retain
+  `accuracy = unknown`; only 298.15 K and 1 bar are enabled. Gases, redox and
+  heat are not in this stage. No new third-party data was added.
 
 M3 adds one curated generated pack derived from the approved PHREEQC and
 CHNOSZ files and explicit project model assumptions:
@@ -246,7 +258,7 @@ The six source-converted packs preserve source-faithful model records (PHREEQC s
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
 and transport records; IAEA ground-state nuclide records with half-lives,
 decay modes/percentages and Q-values), not all solver-curated scalar
-quantities. All seven generated packs are embedded in the GUI for offline
+quantities. All eight generated packs are embedded in the GUI for offline
 browsing; the IAEA pack powers the Decay Lab and the curated M3 pack powers
 the Equilibrium Lab. Original licence/notice files remain in
 `data/imported/` for distribution. They inherit

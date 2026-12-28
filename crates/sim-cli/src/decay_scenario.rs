@@ -178,7 +178,7 @@ pub fn format_decay_report(
     }
     let _ = writeln!(
         out,
-        "model: Bateman matrix exponential via uniformization + scaling/squaring (double-double arithmetic)"
+        "model: Bateman matrix exponential via uniformization + scaling/squaring (quad-double arithmetic; minimum rate ratio 1e-48; explicit sink compartment; post-solve conservation check)"
     );
     let _ = writeln!(
         out,

@@ -284,7 +284,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1/v2/v3 packs are not accepted",
+                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -444,7 +444,7 @@ impl Validator {
             if record.phase != crate::schema::Phase::Aqueous {
                 self.report.push(
                     format!("species[{index}].phase"),
-                    "equilibrium model species must have phase aqueous (phases/gases are M4)",
+                    "equilibrium aqueous species records must have phase aqueous; declare solids in equilibrium.phases",
                 );
             }
         }
@@ -599,6 +599,136 @@ impl Validator {
                         "note must not be empty when present",
                     );
                 }
+            }
+        }
+
+        let mut phase_ids = BTreeSet::new();
+        for (index, phase) in equilibrium.phases.iter().enumerate() {
+            let path = format!("equilibrium.phases[{index}]");
+            require_non_empty(&mut self.report, format!("{path}.id"), &phase.id);
+            if !phase.id.trim().is_empty() && !phase_ids.insert(phase.id.as_str()) {
+                self.report.push(
+                    format!("{path}.id"),
+                    format!("duplicate phase id `{}`", phase.id),
+                );
+            }
+            require_non_empty(&mut self.report, format!("{path}.name"), &phase.name);
+            require_non_empty(&mut self.report, format!("{path}.formula"), &phase.formula);
+            if phase.rhs.is_empty() {
+                self.report.push(
+                    format!("{path}.rhs"),
+                    "phase reaction requires at least one aqueous product term",
+                );
+            }
+            for term in phase.lhs.iter().chain(phase.rhs.iter()) {
+                if let Some(info) = species.get(&term.species)
+                    && info.phase != crate::schema::Phase::Aqueous
+                {
+                    self.report.push(
+                        format!("{path}.reaction"),
+                        format!(
+                            "phase reactions must involve aqueous species only; `{}` is not aqueous",
+                            term.species
+                        ),
+                    );
+                }
+            }
+            let mut left_atoms = BTreeMap::new();
+            let mut right_atoms = BTreeMap::new();
+            let mut left_charge = 0.0;
+            let mut right_charge = 0.0;
+            let formula = Formula::parse(&phase.formula);
+            let formula_ok = match &formula {
+                Ok(parsed) => {
+                    for (number, count) in parsed.iter() {
+                        let entry = left_atoms.entry(number).or_insert(0.0);
+                        *entry += f64::from(count);
+                    }
+                    true
+                }
+                Err(error) => {
+                    self.report.push(
+                        format!("{path}.formula"),
+                        format!("invalid solid formula `{}`: {error}", phase.formula),
+                    );
+                    false
+                }
+            };
+            let lhs_ok = self.collect_side(
+                &format!("{path}.lhs"),
+                &phase.lhs,
+                species,
+                &mut left_atoms,
+                &mut left_charge,
+            );
+            let rhs_ok = self.collect_side(
+                &format!("{path}.rhs"),
+                &phase.rhs,
+                species,
+                &mut right_atoms,
+                &mut right_charge,
+            );
+            if formula_ok && lhs_ok && rhs_ok {
+                let elements: BTreeSet<u8> = left_atoms
+                    .keys()
+                    .chain(right_atoms.keys())
+                    .copied()
+                    .collect();
+                for number in elements {
+                    let left = left_atoms.get(&number).copied().unwrap_or(0.0);
+                    let right = right_atoms.get(&number).copied().unwrap_or(0.0);
+                    if (left - right).abs() > BALANCE_TOLERANCE {
+                        let symbol = element_symbol(number).unwrap_or("?");
+                        self.report.push(
+                            format!("{path}.balance"),
+                            format!(
+                                "unbalanced phase reaction for element {symbol}: solid+lhs {left}, rhs {right}"
+                            ),
+                        );
+                    }
+                }
+                if (left_charge - right_charge).abs() > BALANCE_TOLERANCE {
+                    self.report.push(
+                        format!("{path}.balance"),
+                        format!(
+                            "unbalanced phase reaction charge: solid+lhs {left_charge}, rhs {right_charge}"
+                        ),
+                    );
+                }
+            }
+            if let Err(message) = phase.model.validate() {
+                self.report.push(format!("{path}.model"), message);
+            }
+            let reference_value = phase.model.log10_k(REFERENCE_TEMPERATURE_K).unwrap_or(0.0);
+            self.validate_uncertainty(
+                format!("{path}.uncertainty"),
+                &phase.uncertainty,
+                reference_value,
+            );
+            self.validate_temperature_range(
+                format!("{path}.temperature_range"),
+                &phase.temperature_range,
+            );
+            self.require_reference_temperature(
+                &format!("{path}.temperature_range"),
+                &phase.temperature_range,
+            );
+            self.check_source(format!("{path}.source"), &phase.source, sources);
+            if let Some(line) = phase.source_line
+                && line == 0
+            {
+                self.report.push(
+                    format!("{path}.source_line"),
+                    "source_line must be positive",
+                );
+            }
+            if let Some(note) = &phase.note
+                && note.trim().is_empty()
+            {
+                self.report.push(
+                    format!("{path}.note"),
+                    "note must not be empty when present",
+                );
             }
         }
     }
@@ -2360,7 +2490,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 4"));
+        assert!(has_issue(&report, "schema_version", "expected 5"));
     }
 
     #[test]
@@ -2414,7 +2544,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 4
+schema_version = 5
 
 [pack]
 id = "test"

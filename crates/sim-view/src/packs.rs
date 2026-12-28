@@ -8,6 +8,9 @@ pub const IAEA_PACK_KEY: &str = "iaea-livechart-ground-states-2023-10-18-ground_
 /// Key of the curated M3 water + HCl + NaOH equilibrium pack.
 pub const EQUILIBRIUM_PACK_KEY: &str = "damalab-m3-aqueous-davies-25c";
 
+/// Key of the curated M4 Ag/AgCl precipitation pack.
+pub const M4_PACK_KEY: &str = "damalab-m4-agcl-davies-25c";
+
 /// One generated pack embedded into the application binary.
 #[derive(Debug, Clone, Copy)]
 pub struct EmbeddedPack {
@@ -61,6 +64,11 @@ pub const EMBEDDED_PACKS: &[EmbeddedPack] = &[
         key: EQUILIBRIUM_PACK_KEY,
         label: "DamaLab M3 — curated aqueous acid/base (Davies, 25 °C)",
         json: include_str!("../../../data/generated/damalab-m3-aqueous-davies-25c/pack.json"),
+    },
+    EmbeddedPack {
+        key: M4_PACK_KEY,
+        label: "DamaLab M4 — Ag/AgCl precipitation (Davies, 25 °C)",
+        json: include_str!("../../../data/generated/damalab-m4-agcl-davies-25c/pack.json"),
     },
 ];
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "pack": {
     "id": "iaea-livechart-ground-states-2023-10-18-ground_states-csv",
     "name": "Converted ground_states.csv from iaea-livechart-ground-states-2023-10-18",

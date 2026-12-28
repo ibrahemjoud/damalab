@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 4;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 5;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -55,7 +55,7 @@ pub struct DataPack {
     /// files.
     #[serde(default)]
     pub transformations: Vec<TransformationRecord>,
-    /// Optional solver-ready aqueous equilibrium model (schema v4).
+    /// Optional solver-ready aqueous equilibrium model (schema v5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub equilibrium: Option<EquilibriumModel>,
 }
@@ -685,7 +685,44 @@ pub enum WaterActivityModelRecord {
     IdealMoleFraction,
 }
 
-/// Solver-ready aqueous equilibrium block in a schema v4 data pack.
+/// Pure solid phase equilibrium record.
+///
+/// The reaction convention is `solid + lhs = rhs`: the solid formula is the
+/// pure phase (unit activity) and `lhs`/`rhs` reference only aqueous species
+/// in the same data pack. `lhs` may be empty (for example AgCl(s) = Ag+ + Cl-).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumPhaseRecord {
+    /// Stable phase identifier used by solver inputs and reports.
+    pub id: String,
+    /// Human-readable phase name.
+    pub name: String,
+    /// Neutral solid formula (for example `AgCl`).
+    pub formula: String,
+    /// Aqueous reactants on the same side as the solid.
+    #[serde(default)]
+    pub lhs: Vec<StoichiometricTerm>,
+    /// Aqueous dissolution products.
+    pub rhs: Vec<StoichiometricTerm>,
+    /// Temperature model for the dissolution `log10 K`.
+    pub model: Log10KModelRecord,
+    /// Uncertainty of the logK model, or `not_stated`.
+    pub uncertainty: Uncertainty,
+    /// Valid temperature range for the phase equilibrium.
+    pub temperature_range: TemperatureRange,
+    /// Declared source identifier.
+    pub source: String,
+    /// Accuracy label (may be `unknown` for source-faithful curated data).
+    pub accuracy: AccuracyLabel,
+    /// Optional one-based source line number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_line: Option<u32>,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Solver-ready aqueous equilibrium block in a schema v5 data pack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EquilibriumModel {
@@ -705,6 +742,9 @@ pub struct EquilibriumModel {
     pub water_activity_model: WaterActivityModelRecord,
     /// One `log10 K(T)` model per reaction in `DataPack::reactions`.
     pub log_k_models: Vec<EquilibriumLogKRecord>,
+    /// Pure solid phases allowed to appear/disappear at equilibrium.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub phases: Vec<EquilibriumPhaseRecord>,
     /// Standard-state and convention note shown in reports.
     pub standard_state_note: String,
     /// Optional explanatory note.

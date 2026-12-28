@@ -10,7 +10,7 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
-offline import verification), source-model dataset conversion (schema v4),
+offline import verification), source-model dataset conversion (schema v5),
 **M2** (decay engine and CLI), and **M3** (aqueous acid/base equilibrium
 engine, curated data, CLI, and GUI tab). The owner-approved USGS PHREEQC
 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
@@ -29,8 +29,8 @@ approvals are recorded in `DATA_LICENSES.md`.
 
 | Crate | Purpose |
 | --- | --- |
-| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait). No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v4 (`DataPack`, source-model records, transformations, equilibrium model), PHREEQC curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
+| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3/M4 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait, pure solid phase precip/dissolution). No graphics, file, or network dependencies; builds for native and WebAssembly. |
+| `sim-data` | Data-pack schema v5 (`DataPack`, source-model records, transformations, equilibrium model including pure solid phases), PHREEQC/CHNOSZ curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
 | `sim-view` | egui UI: M3 Equilibrium Lab, M2 Decay Lab, and Data Browser over embedded validated generated packs; future bench/panels. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
@@ -69,6 +69,7 @@ cargo run -p sim-cli -- convert nasa-transport data/imported/nasa-cea-v3.3.4/imp
 cargo run -p sim-cli -- convert iaea-ground-states data/imported/iaea-livechart-ground-states-2023-10-18/import-record.toml data/imported/iaea-livechart-ground-states-2023-10-18 ground_states.csv data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
 cargo run -p sim-cli -- decay scenario.toml --database data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
 cargo run -p sim-cli -- curate equilibrium-m3 data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml data/imported/chnosz-v2.3.0-obigt-organic-aq data/generated/damalab-m3-aqueous-davies-25c/pack.json
+cargo run -p sim-cli -- curate m4-agcl data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json data/generated/damalab-m4-agcl-davies-25c/pack.json
 cargo run -p sim-cli -- equilibrium scenario.toml --database data/generated/damalab-m3-aqueous-davies-25c/pack.json
 cargo run -p sim-cli -- schema > schema/data-pack.schema.json
 cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
@@ -147,20 +148,26 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v4):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v5):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
   `nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`,
-  `iaea-livechart-ground-states-2023-10-18/pack.json`). Schema v4 adds an
+  `iaea-livechart-ground-states-2023-10-18/pack.json`). Schema v5 adds an
   optional solver-ready `equilibrium` block while retaining the source-faithful
   record types. Values and tokens are preserved from the source text; every
   source-model record has source id, source line, and accuracy `unknown` (the
   raw files do not state per-record accuracy). COD remains deferred; other
   IAEA endpoints remain on hold.
 - **M2:** `sim-core::decay` implements a Bateman-equation solver via matrix
-  exponential (uniformization + scaling/squaring with double-double
+  exponential (uniformization + scaling/squaring with quad-double
   arithmetic) supporting branching and widely separated/near-equal half-lives.
+  Rate ratios below 1e-48 return an explicit stiffness error; unmodelled
+  branches are routed through an explicit sink compartment; every solve checks
+  atom conservation (`tracked + sink = initial` within 1e-10 relative) and
+  returns an error if violated. Stiff analytic Bateman tests use expected
+  values generated independently by `scripts/decay_bateman_reference.py`
+  (Python stdlib Decimal, 120 digits).
   `sim-cli` builds decay networks from the imported IAEA ground-state pack and
   runs `<scenario.toml|json>` files with `damalab-cli decay` (atom inventories,
   activities, conservation/sink accounting, warnings, and source/model
@@ -217,12 +224,40 @@ local Android debug keystore; no release keystore is committed.
   - The chemist-facing review packet (models, assumptions, ranges, gaps,
     validation evidence and questions) is
     [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md).
+- **M4 (in progress — precipitation stage):**
+  - Schema v5 adds optional pure solid phase records (`equilibrium.phases`:
+    formula, aqueous `lhs`/`rhs` dissolution reaction, `log10 K(T)` model,
+    source/uncertainty/accuracy). All generated packs were regenerated at v5.
+  - `sim-core::equilibrium` adds active-set solid phase equilibrium:
+    appearance when `log10(IAP/K) > 1e-8` log units, removal when a present
+    phase falls below `1e-12` mol, solid mass balances, saturation indices,
+    phase-equilibrium residuals, and relative Gibbs energy including solids.
+    Initial solids may dissolve. Element/charge conservation and active-set
+    convergence are reported. Existing M3 tests remain green.
+  - Curated M4 pack: `data/generated/damalab-m4-agcl-davies-25c/pack.json`
+    (`damalab-cli curate m4-agcl` from the approved `wateq4f.dat` source
+    pack): aqueous H+/OH-, Ag+, Na+, Cl-, NO3-, AgCl(aq), AgCl2-, AgCl3-2,
+    AgCl4-3, AgNO3, AgOH, Ag(OH)2-, plus the Cerargyrite (AgCl) phase
+    (`AgCl = Ag+ + Cl-`, `log10 K = -9.75`, wateq4f.dat line 3046).
+    Source `-gamma` parameters are not used; Davies is applied to all ions
+    (documented; PHREEQC cross-check uses stock extended Debye-Huckel for
+    inorganic ions).
+  - **AgNO3 + NaCl check passes:** mixing 0.001 mol/kgw each of AgNO3 and NaCl
+    gives **9.858434e-4 mol** AgCl precipitated vs PHREEQC 3.8.6-17100
+    **9.858414e-4 mol** (difference ~0.0002%, acceptance tolerance 2% on
+    amount). PHREEQC reference input/output are stored under
+    `docs/reference/m4-phreeqc/`; test in `crates/sim-cli/tests/m4_reference.rs`.
+    Initial-solid dissolution, undersaturated complete dissolution, pure-water
+    absence, and element/charge conservation tests pass.
+  - Remaining M4 work (not yet implemented): gases, redox with disabled-couple
+    metadata, heat/enthalpy, gas/redox/heat PHREEQC comparisons, and expanded
+    GUI support for phase results.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
 - **Not yet implemented:** temperature-dependent Davies `A` and validated
-  >25 °C ranges; Pitzer activity; precipitation, gases, redox, heat (M4);
-  kinetics (M5); full 2D bench (M6); data packs/scripting (M7). M3 output
-  accuracy is `unknown` because upstream PHREEQC and CHNOSZ records carry no
-  per-record accuracy labels.
+  >25 °C ranges; Pitzer activity; M4 gases, redox and heat; kinetics (M5);
+  full 2D bench (M6); data packs/scripting (M7). M3/M4 output accuracy is
+  `unknown` because upstream PHREEQC and CHNOSZ records carry no per-record
+  accuracy labels.

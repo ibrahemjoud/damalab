@@ -2,13 +2,24 @@
 //!
 //! The solver propagates atom inventories through a branching decay network
 //! using the matrix exponential of the decay generator. The exponential is
-//! evaluated with uniformization (Poisson series) plus scaling and squaring,
-//! using double-double arithmetic internally so that widely separated decay
-//! constants (for example a long-lived parent with a microsecond daughter)
-//! retain the slow parent's decay accurately.
+//! evaluated with uniformization (Poisson series) plus scaling and squaring in
+//! quad-double precision (four non-overlapping f64 components) so that widely
+//! separated decay constants retain the slow parent's decay accurately.
+//! Rate ratios below the documented quad-double stiffness limit return an
+//! explicit error instead of an inaccurate result. Unmodelled branches are
+//! routed through an explicit absorbing sink compartment and every solve is
+//! checked for atom conservation before returning.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
+
+/// Minimum supported ratio of the smallest non-zero decay constant to the
+/// largest in the reachable network. Ratios below this are rejected rather
+/// than evaluated with insufficient precision.
+pub const MIN_DECAY_RATE_RATIO: f64 = 1.0e-48;
+
+/// Relative tolerance for the post-solve atom-conservation check.
+pub const CONSERVATION_RELATIVE_TOLERANCE: f64 = 1.0e-10;
 
 /// Identity of a ground-state nuclide.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -82,6 +93,9 @@ pub struct DecayState {
     pub initial_atoms: f64,
     /// Tracked atom amounts by nuclide after decay.
     pub atoms: BTreeMap<NuclideId, f64>,
+    /// Atoms routed to explicit unmodelled sinks (spontaneous fission,
+    /// unsupported modes, or missing branch fractions).
+    pub unmodelled_sink_atoms: f64,
 }
 
 impl DecayState {
@@ -91,12 +105,10 @@ impl DecayState {
         self.atoms.values().sum()
     }
 
-    /// Atoms removed from the tracked network through unmodelled sinks,
-    /// plus any small numerical conservation residual.
+    /// Atoms removed from the tracked network through unmodelled sinks.
     #[must_use]
     pub fn sink_atoms(&self) -> f64 {
-        let difference = self.initial_atoms - self.total_atoms();
-        if difference > 0.0 { difference } else { 0.0 }
+        self.unmodelled_sink_atoms
     }
 }
 
@@ -146,6 +158,24 @@ pub enum DecayError {
     },
     /// Invalid elapsed time.
     InvalidTime(f64),
+    /// Decay-rate ratio is below the supported quad-double precision limit.
+    StiffnessLimit {
+        /// Smallest/largest non-zero rate ratio requested.
+        rate_ratio: f64,
+        /// Minimum supported ratio.
+        minimum_ratio: f64,
+    },
+    /// Post-solve atom conservation check failed.
+    Conservation {
+        /// Initial total atoms in the tracked network.
+        initial_atoms: f64,
+        /// Final sum of tracked nuclide atoms.
+        tracked_atoms: f64,
+        /// Explicit unmodelled-sink atoms.
+        sink_atoms: f64,
+        /// `tracked + sink - initial`.
+        residual: f64,
+    },
     /// Numerical operation overflowed or could not be represented.
     Numerical(String),
 }
@@ -179,12 +209,79 @@ impl fmt::Display for DecayError {
                 write!(f, "invalid initial amount {value} for nuclide {nuclide}")
             }
             Self::InvalidTime(value) => write!(f, "invalid decay time {value} s"),
+            Self::StiffnessLimit {
+                rate_ratio,
+                minimum_ratio,
+            } => write!(
+                f,
+                "decay rate ratio {rate_ratio:.3e} is below the supported quad-double limit {minimum_ratio:.3e}; refusing to return an inaccurate result"
+            ),
+            Self::Conservation {
+                initial_atoms,
+                tracked_atoms,
+                sink_atoms,
+                residual,
+            } => write!(
+                f,
+                "decay atom conservation check failed: initial {initial_atoms:.12e}, tracked {tracked_atoms:.12e}, sink {sink_atoms:.12e}, residual {residual:.3e}"
+            ),
             Self::Numerical(message) => write!(f, "decay numerical error: {message}"),
         }
     }
 }
 
 impl std::error::Error for DecayError {}
+
+fn finalize_state(
+    initial_atoms: f64,
+    time_seconds: f64,
+    atoms: BTreeMap<NuclideId, f64>,
+    sink_atoms: f64,
+) -> Result<DecayState, DecayError> {
+    if !sink_atoms.is_finite() || sink_atoms < 0.0 {
+        return Err(DecayError::Conservation {
+            initial_atoms,
+            tracked_atoms: f64::NAN,
+            sink_atoms,
+            residual: f64::NAN,
+        });
+    }
+    let mut tracked_atoms = 0.0_f64;
+    for value in atoms.values() {
+        if !value.is_finite() || *value < 0.0 {
+            return Err(DecayError::Numerical(format!(
+                "invalid final atom amount {value}"
+            )));
+        }
+        tracked_atoms += *value;
+        if !tracked_atoms.is_finite() {
+            return Err(DecayError::Numerical(
+                "total final atom amount overflow".to_owned(),
+            ));
+        }
+    }
+    let total = tracked_atoms + sink_atoms;
+    let residual = total - initial_atoms;
+    let tolerance = if initial_atoms == 0.0 {
+        0.0
+    } else {
+        initial_atoms.abs() * CONSERVATION_RELATIVE_TOLERANCE
+    };
+    if !total.is_finite() || residual.abs() > tolerance {
+        return Err(DecayError::Conservation {
+            initial_atoms,
+            tracked_atoms,
+            sink_atoms,
+            residual,
+        });
+    }
+    Ok(DecayState {
+        time_seconds,
+        initial_atoms,
+        atoms,
+        unmodelled_sink_atoms: sink_atoms,
+    })
+}
 
 /// A validated collection of nuclides and their decay branches.
 #[derive(Debug, Clone, PartialEq)]
@@ -313,11 +410,7 @@ impl DecayNetwork {
                 .into_iter()
                 .filter(|(_, value)| *value > 0.0)
                 .collect();
-            return Ok(DecayState {
-                time_seconds,
-                initial_atoms,
-                atoms,
-            });
+            return finalize_state(initial_atoms, time_seconds, atoms, 0.0);
         }
 
         // Reachable sub-network from initial nuclides.
@@ -383,10 +476,18 @@ impl DecayNetwork {
                 .filter(|(_, value)| *value > 0.0)
                 .map(|(&global, value)| (self.nuclides[global].id, value))
                 .collect();
-            return Ok(DecayState {
-                time_seconds,
-                initial_atoms,
-                atoms,
+            return finalize_state(initial_atoms, time_seconds, atoms, 0.0);
+        }
+        let min_nonzero_lambda = lambdas
+            .iter()
+            .copied()
+            .filter(|value| *value > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        let rate_ratio = min_nonzero_lambda / lambda_max;
+        if !rate_ratio.is_finite() || rate_ratio < MIN_DECAY_RATE_RATIO {
+            return Err(DecayError::StiffnessLimit {
+                rate_ratio,
+                minimum_ratio: MIN_DECAY_RATE_RATIO,
             });
         }
         let x = lambda_max * time_seconds;
@@ -419,13 +520,27 @@ impl DecayNetwork {
             ));
         }
 
-        // Build P = I + Q*tau/mu (column-stochastic/sub-stochastic).
-        let mut p = vec![DD::ZERO; n * n];
+        // Build the column-stochastic transition matrix P for one uniformization
+        // step: I + Q*tau/mu. An extra absorbing compartment collects every
+        // unmodelled branch and any missing branch fraction, so columns sum to
+        // exactly one (up to quad-double rounding) and conservation can be
+        // checked explicitly.
+        let matrix_n = n + 1;
+        let sink_index = n;
+        let mut p = vec![QD::ZERO; matrix_n * matrix_n];
         for (local_j, &global_j) in global_positions.iter().enumerate() {
             let nuclide = &self.nuclides[global_j];
-            let ratio = lambdas[local_j] / lambda_max;
-            let mut supported_sum = DD::ZERO;
+            let ratio_f64 = lambdas[local_j] / lambda_max;
+            let ratio = QD::from_f64(ratio_f64);
+            let branch_sum: f64 = nuclide.branches.iter().map(|branch| branch.fraction).sum();
+            let normalization = if branch_sum > 1.0 {
+                1.0 / branch_sum
+            } else {
+                1.0
+            };
+            let mut sink_fraction = 0.0_f64;
             for branch in &nuclide.branches {
+                let fraction = branch.fraction * normalization;
                 if let Some(daughter) = branch.daughter {
                     let global_d =
                         *self
@@ -438,26 +553,30 @@ impl DecayNetwork {
                     let local_d = local_of_global[global_d].ok_or_else(|| {
                         DecayError::Numerical("reachable daughter missing locally".to_owned())
                     })?;
-                    let fraction = DD::from_f64(branch.fraction);
-                    supported_sum = supported_sum.add(fraction);
-                    let value = DD::from_f64(ratio).mul(fraction);
-                    let position = local_d * n + local_j;
-                    p[position] = p[position].add(value);
+                    let probability = ratio.mul(QD::from_f64(fraction));
+                    let position = local_d * matrix_n + local_j;
+                    p[position] = p[position].add(probability);
+                } else {
+                    sink_fraction += fraction;
                 }
             }
-            // Absorb any tiny rounding excess over 1 in supported branch sums
-            // so the transition matrix column cannot grow above one.
-            let effective_total = if supported_sum.to_f64() > 1.0 {
-                supported_sum
-            } else {
-                DD::ONE
-            };
-            p[local_j * n + local_j] = DD::ONE.sub(DD::from_f64(ratio).mul(effective_total));
+            if branch_sum < 1.0 {
+                sink_fraction += 1.0 - branch_sum;
+            }
+            if sink_fraction > 0.0 {
+                let position = sink_index * matrix_n + local_j;
+                p[position] = p[position].add(ratio.mul(QD::from_f64(sink_fraction)));
+            }
+            let diagonal = QD::ONE.sub(ratio);
+            let position = local_j * matrix_n + local_j;
+            p[position] = p[position].add(diagonal);
         }
+        // Absorbing sink state: once an atom enters, it remains there.
+        p[sink_index * matrix_n + sink_index] = QD::ONE;
 
         // exp(Q*tau) = exp(-mu) * sum_k mu^k/k! * P^k.
-        // Poisson weights are normalized in double-double so column sums do
-        // not drift above one before repeated squaring.
+        // The f64 Poisson weights are normalized in quad-double so their sum is
+        // exactly one before the matrix exponential is formed.
         let mut weights = Vec::new();
         let mut weight_f64 = (-mu).exp();
         let mut k = 0u32;
@@ -475,18 +594,18 @@ impl DecayNetwork {
                 break;
             }
         }
-        let mut weight_dd: Vec<DD> = weights.into_iter().map(DD::from_f64).collect();
-        let weight_sum = weight_dd
+        let mut weight_qd: Vec<QD> = weights.into_iter().map(QD::from_f64).collect();
+        let weight_sum = weight_qd
             .iter()
             .copied()
-            .fold(DD::ZERO, |accumulator, weight| accumulator.add(weight));
-        let residual = DD::ONE.sub(weight_sum);
-        if let Some(first) = weight_dd.first_mut() {
+            .fold(QD::ZERO, |accumulator, weight| accumulator.add(weight));
+        let residual = QD::ONE.sub(weight_sum);
+        if let Some(first) = weight_qd.first_mut() {
             *first = first.add(residual);
         }
-        let mut transition = vec![DD::ZERO; n * n];
-        let mut power = identity_dd(n);
-        for weight in weight_dd {
+        let mut transition = vec![QD::ZERO; matrix_n * matrix_n];
+        let mut power = identity_qd(matrix_n);
+        for weight in weight_qd {
             if !weight.is_zero() {
                 for (slot, value) in transition.iter_mut().zip(power.iter()) {
                     if !value.is_zero() {
@@ -494,19 +613,21 @@ impl DecayNetwork {
                     }
                 }
             }
-            power = mat_mul(&power, &p, n);
+            power = mat_mul(&power, &p, matrix_n);
         }
         for _ in 0..steps {
-            transition = mat_mul(&transition, &transition, n);
+            transition = mat_mul(&transition, &transition, matrix_n);
         }
 
+        let mut initial_extended = initial_local.clone();
+        initial_extended.push(0.0);
         let mut atoms = BTreeMap::new();
         for (row, &global) in global_positions.iter().enumerate() {
-            let mut value = DD::ZERO;
-            for (column, &initial_value) in initial_local.iter().enumerate() {
+            let mut value = QD::ZERO;
+            for (column, &initial_value) in initial_extended.iter().enumerate() {
                 if initial_value != 0.0 {
-                    value =
-                        value.add(transition[row * n + column].mul(DD::from_f64(initial_value)));
+                    value = value
+                        .add(transition[row * matrix_n + column].mul(QD::from_f64(initial_value)));
                 }
             }
             let amount = value.to_f64();
@@ -520,64 +641,30 @@ impl DecayNetwork {
                 atoms.insert(self.nuclides[global].id, amount);
             }
         }
-        Ok(DecayState {
-            time_seconds,
-            initial_atoms,
-            atoms,
-        })
+        let mut sink_value = QD::ZERO;
+        for (column, &initial_value) in initial_extended.iter().enumerate() {
+            if initial_value != 0.0 {
+                sink_value = sink_value.add(
+                    transition[sink_index * matrix_n + column].mul(QD::from_f64(initial_value)),
+                );
+            }
+        }
+        let sink_atoms = sink_value.to_f64();
+        if !sink_atoms.is_finite() || sink_atoms < 0.0 {
+            return Err(DecayError::Numerical(format!(
+                "non-finite or negative sink result {sink_atoms}"
+            )));
+        }
+        finalize_state(initial_atoms, time_seconds, atoms, sink_atoms)
     }
 }
 
-// Double-double arithmetic for accurate matrix exponential when decay
-// constants span many orders of magnitude (the slow parent's per-step decay
-// probability can be far below f64 epsilon).
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-struct DD {
-    hi: f64,
-    lo: f64,
-}
-
-impl DD {
-    const ZERO: Self = Self { hi: 0.0, lo: 0.0 };
-    const ONE: Self = Self { hi: 1.0, lo: 0.0 };
-
-    fn from_f64(value: f64) -> Self {
-        Self { hi: value, lo: 0.0 }
-    }
-
-    fn is_zero(self) -> bool {
-        self.hi == 0.0 && self.lo == 0.0
-    }
-
-    fn to_f64(self) -> f64 {
-        self.hi + self.lo
-    }
-
-    fn normalize(hi: f64, lo: f64) -> Self {
-        let (sum, error) = two_sum(hi, lo);
-        Self { hi: sum, lo: error }
-    }
-
-    fn add(self, other: Self) -> Self {
-        let (sum, error) = two_sum(self.hi, other.hi);
-        let low = error + self.lo + other.lo;
-        Self::normalize(sum, low)
-    }
-
-    fn sub(self, other: Self) -> Self {
-        self.add(Self {
-            hi: -other.hi,
-            lo: -other.lo,
-        })
-    }
-
-    fn mul(self, other: Self) -> Self {
-        let product = self.hi * other.hi;
-        let error = self.hi.mul_add(other.hi, -product) + self.hi * other.lo + self.lo * other.hi;
-        Self::normalize(product, error)
-    }
-}
-
+// Quad-double arithmetic (four non-overlapping f64 components) for accurate
+// matrix exponential when decay constants span many orders of magnitude. A
+// slow parent's per-step decay probability can be far below plain f64 or
+// double-double epsilon; the four-component expansion retains differences
+// down to roughly 1e-64 relative, with the supported stiffness bound enforced
+// by the solver.
 fn two_sum(a: f64, b: f64) -> (f64, f64) {
     let sum = a + b;
     let b_virtual = sum - a;
@@ -585,16 +672,149 @@ fn two_sum(a: f64, b: f64) -> (f64, f64) {
     (sum, error)
 }
 
-fn identity_dd(n: usize) -> Vec<DD> {
-    let mut matrix = vec![DD::ZERO; n * n];
+fn two_prod(a: f64, b: f64) -> (f64, f64) {
+    let product = a * b;
+    let error = a.mul_add(b, -product);
+    (product, error)
+}
+
+/// Build a normalized quad-double from a list of finite f64 terms by exact
+/// grow-expansion accumulation and compression of the largest four components.
+fn qd_from_terms(terms: &mut [f64]) -> QD {
+    terms.sort_by(|left, right| left.abs().total_cmp(&right.abs()));
+    let mut expansion = [0.0_f64; 32];
+    let mut length = 0usize;
+    for &term in terms.iter() {
+        if term == 0.0 {
+            continue;
+        }
+        let mut carry = term;
+        for slot in expansion.iter_mut().take(length) {
+            let (sum, error) = two_sum(carry, *slot);
+            *slot = error;
+            carry = sum;
+        }
+        expansion[length] = carry;
+        length += 1;
+    }
+    if length == 0 {
+        return QD::ZERO;
+    }
+    // Remove zero components and compress the expansion in place.
+    let mut compact = 0usize;
+    for index in 0..length {
+        if expansion[index] != 0.0 {
+            expansion[compact] = expansion[index];
+            compact += 1;
+        }
+    }
+    if compact == 0 {
+        return QD::ZERO;
+    }
+    let mut bottom = compact - 1;
+    let mut q = expansion[compact - 1];
+    for index in (0..compact - 1).rev() {
+        let (sum, error) = two_sum(q, expansion[index]);
+        if error != 0.0 {
+            expansion[bottom] = sum;
+            bottom -= 1;
+            q = error;
+        } else {
+            q = sum;
+        }
+    }
+    expansion[bottom] = q;
+    let available = compact - bottom;
+    let take = available.min(4);
+    let start = compact - take;
+    let mut components = [0.0_f64; 4];
+    for index in 0..take {
+        components[4 - take + index] = expansion[start + index];
+    }
+    QD { c: components }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct QD {
+    /// Four components in ascending significance order (`c[3]` is largest).
+    c: [f64; 4],
+}
+
+impl QD {
+    const ZERO: Self = Self { c: [0.0; 4] };
+    const ONE: Self = Self {
+        c: [0.0, 0.0, 0.0, 1.0],
+    };
+
+    fn from_f64(value: f64) -> Self {
+        Self {
+            c: [0.0, 0.0, 0.0, value],
+        }
+    }
+
+    fn is_zero(self) -> bool {
+        self.c.iter().all(|value| *value == 0.0)
+    }
+
+    fn to_f64(self) -> f64 {
+        self.c[3] + (self.c[2] + (self.c[1] + self.c[0]))
+    }
+
+    fn add(self, other: Self) -> Self {
+        let mut terms = [0.0_f64; 8];
+        let mut count = 0usize;
+        for value in self.c.into_iter().chain(other.c) {
+            if value != 0.0 {
+                terms[count] = value;
+                count += 1;
+            }
+        }
+        qd_from_terms(&mut terms[..count])
+    }
+
+    fn sub(self, other: Self) -> Self {
+        let negated = Self {
+            c: [-other.c[0], -other.c[1], -other.c[2], -other.c[3]],
+        };
+        self.add(negated)
+    }
+
+    fn mul(self, other: Self) -> Self {
+        let mut terms = [0.0_f64; 32];
+        let mut count = 0usize;
+        for left in self.c {
+            if left == 0.0 {
+                continue;
+            }
+            for right in other.c {
+                if right == 0.0 {
+                    continue;
+                }
+                let (product, error) = two_prod(left, right);
+                if product != 0.0 {
+                    terms[count] = product;
+                    count += 1;
+                }
+                if error != 0.0 {
+                    terms[count] = error;
+                    count += 1;
+                }
+            }
+        }
+        qd_from_terms(&mut terms[..count])
+    }
+}
+
+fn identity_qd(n: usize) -> Vec<QD> {
+    let mut matrix = vec![QD::ZERO; n * n];
     for index in 0..n {
-        matrix[index * n + index] = DD::ONE;
+        matrix[index * n + index] = QD::ONE;
     }
     matrix
 }
 
-fn mat_mul(a: &[DD], b: &[DD], n: usize) -> Vec<DD> {
-    let mut result = vec![DD::ZERO; n * n];
+fn mat_mul(a: &[QD], b: &[QD], n: usize) -> Vec<QD> {
+    let mut result = vec![QD::ZERO; n * n];
     for i in 0..n {
         for k in 0..n {
             let aik = a[i * n + k];
@@ -671,7 +891,7 @@ pub fn daughter_from_mode(z: u16, n: u16, mode: &str) -> Option<NuclideId> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::excessive_precision)]
 
     use super::*;
 
@@ -860,5 +1080,223 @@ mod tests {
             Some(NuclideId::new(83, 125))
         );
         assert_eq!(daughter_from_mode(92, 146, "SF"), None);
+    }
+
+    fn assert_relative(got: f64, expected: f64, tolerance: f64, label: &str) {
+        assert!(got.is_finite(), "{label}: non-finite {got}");
+        let error = (got - expected).abs();
+        let scale = expected.abs().max(1.0e-300);
+        assert!(
+            error / scale <= tolerance,
+            "{label}: got {got:.17e}, expected {expected:.17e}, relative error {:.3e}",
+            error / scale
+        );
+    }
+
+    // Values below come from scripts/decay_bateman_reference.py, which uses
+    // Python's standard-library Decimal at 120-digit precision and independent
+    // closed-form two-step Bateman formulas.
+    #[test]
+    fn moderate_two_step_matches_arbitrary_precision_bateman() {
+        let a = NuclideId::new(1, 0);
+        let b = NuclideId::new(2, 0);
+        let c = NuclideId::new(3, 0);
+        let network = DecayNetwork::new(vec![
+            nuclide((1, 0), "A", Some(10.0), vec![branch(Some(b), 1.0, "B-")]),
+            nuclide((2, 0), "B", Some(3.0), vec![branch(Some(c), 1.0, "B-")]),
+            nuclide((3, 0), "C", None, Vec::new()),
+        ])
+        .unwrap();
+        let state = network.solve(&[(a, 1.0e6)], 5.0).unwrap();
+        assert_relative(
+            state.atoms[&a],
+            7.071067811865475244008443621048e5,
+            1.0e-10,
+            "A",
+        );
+        assert_relative(
+            state.atoms[&b],
+            1.680542223054982428038750186937e5,
+            1.0e-10,
+            "B",
+        );
+        assert_relative(
+            state.atoms[&c],
+            1.248389965079542327952806192015e5,
+            1.0e-10,
+            "C",
+        );
+        assert_eq!(state.sink_atoms(), 0.0);
+    }
+
+    fn stiff_network(half_life_daughter: f64) -> (DecayNetwork, NuclideId, NuclideId, NuclideId) {
+        let a = NuclideId::new(92, 146);
+        let b = NuclideId::new(90, 144);
+        let c = NuclideId::new(88, 142);
+        let parent_half_life = 4.5e9 * 365.25 * 86_400.0;
+        let network = DecayNetwork::new(vec![
+            nuclide(
+                (92, 146),
+                "SlowParent",
+                Some(parent_half_life),
+                vec![branch(Some(b), 1.0, "A")],
+            ),
+            nuclide(
+                (90, 144),
+                "FastDaughter",
+                Some(half_life_daughter),
+                vec![branch(Some(c), 1.0, "A")],
+            ),
+            nuclide((88, 142), "Stable", None, Vec::new()),
+        ])
+        .unwrap();
+        (network, a, b, c)
+    }
+
+    #[test]
+    fn stiff_chain_1e_12_daughter_matches_arbitrary_precision_bateman() {
+        let (network, a, b, c) = stiff_network(1.0e-12);
+        let parent_half_life = 4.5e9 * 365.25 * 86_400.0;
+        let state = network.solve(&[(a, 1.0e6)], parent_half_life).unwrap();
+        assert_relative(
+            state.atoms[&a],
+            5.000000000000000000000000000000e5,
+            1.0e-10,
+            "A",
+        );
+        assert_relative(
+            state.atoms[&b],
+            3.520898646003216693002988538796e-24,
+            1.0e-10,
+            "B",
+        );
+        assert_relative(
+            state.atoms[&c],
+            5.000000000000000000000000000000e5,
+            1.0e-10,
+            "C",
+        );
+        assert_eq!(state.sink_atoms(), 0.0);
+        assert!(state.total_atoms() <= 1.0e6);
+    }
+
+    #[test]
+    fn stiff_chain_1e_22_daughter_matches_arbitrary_precision_bateman() {
+        let (network, a, b, c) = stiff_network(1.0e-22);
+        let parent_half_life = 4.5e9 * 365.25 * 86_400.0;
+        let state = network.solve(&[(a, 1.0e6)], parent_half_life).unwrap();
+        assert_relative(
+            state.atoms[&a],
+            5.000000000000000000000000000000e5,
+            1.0e-10,
+            "A",
+        );
+        assert_relative(
+            state.atoms[&b],
+            3.520898646003216693002988538771e-34,
+            1.0e-10,
+            "B",
+        );
+        assert_relative(
+            state.atoms[&c],
+            5.000000000000000000000000000000e5,
+            1.0e-10,
+            "C",
+        );
+        assert_eq!(state.sink_atoms(), 0.0);
+        assert!(
+            state
+                .atoms
+                .values()
+                .all(|value| value.is_finite() && *value >= 0.0)
+        );
+        assert!(state.total_atoms() <= 1.0e6);
+    }
+
+    #[test]
+    fn stiff_branching_with_sink_matches_arbitrary_precision_bateman() {
+        let a = NuclideId::new(92, 146);
+        let b = NuclideId::new(90, 144);
+        let c = NuclideId::new(88, 142);
+        let parent_half_life = 4.5e9 * 365.25 * 86_400.0;
+        let network = DecayNetwork::new(vec![
+            nuclide(
+                (92, 146),
+                "SlowParent",
+                Some(parent_half_life),
+                vec![branch(Some(b), 0.6, "A"), branch(None, 0.4, "SF")],
+            ),
+            nuclide(
+                (90, 144),
+                "FastDaughter",
+                Some(1.0e-22),
+                vec![branch(Some(c), 1.0, "A")],
+            ),
+            nuclide((88, 142), "Stable", None, Vec::new()),
+        ])
+        .unwrap();
+        let state = network.solve(&[(a, 1.0e6)], parent_half_life).unwrap();
+        assert_relative(
+            state.atoms[&a],
+            5.000000000000000000000000000000e5,
+            1.0e-10,
+            "A",
+        );
+        assert_relative(
+            state.atoms[&b],
+            2.112539187601930015801793123262e-34,
+            1.0e-10,
+            "B",
+        );
+        assert_relative(
+            state.atoms[&c],
+            3.000000000000000000000000000000e5,
+            1.0e-10,
+            "C",
+        );
+        assert_relative(
+            state.sink_atoms(),
+            2.000000000000000000000000000000e5,
+            1.0e-10,
+            "sink",
+        );
+        let total = state.total_atoms() + state.sink_atoms();
+        assert!((total - 1.0e6).abs() <= 1.0e-10 * 1.0e6);
+    }
+
+    #[test]
+    fn stiffness_below_supported_limit_returns_explicit_error() {
+        let (network, a, _, _) = stiff_network(1.0e-60);
+        let parent_half_life = 4.5e9 * 365.25 * 86_400.0;
+        let error = network.solve(&[(a, 1.0e6)], parent_half_life).unwrap_err();
+        assert!(
+            matches!(error, DecayError::StiffnessLimit { .. }),
+            "{error}"
+        );
+        let message = error.to_string();
+        assert!(message.contains("quad-double"), "{message}");
+        assert!(
+            message.contains("refusing to return an inaccurate result"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn finalize_state_rejects_created_or_negative_atoms() {
+        let id = NuclideId::new(1, 0);
+        let mut atoms = BTreeMap::new();
+        atoms.insert(id, 1.0e6 + 1.0);
+        let error = finalize_state(1.0e6, 1.0, atoms, 0.0).unwrap_err();
+        assert!(matches!(error, DecayError::Conservation { .. }), "{error}");
+
+        let mut atoms = BTreeMap::new();
+        atoms.insert(id, 9.0e5);
+        let error = finalize_state(1.0e6, 1.0, atoms, 2.0e5).unwrap_err();
+        assert!(matches!(error, DecayError::Conservation { .. }), "{error}");
+
+        let mut atoms = BTreeMap::new();
+        atoms.insert(id, 9.0e5);
+        let state = finalize_state(1.0e6, 1.0, atoms, 1.0e5).unwrap();
+        assert_eq!(state.sink_atoms(), 1.0e5);
     }
 }

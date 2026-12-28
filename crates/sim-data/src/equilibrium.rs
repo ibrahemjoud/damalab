@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use sim_core::AccuracyLabel as CoreAccuracyLabel;
 use sim_core::equilibrium::{
     ActivityModel, AqueousModel, AqueousSpecies, DaviesActivity, EquilibriumInput,
-    GAS_CONSTANT_J_PER_MOL_K, Log10KModel, ReactionEquilibrium,
+    GAS_CONSTANT_J_PER_MOL_K, Log10KModel, ReactionEquilibrium, SolidPhase,
 };
 
 use crate::chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
@@ -18,9 +18,10 @@ use crate::models::{
 };
 use crate::schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumLogKRecord, EquilibriumModel,
-    EquilibriumValue, Log10KModelRecord, Origin, PackMetadata, Phase, REFERENCE_PRESSURE_PA,
-    REFERENCE_TEMPERATURE_K, ReactionRecord, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
-    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
+    EquilibriumPhaseRecord, EquilibriumValue, Log10KModelRecord, Origin, PackMetadata, Phase,
+    REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord, ReferenceState,
+    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
+    Uncertainty, WaterActivityModelRecord,
 };
 use crate::units::Unit;
 use crate::validate::{validate_import_record, validate_pack};
@@ -83,6 +84,18 @@ pub fn build_aqueous_input(
     water_mass_kg: f64,
     additions: &[(String, f64)],
 ) -> Result<EquilibriumInput, String> {
+    build_aqueous_input_with_solids(temperature_k, pressure_pa, water_mass_kg, additions, &[])
+}
+
+/// Convert neutral reagent additions and optional initial solid amounts into
+/// a solver input.
+pub fn build_aqueous_input_with_solids(
+    temperature_k: f64,
+    pressure_pa: f64,
+    water_mass_kg: f64,
+    additions: &[(String, f64)],
+    initial_solids: &[(String, f64)],
+) -> Result<EquilibriumInput, String> {
     let mut added_elements_mol: BTreeMap<String, f64> = BTreeMap::new();
     for (index, (formula_text, amount_mol)) in additions.iter().enumerate() {
         if !amount_mol.is_finite() || *amount_mol < 0.0 {
@@ -106,15 +119,44 @@ pub fn build_aqueous_input(
             *added_elements_mol.entry(symbol.to_owned()).or_insert(0.0) += contribution;
         }
     }
+    let mut initial_solids_mol = BTreeMap::new();
+    for (index, (phase, amount_mol)) in initial_solids.iter().enumerate() {
+        if phase.trim().is_empty() {
+            return Err(format!("initial solid {index} phase id must not be empty"));
+        }
+        if !amount_mol.is_finite() || *amount_mol < 0.0 {
+            return Err(format!(
+                "initial solid {index} amount must be finite and non-negative"
+            ));
+        }
+        *initial_solids_mol.entry(phase.clone()).or_insert(0.0) += *amount_mol;
+    }
     Ok(EquilibriumInput {
         temperature_k,
         pressure_pa,
         water_mass_kg,
         added_elements_mol,
+        initial_solids_mol,
     })
 }
 
-/// Build a validated core equilibrium model from a schema v4 data pack.
+fn convert_log10_k_model(model: &Log10KModelRecord) -> Log10KModel {
+    match model {
+        Log10KModelRecord::Constant { log10_k } => Log10KModel::Constant(*log10_k),
+        Log10KModelRecord::VanTHoff {
+            log10_k_298,
+            delta_h_j_per_mol,
+        } => Log10KModel::VanTHoff {
+            log10_k_298: *log10_k_298,
+            delta_h_j_per_mol: *delta_h_j_per_mol,
+        },
+        Log10KModelRecord::Analytical { coefficients } => Log10KModel::Analytical {
+            coefficients: coefficients.clone(),
+        },
+    }
+}
+
+/// Build a validated core equilibrium model from a schema v5 data pack.
 pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, String> {
     let report = validate_pack(pack);
     if !report.is_ok() {
@@ -173,19 +215,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         let log_k_record = log_k_by_reaction
             .get(reaction.id.as_str())
             .ok_or_else(|| format!("missing logK model for reaction `{}`", reaction.id))?;
-        let log10_k = match &log_k_record.model {
-            Log10KModelRecord::Constant { log10_k } => Log10KModel::Constant(*log10_k),
-            Log10KModelRecord::VanTHoff {
-                log10_k_298,
-                delta_h_j_per_mol,
-            } => Log10KModel::VanTHoff {
-                log10_k_298: *log10_k_298,
-                delta_h_j_per_mol: *delta_h_j_per_mol,
-            },
-            Log10KModelRecord::Analytical { coefficients } => Log10KModel::Analytical {
-                coefficients: coefficients.clone(),
-            },
-        };
+        let log10_k = convert_log10_k_model(&log_k_record.model);
         let temperature_range = match log_k_record.temperature_range {
             TemperatureRange::Valid { min_k, max_k } => (min_k, max_k),
             TemperatureRange::NotApplicable { .. } => {
@@ -222,6 +252,63 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         model_accuracy = model_accuracy.weakest(accuracy);
         reactions.push(ReactionEquilibrium {
             id: reaction.id.clone(),
+            terms,
+            log10_k,
+            temperature_range,
+            accuracy,
+        });
+    }
+
+    let mut phases = Vec::with_capacity(equilibrium.phases.len());
+    for phase in &equilibrium.phases {
+        let formula = Formula::parse(&phase.formula)
+            .map_err(|error| format!("phase `{}` formula error: {error}", phase.id))?;
+        let mut composition = BTreeMap::new();
+        for (number, count) in formula.iter() {
+            let symbol = element_symbol(number)
+                .ok_or_else(|| format!("invalid atomic number {number} in phase `{}`", phase.id))?;
+            composition.insert(symbol.to_owned(), count);
+        }
+        let log10_k = convert_log10_k_model(&phase.model);
+        let temperature_range = match phase.temperature_range {
+            TemperatureRange::Valid { min_k, max_k } => (min_k, max_k),
+            TemperatureRange::NotApplicable { .. } => {
+                return Err(format!(
+                    "phase `{}` requires a valid temperature range",
+                    phase.id
+                ));
+            }
+        };
+        let mut net: BTreeMap<usize, f64> = BTreeMap::new();
+        for term in &phase.lhs {
+            let index = *species_index.get(term.species.as_str()).ok_or_else(|| {
+                format!(
+                    "phase `{}` references unknown species `{}`",
+                    phase.id, term.species
+                )
+            })?;
+            *net.entry(index).or_insert(0.0) -= term.coefficient;
+        }
+        for term in &phase.rhs {
+            let index = *species_index.get(term.species.as_str()).ok_or_else(|| {
+                format!(
+                    "phase `{}` references unknown species `{}`",
+                    phase.id, term.species
+                )
+            })?;
+            *net.entry(index).or_insert(0.0) += term.coefficient;
+        }
+        let terms: Vec<(usize, f64)> = net
+            .into_iter()
+            .filter(|(_, coefficient)| coefficient.abs() > 1.0e-12)
+            .collect();
+        let accuracy = phase.accuracy.to_core();
+        model_accuracy = model_accuracy.weakest(accuracy);
+        phases.push(SolidPhase {
+            id: phase.id.clone(),
+            name: phase.name.clone(),
+            formula: phase.formula.clone(),
+            composition,
             terms,
             log10_k,
             temperature_range,
@@ -281,6 +368,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         equilibrium.name.clone(),
         species,
         reactions,
+        phases,
         basis_species,
         solvent_index,
         solvent_molar_mass,
@@ -714,6 +802,7 @@ pub fn curate_m3_equilibrium_pack(
         },
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
+        phases: Vec::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range."
             .to_owned(),
         note: Some(
@@ -826,6 +915,490 @@ fn find_chnosz_species<'a>(
         ));
     }
     Ok(record)
+}
+
+/// Build the M4 Ag/AgCl precipitation model from the approved source-faithful
+/// `wateq4f.dat` pack.
+///
+/// Selected species are aqueous H+/OH-, Ag+, Na+, Cl-, NO3-, silver-chloride
+/// and silver-nitrate/hydroxide complexes, plus the Cerargyrite (AgCl) pure
+/// solid phase. Source `-gamma` parameters are deliberately not used: the
+/// curated M4 solver applies the declared Davies activity model to all ions,
+/// and this choice is recorded in the notes.
+pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
+    let report = validate_pack(source_pack);
+    if !report.is_ok() {
+        return Err(format!("source pack is invalid:\n{report}"));
+    }
+    if source_pack.pack.origin != Origin::Generated {
+        return Err("source pack must be a generated source-model pack".to_owned());
+    }
+    let water_record = find_phreeqc_species(source_pack, "H2O = OH- + H+")?;
+    let (phreeqc_source_id, water_line, _water_options) = match water_record {
+        SourceModelRecord::PhreeqcSpecies {
+            source,
+            source_line,
+            options,
+            ..
+        } => (source.clone(), *source_line, options),
+        _ => return Err("internal curation error: expected a PHREEQC species record".to_owned()),
+    };
+    let phreeqc_source = source_pack
+        .sources
+        .iter()
+        .find(|source| source.id == phreeqc_source_id)
+        .cloned()
+        .ok_or_else(|| format!("source `{phreeqc_source_id}` is missing from source pack"))?;
+    if phreeqc_source.origin != Origin::Imported {
+        return Err("selected PHREEQC source must be an imported source".to_owned());
+    }
+
+    let species_source_lines = |reaction: &str| -> Result<u32, String> {
+        match find_phreeqc_species(source_pack, reaction)? {
+            SourceModelRecord::PhreeqcSpecies { source_line, .. } => Ok(*source_line),
+            _ => Err("internal curation error: expected a PHREEQC species record".to_owned()),
+        }
+    };
+    let ag_line = species_source_lines("Ag+ = Ag+")?;
+    let na_line = species_source_lines("Na+ = Na+")?;
+    let cl_line = species_source_lines("Cl- = Cl-")?;
+    let no3_line = species_source_lines("NO3- = NO3-")?;
+    let (h_gfw, h_line) = find_master_gfw(source_pack, "H", "H+")?;
+    let (o_gfw, o_line) = find_master_gfw(source_pack, "O", "H2O")?;
+    let water_molar_mass_kg_per_mol = (2.0 * h_gfw + o_gfw) * 1.0e-3;
+
+    let assumptions_id = "damalab-m4-model-assumptions".to_owned();
+    let assumptions_source = Source {
+        id: assumptions_id.clone(),
+        title: "DamaLab M4 model assumptions (project specification, not an imported dataset)"
+            .to_owned(),
+        version: "m4-1".to_owned(),
+        licence: "GPL-3.0-or-later".to_owned(),
+        accessed: "2026-12-28".to_owned(),
+        origin: Origin::Generated,
+        reference: "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg) and Equilibrium (pure solid unit activity, 1 bar reference)."
+            .to_owned(),
+        attribution: "DamaLab project model assumptions; no third-party dataset values are contained in this source entry."
+            .to_owned(),
+        upstream_version: Some("m4-1".to_owned()),
+        dataset_id: None,
+        url: None,
+        notes: Some(
+            "Used for model-assumption parameters only; imported PHREEQC data retain their own source, licence, and accuracy labels. Source PHREEQC -gamma parameters are not used; Davies is applied to all ions."
+                .to_owned(),
+        ),
+    };
+
+    let species = vec![
+        aqueous_species(
+            "H2O",
+            "Water",
+            "H2O",
+            0,
+            &format!(
+                "PHREEQC wateq4f.dat master species for O (line {o_line}) and solvent H2O (PHREEQC master H line {h_line})."
+            ),
+        ),
+        aqueous_species(
+            "H+",
+            "Hydrogen ion",
+            "H",
+            1,
+            &format!("PHREEQC wateq4f.dat master species H+ line {h_line}; pH = -log10(a_H+)."),
+        ),
+        aqueous_species(
+            "OH-",
+            "Hydroxide ion",
+            "OH",
+            -1,
+            &format!("PHREEQC wateq4f.dat water autoprotolysis product line {water_line}."),
+        ),
+        aqueous_species(
+            "Ag+",
+            "Silver ion",
+            "Ag",
+            1,
+            &format!(
+                "PHREEQC wateq4f.dat solution species Ag+ line {ag_line}; Davies activity applied."
+            ),
+        ),
+        aqueous_species(
+            "Na+",
+            "Sodium ion",
+            "Na",
+            1,
+            &format!(
+                "PHREEQC wateq4f.dat solution species Na+ line {na_line}; source -gamma (4, 0.075) not used; Davies applied."
+            ),
+        ),
+        aqueous_species(
+            "Cl-",
+            "Chloride ion",
+            "Cl",
+            -1,
+            &format!(
+                "PHREEQC wateq4f.dat solution species Cl- line {cl_line}; source -gamma (3.5, 0.015) not used; Davies applied."
+            ),
+        ),
+        aqueous_species(
+            "NO3-",
+            "Nitrate ion",
+            "NO3",
+            -1,
+            &format!(
+                "PHREEQC wateq4f.dat solution species NO3- line {no3_line}; source -gamma (3, 0) not used; Davies applied."
+            ),
+        ),
+        aqueous_species(
+            "AgCl(aq)",
+            "Silver chloride (aqueous)",
+            "AgCl",
+            0,
+            "PHREEQC wateq4f.dat reaction Ag+ + Cl- = AgCl; neutral aqueous complex.",
+        ),
+        aqueous_species(
+            "AgCl2-",
+            "Dichloroargentate(I)",
+            "AgCl2",
+            -1,
+            "PHREEQC wateq4f.dat reaction Ag+ + 2 Cl- = AgCl2-.",
+        ),
+        aqueous_species(
+            "AgCl3-2",
+            "Trichloroargentate(I)",
+            "AgCl3",
+            -2,
+            "PHREEQC wateq4f.dat reaction Ag+ + 3 Cl- = AgCl3-2.",
+        ),
+        aqueous_species(
+            "AgCl4-3",
+            "Tetrachloroargentate(I)",
+            "AgCl4",
+            -3,
+            "PHREEQC wateq4f.dat reaction Ag+ + 4 Cl- = AgCl4-3.",
+        ),
+        aqueous_species(
+            "AgNO3",
+            "Silver nitrate (aqueous)",
+            "AgNO3",
+            0,
+            "PHREEQC wateq4f.dat reaction Ag+ + NO3- = AgNO3.",
+        ),
+        aqueous_species(
+            "AgOH",
+            "Silver hydroxide (aqueous)",
+            "AgOH",
+            0,
+            "PHREEQC wateq4f.dat reaction Ag+ + H2O = AgOH + H+.",
+        ),
+        aqueous_species(
+            "Ag(OH)2-",
+            "Silver dihydroxide anion",
+            "Ag(OH)2",
+            -1,
+            "PHREEQC wateq4f.dat reaction Ag+ + 2 H2O = Ag(OH)2- + 2 H+.",
+        ),
+    ];
+
+    let species_terms = |items: &[(&str, f64)]| -> Vec<StoichiometricTerm> {
+        items
+            .iter()
+            .map(|(id, coefficient)| StoichiometricTerm {
+                species: (*id).to_owned(),
+                coefficient: *coefficient,
+            })
+            .collect()
+    };
+
+    #[allow(clippy::type_complexity)]
+    let reaction_specs: [(&str, &str, &[(&str, f64)], &[(&str, f64)], &str); 8] = [
+        (
+            "water_autoprotolysis",
+            "Water autoprotolysis",
+            &[("H2O", 1.0)],
+            &[("H+", 1.0), ("OH-", 1.0)],
+            "H2O = OH- + H+",
+        ),
+        (
+            "agcl_aqueous",
+            "Aqueous silver chloride complex",
+            &[("Ag+", 1.0), ("Cl-", 1.0)],
+            &[("AgCl(aq)", 1.0)],
+            "Ag+ + Cl- = AgCl",
+        ),
+        (
+            "agcl2_aqueous",
+            "Dichloroargentate(I) formation",
+            &[("Ag+", 1.0), ("Cl-", 2.0)],
+            &[("AgCl2-", 1.0)],
+            "Ag+ + 2 Cl- = AgCl2-",
+        ),
+        (
+            "agcl3_aqueous",
+            "Trichloroargentate(I) formation",
+            &[("Ag+", 1.0), ("Cl-", 3.0)],
+            &[("AgCl3-2", 1.0)],
+            "Ag+ + 3 Cl- = AgCl3-2",
+        ),
+        (
+            "agcl4_aqueous",
+            "Tetrachloroargentate(I) formation",
+            &[("Ag+", 1.0), ("Cl-", 4.0)],
+            &[("AgCl4-3", 1.0)],
+            "Ag+ + 4 Cl- = AgCl4-3",
+        ),
+        (
+            "agno3_aqueous",
+            "Aqueous silver nitrate complex",
+            &[("Ag+", 1.0), ("NO3-", 1.0)],
+            &[("AgNO3", 1.0)],
+            "Ag+ + NO3- = AgNO3",
+        ),
+        (
+            "agoh_aqueous",
+            "Silver hydroxide formation",
+            &[("Ag+", 1.0), ("H2O", 1.0)],
+            &[("AgOH", 1.0), ("H+", 1.0)],
+            "Ag+ + H2O = AgOH + H+",
+        ),
+        (
+            "agoh2_aqueous",
+            "Silver dihydroxide anion formation",
+            &[("Ag+", 1.0), ("H2O", 2.0)],
+            &[("Ag(OH)2-", 1.0), ("H+", 2.0)],
+            "Ag+ + 2 H2O = Ag(OH)2- + 2 H+",
+        ),
+    ];
+
+    let mut reactions = Vec::with_capacity(reaction_specs.len());
+    let mut log_k_models = Vec::with_capacity(reaction_specs.len());
+    for (id, name, lhs, rhs, source_reaction) in reaction_specs {
+        let record = find_phreeqc_species(source_pack, source_reaction)?;
+        let (source, line, options) = match record {
+            SourceModelRecord::PhreeqcSpecies {
+                source,
+                source_line,
+                options,
+                ..
+            } => (source, *source_line, options),
+            _ => {
+                return Err("internal curation error: expected a PHREEQC species record".to_owned());
+            }
+        };
+        if source != &phreeqc_source_id {
+            return Err("selected PHREEQC records come from different sources".to_owned());
+        }
+        let selected = selected_log_k(options, source_reaction)?;
+        let note = format!(
+            "PHREEQC wateq4f.dat line {line}: {}; source reaction `{source_reaction}`. Source -gamma parameters (if any) are not used; Davies is applied.",
+            selected.note
+        );
+        reactions.push(ReactionRecord {
+            id: id.to_owned(),
+            name: Some(name.to_owned()),
+            lhs: species_terms(lhs),
+            rhs: species_terms(rhs),
+            source: phreeqc_source_id.clone(),
+            properties: BTreeMap::new(),
+            note: Some(note),
+        });
+        log_k_models.push(EquilibriumLogKRecord {
+            reaction: id.to_owned(),
+            model: selected.model,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: REFERENCE_TEMPERATURE_K,
+                max_k: REFERENCE_TEMPERATURE_K,
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            source_line: Some(line),
+            note: Some(format!(
+                "{}; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty.",
+                selected.note
+            )),
+        });
+    }
+
+    let phase_record = {
+        let matches: Vec<&SourceModelRecord> = source_pack
+            .source_models
+            .iter()
+            .filter(|record| match record {
+                SourceModelRecord::PhreeqcPhase { name, reaction, .. } => {
+                    name.starts_with("Cerargyrite") && reaction == "AgCl = Ag+ + Cl-"
+                }
+                _ => false,
+            })
+            .collect();
+        match matches.as_slice() {
+            [single] => *single,
+            [] => {
+                return Err(
+                    "source pack does not contain the wateq4f Cerargyrite (AgCl) phase".to_owned(),
+                );
+            }
+            _ => {
+                return Err("source pack contains multiple Cerargyrite (AgCl) records".to_owned());
+            }
+        }
+    };
+    let (phase_source_name, phase_line, phase_options) = match phase_record {
+        SourceModelRecord::PhreeqcPhase {
+            name,
+            source_line,
+            options,
+            ..
+        } => (name.clone(), *source_line, options),
+        _ => {
+            return Err("internal curation error: expected a PHREEQC phase record".to_owned());
+        }
+    };
+    let phase_log_k = selected_log_k(phase_options, "AgCl = Ag+ + Cl-")?;
+    let phase_id = "cerargyrite".to_owned();
+    let phase = EquilibriumPhaseRecord {
+        id: phase_id.clone(),
+        name: "Cerargyrite (AgCl)".to_owned(),
+        formula: "AgCl".to_owned(),
+        lhs: Vec::new(),
+        rhs: species_terms(&[("Ag+", 1.0), ("Cl-", 1.0)]),
+        model: phase_log_k.model,
+        uncertainty: Uncertainty::NotStated,
+        temperature_range: TemperatureRange::Valid {
+            min_k: REFERENCE_TEMPERATURE_K,
+            max_k: REFERENCE_TEMPERATURE_K,
+        },
+        source: phreeqc_source_id.clone(),
+        accuracy: AccuracyLabel::Unknown,
+        source_line: Some(phase_line),
+        note: Some(format!(
+            "PHREEQC wateq4f.dat phase `{phase_source_name}` line {phase_line}: AgCl(s) = Ag+ + Cl-; {}; pure solid unit activity; only 298.15 K is validated.",
+            phase_log_k.note
+        )),
+    };
+
+    let equilibrium = EquilibriumModel {
+        id: "m4-agcl-davies-25c".to_owned(),
+        name: "M4 Ag/AgCl precipitation model (Davies, 25 C)".to_owned(),
+        solvent_species: "H2O".to_owned(),
+        solvent_molar_mass: EquilibriumValue {
+            value: water_molar_mass_kg_per_mol,
+            unit: Unit::KilogramPerMole,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::NotApplicable {
+                reason: "Molar mass of H2O is treated as temperature independent for this calculation."
+                    .to_owned(),
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(format!(
+                "Computed as 2*H gfw + O gfw from wateq4f.dat master-species records H={h_gfw} g/mol (line {h_line}) and O={o_gfw} g/mol (line {o_line}); upstream records carry accuracy unknown."
+            )),
+        },
+        basis_species: vec![
+            "H2O".to_owned(),
+            "H+".to_owned(),
+            "Ag+".to_owned(),
+            "Na+".to_owned(),
+            "Cl-".to_owned(),
+            "NO3-".to_owned(),
+        ],
+        activity_model: ActivityModelRecord::Davies {
+            debye_huckel_a: EquilibriumValue {
+                value: 0.509,
+                unit: Unit::Dimensionless,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::Valid {
+                    min_k: REFERENCE_TEMPERATURE_K,
+                    max_k: REFERENCE_TEMPERATURE_K,
+                },
+                source: assumptions_id.clone(),
+                accuracy: AccuracyLabel::Estimated,
+                note: Some(
+                    "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled; source -gamma parameters not used."
+                        .to_owned(),
+                ),
+            },
+            ionic_strength_warning_threshold: EquilibriumValue {
+                value: 0.5,
+                unit: Unit::MolPerKilogram,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::NotApplicable {
+                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+                        .to_owned(),
+                },
+                source: assumptions_id.clone(),
+                accuracy: AccuracyLabel::Estimated,
+                note: Some(
+                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+                        .to_owned(),
+                ),
+            },
+            note: Some(
+                "Davies activity model applied to every ion; upstream wateq4f -gamma parameters are retained in raw data but not used in this curated pack. Pitzer is future work."
+                    .to_owned(),
+            ),
+        },
+        water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
+        log_k_models,
+        phases: vec![phase],
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage."
+            .to_owned(),
+        note: Some(
+            "Selected wateq4f.dat aqueous Ag/Na/Cl/NO3/OH species and Cerargyrite (AgCl) phase. Source -gamma parameters are not used (Davies for all ions). Gases, redox and heat are not in this precipitation stage."
+                .to_owned(),
+        ),
+    };
+
+    let transformation = source_pack
+        .transformations
+        .iter()
+        .find(|record| record.source == phreeqc_source_id)
+        .ok_or_else(|| {
+            "source pack has no transformation record for the PHREEQC source".to_owned()
+        })?
+        .clone();
+    let curation_transformation = TransformationRecord {
+        source: phreeqc_source_id.clone(),
+        input_file: transformation.input_file.clone(),
+        input_sha256: transformation.input_sha256.clone(),
+        method: "DamaLab M4 PHREEQC Ag/AgCl curation v1".to_owned(),
+        reason: "Select wateq4f.dat aqueous Ag/AgCl/AgNO3/Na/Cl/NO3/OH species and the Cerargyrite (AgCl) pure phase into a validated solver-ready precipitation model at 298.15 K; source values are copied unchanged and source lines are retained."
+            .to_owned(),
+        original_retained: true,
+    };
+
+    let pack = DataPack {
+        schema_version: SUPPORTED_SCHEMA_VERSION,
+        pack: PackMetadata {
+            id: "damalab-m4-agcl-davies-25c".to_owned(),
+            name: "DamaLab M4 Ag/AgCl precipitation model (25 C)".to_owned(),
+            version: "1".to_owned(),
+            licence: "GPL-3.0-or-later".to_owned(),
+            description: Some(
+                "Generated solver-ready precipitation model selecting approved wateq4f.dat silver/chloride/nitrate species and the Cerargyrite (AgCl) phase, with explicit DamaLab model assumptions. This is the M4 precipitation stage; gases, redox and heat are not included."
+                    .to_owned(),
+            ),
+            reference_state: ReferenceState {
+                temperature_k: REFERENCE_TEMPERATURE_K,
+                pressure_pa: REFERENCE_PRESSURE_PA,
+            },
+            origin: Origin::Generated,
+        },
+        sources: vec![phreeqc_source, assumptions_source],
+        elements: Vec::new(),
+        species,
+        reactions,
+        source_models: Vec::new(),
+        transformations: vec![curation_transformation],
+        equilibrium: Some(equilibrium),
+    };
+    let report = validate_pack(&pack);
+    if report.is_ok() {
+        Ok(pack)
+    } else {
+        Err(format!("curated M4 pack failed validation:\n{report}"))
+    }
 }
 
 fn aqueous_species(id: &str, name: &str, formula: &str, charge: i32, note: &str) -> SpeciesRecord {
@@ -954,15 +1527,15 @@ fn selected_log_k(options: &[PhreeqcOption], reaction: &str) -> Result<SelectedL
         let value = option.arguments[0]
             .parse::<f64>()
             .map_err(|_| format!("reaction `{reaction}` has non-numeric log_k"))?;
-        if options.iter().any(|candidate| candidate.name == "delta_h") {
-            return Err(format!(
-                "reaction `{reaction}` has log_k + delta_h without an analytical expression; delta_h curation is not implemented in M3"
-            ));
-        }
+        let delta_note = if options.iter().any(|candidate| candidate.name == "delta_h") {
+            "; source also lists -delta_h, not used because only 298.15 K is enabled"
+        } else {
+            ""
+        };
         return Ok(SelectedLogK {
             model: Log10KModelRecord::Constant { log10_k: value },
             note: format!(
-                "Selected source -log_k {} from PHREEQC record",
+                "Selected source -log_k {}{delta_note} from PHREEQC record",
                 option.arguments[0]
             ),
         });
