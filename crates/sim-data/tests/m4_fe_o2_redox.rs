@@ -197,3 +197,64 @@ fn validation_enforces_visible_disabled_couple_notes_and_reaction_links() {
         "{report}"
     );
 }
+
+#[test]
+fn approved_wateq4f_also_lacks_missing_fe_chloride_enthalpies() {
+    // Owner follow-up: check the already-approved wateq4f.dat source before
+    // considering any new enthalpy source for the Fe/O2 redox pack.
+    let wateq4f = load("data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json");
+    let missing = [
+        ("Fe+2 + Cl- = FeCl+", 1590u32),
+        ("Fe+3 + 2 Cl- = FeCl2+", 279u32),
+        ("Fe+3 + 3 Cl- = FeCl3", 283u32),
+    ];
+    for (reaction, expected_line) in missing {
+        let record = wateq4f
+            .source_models
+            .iter()
+            .find(|record| {
+                matches!(
+                    record,
+                    sim_data::SourceModelRecord::PhreeqcSpecies {
+                        reaction: found,
+                        ..
+                    } if found == reaction
+                )
+            })
+            .unwrap_or_else(|| panic!("wateq4f record `{reaction}` missing"));
+        let sim_data::SourceModelRecord::PhreeqcSpecies {
+            source_line,
+            options,
+            ..
+        } = record
+        else {
+            unreachable!()
+        };
+        assert_eq!(*source_line, expected_line, "{reaction}");
+        assert!(
+            !options.iter().any(|option| option.name == "delta_h"),
+            "wateq4f unexpectedly has delta_h for `{reaction}`; revisit Fe/O2 heat curation"
+        );
+    }
+    // Confirm the source record options were read correctly by checking a
+    // Fe species that does have a wateq4f delta_h.
+    let hydrolysis = wateq4f
+        .source_models
+        .iter()
+        .find_map(|record| match record {
+            sim_data::SourceModelRecord::PhreeqcSpecies {
+                reaction,
+                source_line,
+                options,
+                ..
+            } if reaction == "Fe+3 + H2O = FeOH+2 + H+" => Some((*source_line, options)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(hydrolysis.0, 249);
+    assert!(hydrolysis.1.iter().any(|option| {
+        option.name == "delta_h"
+            && option.arguments.first().map(String::as_str) == Some("10.4")
+            && option.arguments.get(1).map(String::as_str) == Some("kcal")
+    }));
+}

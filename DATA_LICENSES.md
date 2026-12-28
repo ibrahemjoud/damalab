@@ -272,8 +272,10 @@ M4 adds one curated redox-stage generated pack derived from the approved
   because no sourced kinetic rate law is available. The disabled-couple policy
   is attributed to the generated project source `damalab-m4-redox-policy`
   (GPL-3.0-or-later; not imported data). Source `-gamma` parameters are not
-  used (Davies for all ions); only 298.15 K and 1 bar are enabled. No new
-  third-party data was added.
+  used (Davies for all ions); only 298.15 K and 1 bar are enabled. Approved
+  `wateq4f.dat` was also checked for missing Fe-chloride enthalpies and also
+  lacks `-delta_h` for FeCl+, FeCl2+ and FeCl3, so no further source was used
+  and Fe/O2 heat remains unavailable. No new third-party data was added.
 
 M3 adds one curated generated pack derived from the approved PHREEQC and
 CHNOSZ files and explicit project model assumptions:

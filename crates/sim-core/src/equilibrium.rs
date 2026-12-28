@@ -999,7 +999,10 @@ pub struct HeatResult {
     /// can be calculated, or `None` when the heat capacity is unavailable or
     /// the estimate is invalid.
     pub estimated_final_temperature_k: Option<f64>,
-    /// Accuracy label of the heat result.
+    /// Accuracy label of the heat result. Per the owner-approved M4 scope,
+    /// every heat figure is labelled `Estimated` because the heat model uses
+    /// constant reaction enthalpy, solvent-only heat capacity, and no
+    /// re-equilibration at shifted temperature.
     pub accuracy: AccuracyLabel,
     /// Note explaining an unavailable temperature estimate or modelling
     /// restriction.
@@ -3134,10 +3137,11 @@ fn finalize_solution(
         );
     }
     if let Some(result) = &mut heat {
-        let mut heat_accuracy = accuracy;
-        if !matches!(result.mode, HeatMode::Isothermal) {
-            heat_accuracy = heat_accuracy.weakest(AccuracyLabel::Estimated);
-        }
+        // Owner-approved M4 heat scope: every heat figure is labelled
+        // Estimated (approximate heat model: constant reaction enthalpy,
+        // solvent-only heat capacity, adiabatic/lossy estimates ignore
+        // re-equilibration at the shifted temperature).
+        let heat_accuracy = AccuracyLabel::Estimated;
         result.accuracy = heat_accuracy;
         accuracy = accuracy.weakest(heat_accuracy);
     }

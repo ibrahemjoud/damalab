@@ -244,13 +244,16 @@ local Android debug keystore; no release keystore is committed.
     residual), closed-system redox through balanced reactions with no
     separate electron species, and reaction heat (`delta H` from complete
     enthalpy data, solvent-only heat capacity, isothermal/adiabatic/lossy
-    modes). Adiabatic/lossy temperature estimates use a lumped Newton-cooling
-    model with user-supplied room temperature, coefficient and duration; they
-    do not re-equilibrate at the shifted temperature and are labelled
-    estimates. Missing thermochemical data returns heat unavailable with a
-    reason, never a guessed value. Peng-Robinson nonideality, water vapour,
-    kinetic rate laws, solute partial molar heat capacities, pressure
-    dependence and temperatures beyond 298.15 K remain out of scope.
+    modes). Every heat figure (delta H, heat released, modelled heat
+    capacity, estimated final temperature, heat accuracy) is labelled
+    **Estimated** under the owner-approved M4 scope. Adiabatic/lossy
+    temperature estimates use a lumped Newton-cooling model with
+    user-supplied room temperature, coefficient and duration; they ignore
+    re-equilibration at the shifted temperature. Missing thermochemical data
+    returns heat unavailable with a reason, never a guessed value.
+    Peng-Robinson nonideality, water vapour, kinetic rate laws, solute partial
+    molar heat capacities, pressure dependence and temperatures beyond
+    298.15 K remain out of scope.
   - Curated precipitation pack:
     `data/generated/damalab-m4-agcl-davies-25c/pack.json`
     (`damalab-cli curate m4-agcl` from approved `wateq4f.dat`): aqueous
@@ -299,11 +302,12 @@ local Android debug keystore; no release keystore is committed.
     `delta H = -91.5124 J` (heat released 91.5124 J) vs a PHREEQC 3.8.6-17100
     reference enthalpy balance of `-90.8895 J` (0.69% difference; tolerance
     2%; dominated by 1 bar vs 1 atm gas standard pressure and the gas/
-    aqueous split). Adiabatic and lossy temperature estimates follow the
-    documented constant-enthalpy/solvent-heat-capacity formulas and are
-    checked against independent closure tests; additions specified only as
-    element totals report heat unavailable with a reason. Reference decks
-    and outputs are in `docs/reference/m4-phreeqc/`; tests are in
+    aqueous split). Every reported heat figure is labelled Estimated.
+    Adiabatic and lossy temperature estimates follow the documented
+    constant-enthalpy/solvent-heat-capacity formulas, ignore re-equilibration,
+    and are checked against independent closure tests; additions specified
+    only as element totals report heat unavailable with a reason. Reference
+    decks and outputs are in `docs/reference/m4-phreeqc/`; tests are in
     `crates/sim-cli/tests/m4_reference.rs`.
   - **Tests:** `sim-data` covers M4 pack provenance/reproducibility, phase/
     gas/redox/heat fields and validation; `sim-cli` covers PHREEQC
@@ -312,6 +316,15 @@ local Android debug keystore; no release keystore is committed.
     options, and CLI reports including visible disabled-couple notes. The
     GUI Data Browser embeds and displays the new M4 packs and their redox/heat
     metadata; the dedicated interactive bench is M6.
+  - **Owner review follow-ups (recorded 2026-12-28):**
+    Fe/O2 + disabled N/S/C couples accepted as the equilibrium-only baseline
+    (timing Unknown); heat scope accepted with every heat figure labelled
+    Estimated and adiabatic/lossy results ignoring re-equilibration; approved
+    `wateq4f.dat` was checked for missing Fe-complex enthalpies and **also
+    lacks `-delta_h` for FeCl+ (line 1590), FeCl2+ (line 279) and FeCl3
+    (line 283)**, so no new source was considered and Fe/O2 heat remains
+    unavailable; M5 is on hold until further owner direction and the
+    previously completed decay items remain in `161d3e8`.
   - Limits/open items: only 298.15 K / 1 bar; ideal gas at 1 bar standard
     state (no Peng-Robinson/water vapour); Davies for all ions; equilibrium
     only (timing Unknown, no kinetic rates); redox packs omit disabled N/S/C

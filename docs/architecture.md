@@ -369,7 +369,10 @@ The optional `equilibrium` block is validated with the rest of the pack:
   only; timing Unknown) and disables `nitrogen`, `sulfur` and `carbon` with
   non-empty visible notes and no active reaction links. Disabled policy is
   attributed to generated source `damalab-m4-redox-policy` (project
-  specification, not imported data).
+  specification, not imported data). Approved `wateq4f.dat` was also checked
+  for missing Fe-chloride enthalpies and likewise has no `-delta_h` for
+  FeCl+ (line 1590), FeCl2+ (line 279) or FeCl3 (line 283); no new source was
+  considered and the Fe/O2 pack reports heat unavailable rather than guessing.
 
 ## Import-record schema (`sim-data::import`)
 
@@ -619,11 +622,13 @@ completed, owner-approved import records exist under `data/imported/`
   `solvent_moles * solvent_molar_heat_capacity`; adiabatic estimate is
   `T_ad = T - delta H / C`; lossy mode applies
   `T(t) = T_room + (T_ad - T_room) exp(-k t / C)` with user-supplied room
-  temperature, coefficient and duration. Adiabatic/lossy estimates weaken
-  accuracy to at most `estimated`, state that solute partial molar heat
-  capacities and re-equilibration at shifted T are not modelled, and are
-  reported separately from the constant-temperature result. No heat is
-  guessed when data are missing.
+  temperature, coefficient and duration. Per the owner-approved M4 scope,
+  every heat figure (delta H, heat released, modelled heat capacity,
+  estimated final temperature and heat accuracy) is labelled `estimated`;
+  adiabatic/lossy estimates ignore re-equilibration at the shifted
+  temperature, state that solute partial molar heat capacities are not
+  modelled, and are reported separately from the constant-temperature
+  result. No heat is guessed when data are missing.
 
 ## Testing in M0–M3
 
@@ -709,11 +714,13 @@ completed, owner-approved import records exist under `data/imported/`
   model; M4 precipitation/gas packs apply Davies rather than source `-gamma`
   parameters (and gas packs use ideal gas at 1 bar, not PHREEQC
   Peng-Robinson/1 atm); redox is equilibrium-only (no kinetic rates, timing
-  Unknown) and disabled N/S/C couples are not modelled; heat uses solvent
-  water heat capacity only (NASA CEA H2O(L) at 298.15 K; no solute partial
-  molar heat capacities), constant reaction enthalpy, and adiabatic/lossy
-  estimates do not re-equilibrate at shifted temperature; no Pitzer, kinetics,
-  or pressure dependence is implemented.
+  Unknown) and disabled N/S/C couples are not modelled; heat figures are
+  labelled `estimated` and use solvent water heat capacity only (NASA CEA
+  H2O(L) at 298.15 K; no solute partial molar heat capacities), constant
+  reaction enthalpy, and adiabatic/lossy estimates do not re-equilibrate at
+  shifted temperature; Fe/O2 pack heat is unavailable because phreeqc.dat and
+  the checked approved wateq4f.dat both lack `-delta_h` for FeCl+, FeCl2+ and
+  FeCl3; no Pitzer, kinetics, or pressure dependence is implemented.
 - Deferred to later curation/solver milestones: NASA polynomial/transport
   evaluation and broader PHREEQC species/phase curation, pressure
   applicability and source-native reference-state conversion records;

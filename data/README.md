@@ -59,7 +59,9 @@ with transformation records):
   from lines 520 and 218). No electron species is introduced. Metadata marks
   Fe/O2 enabled (equilibrium only; timing Unknown) and nitrogen, sulfur and
   carbon couples disabled with visible notes. Reproducible via `damalab-cli
-  curate m4-fe-o2-redox <phreeqc-pack> <output>`.
+  curate m4-fe-o2-redox <phreeqc-pack> <output>`. Approved `wateq4f.dat` also
+  lacks `-delta_h` for FeCl+, FeCl2+ and FeCl3, so heat is unavailable for
+  this pack rather than guessed.
 
 - `data/generated/<pack-id>/` holds DamaLab-generated or calculated data,
   labelled with its method, accuracy, inputs, and transformation record. It is

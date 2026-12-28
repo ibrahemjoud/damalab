@@ -503,17 +503,23 @@ pub fn format_equilibrium_report(
         let _ = writeln!(out, "  mode = {mode}");
         let _ = writeln!(
             out,
-            "  system delta H = {:.6} J (final - initial)",
-            heat.delta_h_j
+            "  system delta H = {:.6} J (final - initial) [{}]",
+            heat.delta_h_j,
+            heat.accuracy.as_str()
         );
         let _ = writeln!(
             out,
-            "  heat released at constant T = {:.6} J (positive = exothermic)",
-            heat.heat_released_isothermal_j
+            "  heat released at constant T = {:.6} J (positive = exothermic) [{}]",
+            heat.heat_released_isothermal_j,
+            heat.accuracy.as_str()
         );
         match heat.heat_capacity_j_per_k {
             Some(capacity) => {
-                let _ = writeln!(out, "  modelled heat capacity = {capacity:.6} J/K");
+                let _ = writeln!(
+                    out,
+                    "  modelled heat capacity = {capacity:.6} J/K [{}]",
+                    heat.accuracy.as_str()
+                );
             }
             None => {
                 let _ = writeln!(out, "  modelled heat capacity = unavailable");
@@ -521,7 +527,11 @@ pub fn format_equilibrium_report(
         }
         match heat.estimated_final_temperature_k {
             Some(temperature) => {
-                let _ = writeln!(out, "  estimated final temperature = {temperature:.6} K");
+                let _ = writeln!(
+                    out,
+                    "  estimated final temperature = {temperature:.6} K [{}]",
+                    heat.accuracy.as_str()
+                );
             }
             None => {
                 let _ = writeln!(out, "  estimated final temperature = unavailable");

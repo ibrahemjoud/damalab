@@ -549,7 +549,7 @@ fn m4_co2_initial_gas_heat_matches_phreeqc_reference() {
     let capacity = heat.heat_capacity_j_per_k.unwrap();
     assert!((capacity - expected_capacity).abs() / expected_capacity < 1.0e-12);
     assert_eq!(heat.estimated_final_temperature_k, Some(298.15));
-    assert_eq!(heat.accuracy, sim_core::AccuracyLabel::Unknown);
+    assert_eq!(heat.accuracy, sim_core::AccuracyLabel::Estimated);
 
     // Independent enthalpy closure from the prepared model and reported amounts.
     let prepared = sim_data::prepare_equilibrium_pack(&pack).unwrap();
@@ -591,7 +591,7 @@ fn m4_co2_adiabatic_and_heat_loss_modes_follow_formula() {
         "adiabatic T {actual_adiabatic} vs {expected_adiabatic}"
     );
     assert!(actual_adiabatic > 298.15);
-    assert_eq!(heat.accuracy, sim_core::AccuracyLabel::Unknown);
+    assert_eq!(heat.accuracy, sim_core::AccuracyLabel::Estimated);
 
     let room_temperature_k = 298.15;
     let coefficient = 10.0;

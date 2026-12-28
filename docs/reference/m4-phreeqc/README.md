@@ -162,4 +162,9 @@ same 0.01 mol initial gas in 1 L at 25 C, DamaLab gives
 is dominated by 1 bar versus 1 atm gas standard pressure shifting the gas/
 aqueous split). The test tolerance is 2 % relative, and additionally checks
 adiabatic and heat-loss temperature estimates against the independent
-formula using the reported heat capacity.
+formula using the reported heat capacity. Every DamaLab heat figure is
+labelled **estimated** per owner-approved M4 scope; adiabatic/lossy estimates
+ignore re-equilibration at the shifted temperature. Approved `wateq4f.dat`
+was checked for the Fe-chloride enthalpies missing from `phreeqc.dat` and
+also lacks `-delta_h` for FeCl+ (line 1590), FeCl2+ (line 279) and FeCl3
+(line 283), so Fe/O2 heat remains unavailable without a new source.
