@@ -1,23 +1,33 @@
 //! Data loading, schema, units, and validation for DamaLab.
 //!
 //! Data packs are versioned TOML or JSON documents validated by
-//! [`validate::validate_pack`]. No scientific data is bundled with this crate.
+//! [`validate::validate_pack`]. Dataset-check/import records are validated by
+//! [`validate::validate_import_record`]. No scientific data is bundled with
+//! this crate.
 
+pub mod digest;
 pub mod formula;
+pub mod import;
 pub mod schema;
 pub mod units;
 pub mod validate;
 
+pub use digest::{is_sha256_hex, sha256_hex};
 pub use formula::{Formula, FormulaError, atomic_number, element_symbol};
+pub use import::{
+    DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
+    ModificationRecord, Modifications, Reference,
+};
 pub use schema::{
-    DataPack, ElementRecord, PackMetadata, Phase, PropertyKind, Quantity, ReactionRecord,
-    ReferenceState, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm,
-    TemperatureRange, Uncertainty,
+    AccuracyLabel, DataPack, Derivation, DerivationInput, ElementRecord, Origin, OriginalValue,
+    PackMetadata, Phase, PropertyKind, Quantity, ReactionRecord, ReferenceState,
+    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
+    Uncertainty,
 };
 pub use units::{Dimension, Unit};
-pub use validate::{ValidationIssue, ValidationReport, validate_pack};
+pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};
 
-/// Error returned while parsing a data pack file.
+/// Error returned while parsing a data pack or import record.
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
     /// TOML syntax or schema error.
@@ -62,7 +72,41 @@ pub fn load_json(input: &str) -> Result<DataPack, LoadError> {
     }
 }
 
-/// Error returned while loading a data pack.
+/// Parse a TOML import record. Call [`validate_import_record`] on the result
+/// before using it.
+pub fn parse_import_record_toml(input: &str) -> Result<ImportRecord, ParseError> {
+    Ok(toml::from_str(input)?)
+}
+
+/// Parse a JSON import record. Call [`validate_import_record`] on the result
+/// before using it.
+pub fn parse_import_record_json(input: &str) -> Result<ImportRecord, ParseError> {
+    Ok(serde_json::from_str(input)?)
+}
+
+/// Parse and validate a TOML import record.
+pub fn load_import_record_toml(input: &str) -> Result<ImportRecord, LoadError> {
+    let record = parse_import_record_toml(input)?;
+    let report = validate_import_record(&record);
+    if report.is_ok() {
+        Ok(record)
+    } else {
+        Err(LoadError::Invalid(report))
+    }
+}
+
+/// Parse and validate a JSON import record.
+pub fn load_import_record_json(input: &str) -> Result<ImportRecord, LoadError> {
+    let record = parse_import_record_json(input)?;
+    let report = validate_import_record(&record);
+    if report.is_ok() {
+        Ok(record)
+    } else {
+        Err(LoadError::Invalid(report))
+    }
+}
+
+/// Error returned while loading a data pack or import record.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
     /// Parse failure.
@@ -82,5 +126,17 @@ pub fn json_schema() -> Result<serde_json::Value, serde_json::Error> {
 /// Generate the pretty-printed JSON Schema for [`DataPack`].
 pub fn json_schema_string() -> Result<String, serde_json::Error> {
     let schema = schemars::schema_for!(DataPack);
+    serde_json::to_string_pretty(&schema)
+}
+
+/// Generate the JSON Schema for [`ImportRecord`].
+pub fn import_record_json_schema() -> Result<serde_json::Value, serde_json::Error> {
+    let schema = schemars::schema_for!(ImportRecord);
+    serde_json::to_value(schema)
+}
+
+/// Generate the pretty-printed JSON Schema for [`ImportRecord`].
+pub fn import_record_json_schema_string() -> Result<String, serde_json::Error> {
+    let schema = schemars::schema_for!(ImportRecord);
     serde_json::to_string_pretty(&schema)
 }

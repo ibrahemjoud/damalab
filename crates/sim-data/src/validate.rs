@@ -1,14 +1,18 @@
-//! Validation for DamaLab data packs.
+//! Validation for DamaLab data packs and import records.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use crate::digest::is_sha256_hex;
 use crate::formula::{Formula, element_symbol};
+use crate::import::{FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportRecord, Modifications};
 use crate::schema::{
-    DataPack, ElementRecord, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
+    AccuracyLabel, DataPack, ElementRecord, Origin, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
     REFERENCE_TEMPERATURE_K, ReactionRecord, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord,
     StoichiometricTerm, TemperatureRange, Uncertainty,
 };
+use crate::units::Unit;
+
 const REFERENCE_TOLERANCE: f64 = 1.0e-9;
 const BALANCE_TOLERANCE: f64 = 1.0e-8;
 
@@ -27,7 +31,7 @@ impl fmt::Display for ValidationIssue {
     }
 }
 
-/// Result of validating a data pack.
+/// Result of validating a data pack or import record.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ValidationReport {
     issues: Vec<ValidationIssue>,
@@ -82,13 +86,187 @@ impl std::error::Error for ValidationReport {}
 pub fn validate_pack(pack: &DataPack) -> ValidationReport {
     let mut validator = Validator {
         report: ValidationReport::default(),
+        pack_origin: pack.pack.origin,
     };
     validator.validate(pack);
     validator.report
 }
 
+/// Validate a completed dataset-check/import record.
+#[must_use]
+pub fn validate_import_record(record: &ImportRecord) -> ValidationReport {
+    let mut report = ValidationReport::default();
+    if record.schema_version != IMPORT_RECORD_SCHEMA_VERSION {
+        report.push(
+            "schema_version",
+            format!(
+                "unsupported import-record schema version {}; expected {}",
+                record.schema_version, IMPORT_RECORD_SCHEMA_VERSION
+            ),
+        );
+    }
+    require_non_empty(&mut report, "dataset_id", &record.dataset_id);
+    if !record.dataset_id.trim().is_empty() && !is_valid_id(&record.dataset_id) {
+        report.push(
+            "dataset_id",
+            "dataset id may contain only ASCII letters, digits, '-', '_', and '.'",
+        );
+    }
+    require_non_empty(&mut report, "maintainer", &record.maintainer);
+    require_non_empty(&mut report, "upstream_location", &record.upstream_location);
+    require_non_empty(&mut report, "upstream_version", &record.upstream_version);
+    require_non_empty(&mut report, "licence", &record.licence);
+    require_non_empty(&mut report, "attribution", &record.attribution);
+    validate_accessed(&mut report, "accessed", &record.accessed);
+
+    if record.references.is_empty() {
+        report.push(
+            "references",
+            "at least one scientific reference is required",
+        );
+    }
+    for (index, reference) in record.references.iter().enumerate() {
+        let path = format!("references[{index}]");
+        require_non_empty(&mut report, format!("{path}.citation"), &reference.citation);
+        if let Some(doi) = &reference.doi {
+            require_non_empty(&mut report, format!("{path}.doi"), doi);
+        }
+        if let Some(url) = &reference.url {
+            require_non_empty(&mut report, format!("{path}.url"), url);
+        }
+    }
+
+    if record.files.is_empty() {
+        report.push("files", "at least one imported file is required");
+    }
+    let mut seen_paths = BTreeSet::new();
+    let mut has_data = false;
+    let mut has_licence_or_notice = false;
+    for (index, file) in record.files.iter().enumerate() {
+        let path = format!("files[{index}]");
+        if !is_valid_relative_path(&file.path) {
+            report.push(
+                format!("{path}.path"),
+                "file path must be a non-empty relative forward-slash path without '.', '..', absolute prefixes, or unsafe characters",
+            );
+        }
+        if !seen_paths.insert(file.path.as_str()) {
+            report.push(
+                format!("{path}.path"),
+                format!("duplicate file path `{}`", file.path),
+            );
+        }
+        if !is_sha256_hex(&file.sha256) {
+            report.push(
+                format!("{path}.sha256"),
+                "SHA-256 must be 64 lowercase hexadecimal characters",
+            );
+        }
+        match file.role {
+            FileRole::Data => has_data = true,
+            FileRole::Licence | FileRole::Notice => has_licence_or_notice = true,
+            FileRole::Reference | FileRole::Other => {}
+        }
+    }
+    if !has_data {
+        report.push("files", "at least one file with role `data` is required");
+    }
+    if !has_licence_or_notice {
+        report.push(
+            "files",
+            "at least one file with role `licence` or `notice` is required",
+        );
+    }
+
+    match &record.modifications {
+        Modifications::None => {}
+        Modifications::Documented { records } => {
+            if records.is_empty() {
+                report.push(
+                    "modifications.records",
+                    "documented modifications require at least one record",
+                );
+            }
+            for (index, modification) in records.iter().enumerate() {
+                let path = format!("modifications.records[{index}]");
+                require_non_empty(&mut report, format!("{path}.target"), &modification.target);
+                require_non_empty(&mut report, format!("{path}.method"), &modification.method);
+                require_non_empty(&mut report, format!("{path}.reason"), &modification.reason);
+                require_non_empty(
+                    &mut report,
+                    format!("{path}.original"),
+                    &modification.original,
+                );
+                require_non_empty(
+                    &mut report,
+                    format!("{path}.derived"),
+                    &modification.derived,
+                );
+                if let Some(tool_version) = &modification.tool_version {
+                    require_non_empty(&mut report, format!("{path}.tool_version"), tool_version);
+                }
+            }
+        }
+    }
+
+    require_non_empty(
+        &mut report,
+        "check.completed_by",
+        &record.check.completed_by,
+    );
+    if record.check.completed_date.trim().is_empty() {
+        report.push("check.completed_date", "must not be empty");
+    } else if !is_iso_date(&record.check.completed_date) {
+        report.push(
+            "check.completed_date",
+            "completed date must be a valid YYYY-MM-DD calendar date",
+        );
+    }
+    if record.check.owner_approved {
+        match &record.check.owner_approval_date {
+            Some(date) if !date.trim().is_empty() => {
+                if !is_iso_date(date) {
+                    report.push(
+                        "check.owner_approval_date",
+                        "owner approval date must be a valid YYYY-MM-DD calendar date",
+                    );
+                }
+            }
+            _ => report.push(
+                "check.owner_approval_date",
+                "owner approval date is required when owner_approved is true",
+            ),
+        }
+        match &record.check.owner_approval_reference {
+            Some(reference) if !reference.trim().is_empty() => {}
+            _ => report.push(
+                "check.owner_approval_reference",
+                "owner approval reference is required when owner_approved is true",
+            ),
+        }
+    } else {
+        if record.check.owner_approval_date.is_some() {
+            report.push(
+                "check.owner_approval_date",
+                "must be absent when owner_approved is false",
+            );
+        }
+        if record.check.owner_approval_reference.is_some() {
+            report.push(
+                "check.owner_approval_reference",
+                "must be absent when owner_approved is false",
+            );
+        }
+    }
+    if let Some(notes) = &record.check.notes {
+        require_non_empty(&mut report, "check.notes", notes);
+    }
+    report
+}
+
 struct Validator {
     report: ValidationReport,
+    pack_origin: Origin,
 }
 
 #[derive(Debug, Clone)]
@@ -103,14 +281,25 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}",
+                    "unsupported schema version {}; expected {}; schema v1 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
         }
         self.validate_metadata(pack);
         let sources = self.validate_sources(&pack.sources);
+        self.validate_pack_origin(pack);
+        let mut seen_elements = BTreeSet::new();
         for (index, element) in pack.elements.iter().enumerate() {
+            if !seen_elements.insert(element.atomic_number) {
+                self.report.push(
+                    format!("elements[{index}].atomic_number"),
+                    format!(
+                        "duplicate element record for atomic number {}",
+                        element.atomic_number
+                    ),
+                );
+            }
             self.validate_element(index, element, &sources);
         }
         let species = self.validate_species(&pack.species, &sources);
@@ -120,12 +309,7 @@ impl Validator {
     fn validate_metadata(&mut self, pack: &DataPack) {
         let meta = &pack.pack;
         require_non_empty(&mut self.report, "pack.id", &meta.id);
-        if !meta.id.is_empty()
-            && !meta
-                .id
-                .chars()
-                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
-        {
+        if !meta.id.trim().is_empty() && !is_valid_id(&meta.id) {
             self.report.push(
                 "pack.id",
                 "pack id may contain only ASCII letters, digits, '-', '_', and '.'",
@@ -168,33 +352,60 @@ impl Validator {
         }
     }
 
-    fn validate_sources(&mut self, sources: &[Source]) -> BTreeSet<String> {
-        let mut ids = BTreeSet::new();
+    fn validate_sources(&mut self, sources: &[Source]) -> BTreeMap<String, Source> {
+        let mut by_id = BTreeMap::new();
         for (index, source) in sources.iter().enumerate() {
             let path = format!("sources[{index}]");
-            let id = source.id.trim();
-            if id.is_empty() {
+            if source.id.trim().is_empty() {
                 self.report
                     .push(format!("{path}.id"), "source id is required");
-            } else if !ids.insert(source.id.clone()) {
+            } else if !is_valid_id(&source.id) {
+                self.report.push(
+                    format!("{path}.id"),
+                    "source id may contain only ASCII letters, digits, '-', '_', and '.'",
+                );
+            } else if by_id.contains_key(&source.id) {
                 self.report.push(
                     format!("{path}.id"),
                     format!("duplicate source id `{}`", source.id),
                 );
+            } else {
+                by_id.insert(source.id.clone(), source.clone());
             }
             require_non_empty(&mut self.report, format!("{path}.title"), &source.title);
             require_non_empty(&mut self.report, format!("{path}.version"), &source.version);
             require_non_empty(&mut self.report, format!("{path}.licence"), &source.licence);
             require_non_empty(
                 &mut self.report,
+                format!("{path}.reference"),
+                &source.reference,
+            );
+            require_non_empty(
+                &mut self.report,
+                format!("{path}.attribution"),
+                &source.attribution,
+            );
+            validate_accessed(
+                &mut self.report,
                 format!("{path}.accessed"),
                 &source.accessed,
             );
-            if !source.accessed.trim().is_empty() && !is_iso_date(&source.accessed) {
-                self.report.push(
-                    format!("{path}.accessed"),
-                    "accessed date must be in YYYY-MM-DD format",
+
+            if let Some(upstream_version) = &source.upstream_version {
+                require_non_empty(
+                    &mut self.report,
+                    format!("{path}.upstream_version"),
+                    upstream_version,
                 );
+            }
+            if let Some(dataset_id) = &source.dataset_id {
+                require_non_empty(&mut self.report, format!("{path}.dataset_id"), dataset_id);
+                if !dataset_id.trim().is_empty() && !is_valid_id(dataset_id) {
+                    self.report.push(
+                        format!("{path}.dataset_id"),
+                        "dataset id may contain only ASCII letters, digits, '-', '_', and '.'",
+                    );
+                }
             }
             if let Some(url) = &source.url {
                 require_non_empty(&mut self.report, format!("{path}.url"), url);
@@ -207,15 +418,93 @@ impl Validator {
                     "notes must not be empty when present",
                 );
             }
+
+            match source.origin {
+                Origin::Imported => {
+                    if source.upstream_version.is_none() {
+                        self.report.push(
+                            format!("{path}.upstream_version"),
+                            "imported sources require an exact upstream version",
+                        );
+                    }
+                    if source.dataset_id.is_none() {
+                        self.report.push(
+                            format!("{path}.dataset_id"),
+                            "imported sources require a dataset id",
+                        );
+                    }
+                    if source.url.is_none() {
+                        self.report
+                            .push(format!("{path}.url"), "imported sources require a URL");
+                    }
+                }
+                Origin::SyntheticFixture | Origin::Generated => {
+                    if source.dataset_id.is_some() {
+                        self.report.push(
+                            format!("{path}.dataset_id"),
+                            "dataset_id is only allowed on imported sources",
+                        );
+                    }
+                }
+            }
         }
-        ids
+        by_id
+    }
+
+    fn validate_pack_origin(&mut self, pack: &DataPack) {
+        match pack.pack.origin {
+            Origin::SyntheticFixture => {
+                for (index, source) in pack.sources.iter().enumerate() {
+                    if source.origin != Origin::SyntheticFixture {
+                        self.report.push(
+                            format!("sources[{index}].origin"),
+                            "synthetic-fixture packs may contain only synthetic-fixture sources",
+                        );
+                    }
+                }
+            }
+            Origin::Imported => {
+                if pack.sources.len() != 1 {
+                    self.report.push(
+                        "pack.sources",
+                        "imported packs must contain exactly one imported source; use separate packs for separate datasets",
+                    );
+                }
+                if let Some(source) = pack.sources.first() {
+                    if source.origin != Origin::Imported {
+                        self.report.push(
+                            "sources[0].origin",
+                            "imported packs require an imported source",
+                        );
+                    }
+                    if source.origin == Origin::Imported
+                        && pack.pack.licence.trim() != source.licence.trim()
+                    {
+                        self.report.push(
+                            "pack.licence",
+                            "imported pack licence must match its imported source licence; imported data must not be relicensed",
+                        );
+                    }
+                }
+            }
+            Origin::Generated => {
+                for (index, source) in pack.sources.iter().enumerate() {
+                    if source.origin == Origin::SyntheticFixture {
+                        self.report.push(
+                            format!("sources[{index}].origin"),
+                            "generated packs may reference only imported or generated sources",
+                        );
+                    }
+                }
+            }
+        }
     }
 
     fn validate_element(
         &mut self,
         index: usize,
         element: &ElementRecord,
-        sources: &BTreeSet<String>,
+        sources: &BTreeMap<String, Source>,
     ) {
         let path = format!("elements[{index}]");
         if !(1..=118).contains(&element.atomic_number) {
@@ -256,14 +545,15 @@ impl Validator {
     fn validate_species(
         &mut self,
         species: &[SpeciesRecord],
-        sources: &BTreeSet<String>,
+        sources: &BTreeMap<String, Source>,
     ) -> BTreeMap<String, SpeciesInfo> {
+        let mut seen_ids = BTreeSet::new();
         let mut by_id = BTreeMap::new();
         for (index, record) in species.iter().enumerate() {
             let path = format!("species[{index}]");
             require_non_empty(&mut self.report, format!("{path}.id"), &record.id);
             require_non_empty(&mut self.report, format!("{path}.name"), &record.name);
-            if !record.id.is_empty() && by_id.contains_key(&record.id) {
+            if !record.id.trim().is_empty() && !seen_ids.insert(record.id.clone()) {
                 self.report.push(
                     format!("{path}.id"),
                     format!("duplicate species id `{}`", record.id),
@@ -271,9 +561,7 @@ impl Validator {
             }
             match Formula::parse(&record.formula) {
                 Ok(formula) => {
-                    if record.id.is_empty() {
-                        // Still validate properties below; record cannot be looked up.
-                    } else if !by_id.contains_key(&record.id) {
+                    if !record.id.trim().is_empty() && !by_id.contains_key(&record.id) {
                         by_id.insert(
                             record.id.clone(),
                             SpeciesInfo {
@@ -289,12 +577,17 @@ impl Validator {
                 ),
             }
             for (kind, quantity) in &record.properties {
-                self.validate_quantity(
-                    format!("{path}.properties.{}", kind.as_str()),
-                    Some(*kind),
-                    quantity,
-                    sources,
-                );
+                let property_path = format!("{path}.properties.{}", kind.as_str());
+                if !kind.allowed_on_species() {
+                    self.report.push(
+                        property_path.clone(),
+                        format!(
+                            "property `{}` is not allowed on species records",
+                            kind.as_str()
+                        ),
+                    );
+                }
+                self.validate_quantity(property_path, Some(*kind), quantity, sources);
             }
             if let Some(note) = &record.note
                 && note.trim().is_empty()
@@ -311,14 +604,14 @@ impl Validator {
     fn validate_reactions(
         &mut self,
         reactions: &[ReactionRecord],
-        sources: &BTreeSet<String>,
+        sources: &BTreeMap<String, Source>,
         species: &BTreeMap<String, SpeciesInfo>,
     ) {
         let mut seen = BTreeSet::new();
         for (index, reaction) in reactions.iter().enumerate() {
             let path = format!("reactions[{index}]");
             require_non_empty(&mut self.report, format!("{path}.id"), &reaction.id);
-            if !reaction.id.is_empty() && !seen.insert(reaction.id.clone()) {
+            if !reaction.id.trim().is_empty() && !seen.insert(reaction.id.clone()) {
                 self.report.push(
                     format!("{path}.id"),
                     format!("duplicate reaction id `{}`", reaction.id),
@@ -382,12 +675,17 @@ impl Validator {
             }
 
             for (kind, quantity) in &reaction.properties {
-                self.validate_quantity(
-                    format!("{path}.properties.{}", kind.as_str()),
-                    Some(*kind),
-                    quantity,
-                    sources,
-                );
+                let property_path = format!("{path}.properties.{}", kind.as_str());
+                if !kind.allowed_on_reaction() {
+                    self.report.push(
+                        property_path.clone(),
+                        format!(
+                            "property `{}` is not allowed on reaction records",
+                            kind.as_str()
+                        ),
+                    );
+                }
+                self.validate_quantity(property_path, Some(*kind), quantity, sources);
             }
             if let Some(note) = &reaction.note
                 && note.trim().is_empty()
@@ -409,6 +707,7 @@ impl Validator {
         charge: &mut f64,
     ) -> bool {
         let mut valid = true;
+        let mut seen_species = BTreeSet::new();
         for (index, term) in terms.iter().enumerate() {
             let term_path = format!("{path}[{index}]");
             if !term.coefficient.is_finite() || term.coefficient <= 0.0 {
@@ -422,6 +721,14 @@ impl Validator {
                 valid = false;
                 continue;
             }
+            if !seen_species.insert(term.species.clone()) {
+                self.report.push(
+                    format!("{term_path}.species"),
+                    format!("duplicate species `{}` on reaction side", term.species),
+                );
+                valid = false;
+                continue;
+            }
             let Some(info) = species.get(&term.species) else {
                 self.report.push(
                     format!("{term_path}.species"),
@@ -431,9 +738,38 @@ impl Validator {
                 continue;
             };
             for (number, count) in info.formula.iter() {
-                *atoms.entry(number).or_insert(0.0) += f64::from(count) * term.coefficient;
+                let contribution = f64::from(count) * term.coefficient;
+                if !contribution.is_finite() {
+                    self.report.push(
+                        format!("{term_path}.coefficient"),
+                        "reaction balance contribution is not finite",
+                    );
+                    valid = false;
+                    continue;
+                }
+                let entry = atoms.entry(number).or_insert(0.0);
+                let next = *entry + contribution;
+                if !next.is_finite() {
+                    self.report.push(
+                        format!("{term_path}.coefficient"),
+                        "reaction balance total is not finite",
+                    );
+                    valid = false;
+                } else {
+                    *entry = next;
+                }
             }
-            *charge += f64::from(info.charge) * term.coefficient;
+            let charge_contribution = f64::from(info.charge) * term.coefficient;
+            let next_charge = *charge + charge_contribution;
+            if !charge_contribution.is_finite() || !next_charge.is_finite() {
+                self.report.push(
+                    format!("{term_path}.coefficient"),
+                    "reaction charge total is not finite",
+                );
+                valid = false;
+            } else {
+                *charge = next_charge;
+            }
         }
         valid
     }
@@ -443,7 +779,7 @@ impl Validator {
         path: impl Into<String>,
         kind: Option<PropertyKind>,
         quantity: &Quantity,
-        sources: &BTreeSet<String>,
+        sources: &BTreeMap<String, Source>,
     ) {
         let path = path.into();
         self.check_source(format!("{path}.source"), &quantity.source, sources);
@@ -453,28 +789,53 @@ impl Validator {
                 format!("value must be finite, got {}", quantity.value),
             );
         }
-        if let Some(kind) = kind {
-            let expected = kind.expected_dimension();
-            let actual = quantity.unit.dimension();
-            if actual != expected {
-                self.report.push(
-                    format!("{path}.unit"),
-                    format!(
-                        "unit `{}` has dimension {actual:?}, but property {kind:?} requires {expected:?}",
-                        quantity.unit.symbol()
-                    ),
-                );
+
+        match self.pack_origin {
+            Origin::SyntheticFixture => {
+                if quantity.accuracy == AccuracyLabel::Measured {
+                    self.report.push(
+                        format!("{path}.accuracy"),
+                        "synthetic-fixture values must not be labelled measured",
+                    );
+                }
             }
-            self.validate_value_for_kind(&path, kind, quantity.value);
+            Origin::Imported | Origin::Generated => {
+                if quantity.accuracy == AccuracyLabel::Unknown {
+                    self.report.push(
+                        format!("{path}.accuracy"),
+                        "numeric values in production packs must not have unknown accuracy; omit the value or supply a label",
+                    );
+                }
+            }
+        }
+
+        if let Some(kind) = kind {
+            let unit_ok = self.check_unit_for_kind(&path, kind, quantity.unit);
+            if unit_ok && quantity.value.is_finite() {
+                let si_value = quantity.unit.to_si(quantity.value);
+                if !si_value.is_finite() {
+                    self.report.push(
+                        format!("{path}.value"),
+                        "value overflows after conversion to SI",
+                    );
+                } else {
+                    self.validate_value_for_kind(&path, kind, si_value);
+                }
+            }
             if kind.is_standard_thermodynamic() {
                 self.require_reference_temperature(&path, &quantity.temperature_range);
             }
         }
-        self.validate_uncertainty(format!("{path}.uncertainty"), &quantity.uncertainty);
+        self.validate_uncertainty(
+            format!("{path}.uncertainty"),
+            &quantity.uncertainty,
+            quantity.value,
+        );
         self.validate_temperature_range(
             format!("{path}.temperature_range"),
             &quantity.temperature_range,
         );
+        self.validate_derivation_rules(&path, quantity, kind, sources);
         if let Some(note) = &quantity.note
             && note.trim().is_empty()
         {
@@ -485,8 +846,38 @@ impl Validator {
         }
     }
 
-    fn validate_value_for_kind(&mut self, path: &str, kind: PropertyKind, value: f64) {
-        if !value.is_finite() {
+    fn check_unit_for_kind(&mut self, path: &str, kind: PropertyKind, unit: Unit) -> bool {
+        let expected = kind.expected_dimension();
+        let actual = unit.dimension();
+        if actual != expected {
+            self.report.push(
+                format!("{path}.unit"),
+                format!(
+                    "unit `{}` has dimension {actual:?}, but property {kind:?} requires {expected:?}",
+                    unit.symbol()
+                ),
+            );
+            return false;
+        }
+        if matches!(
+            kind,
+            PropertyKind::Log10EquilibriumConstant | PropertyKind::Log10AcidDissociationConstant
+        ) && unit != Unit::Dimensionless
+        {
+            self.report.push(
+                format!("{path}.unit"),
+                format!(
+                    "unit `{}` is not valid for {kind:?}; use `1`",
+                    unit.symbol()
+                ),
+            );
+            return false;
+        }
+        true
+    }
+
+    fn validate_value_for_kind(&mut self, path: &str, kind: PropertyKind, si_value: f64) {
+        if !si_value.is_finite() {
             return; // Reported by the caller.
         }
         let problem = match kind {
@@ -496,20 +887,130 @@ impl Validator {
             | PropertyKind::StandardMolarHeatCapacity
             | PropertyKind::HalfLife
             | PropertyKind::DecayConstant
-                if value <= 0.0 =>
+                if si_value <= 0.0 =>
             {
                 Some("value must be positive")
             }
-            PropertyKind::Solubility | PropertyKind::DecayEnergy if value < 0.0 => {
+            PropertyKind::Solubility | PropertyKind::DecayEnergy if si_value < 0.0 => {
                 Some("value must not be negative")
             }
-            PropertyKind::BranchingRatio if !(0.0..=1.0).contains(&value) => {
-                Some("branching ratio must be between 0 and 1")
+            PropertyKind::BranchingRatio if !(0.0..=1.0).contains(&si_value) => {
+                Some("branching ratio converted to a fraction must be between 0 and 1")
             }
             _ => None,
         };
         if let Some(message) = problem {
             self.report.push(format!("{path}.value"), message);
+        }
+    }
+
+    fn validate_derivation_rules(
+        &mut self,
+        path: &str,
+        quantity: &Quantity,
+        kind: Option<PropertyKind>,
+        sources: &BTreeMap<String, Source>,
+    ) {
+        match self.pack_origin {
+            Origin::Imported => {
+                if quantity.derivation.is_some() {
+                    self.report.push(
+                        format!("{path}.derivation"),
+                        "imported packs may contain only as-imported values; put derived values in a generated pack",
+                    );
+                }
+                return;
+            }
+            Origin::Generated => {
+                if quantity.derivation.is_none() {
+                    self.report.push(
+                        format!("{path}.derivation"),
+                        "generated pack quantities require a derivation record",
+                    );
+                }
+            }
+            Origin::SyntheticFixture => {}
+        }
+
+        let Some(derivation) = &quantity.derivation else {
+            return;
+        };
+        let dpath = format!("{path}.derivation");
+        require_non_empty(
+            &mut self.report,
+            format!("{dpath}.method"),
+            &derivation.method,
+        );
+        require_non_empty(
+            &mut self.report,
+            format!("{dpath}.reason"),
+            &derivation.reason,
+        );
+        if derivation.inputs.is_empty() {
+            self.report.push(
+                format!("{dpath}.inputs"),
+                "derivation requires at least one input",
+            );
+        }
+        let mut weakest = sim_core::AccuracyLabel::Measured;
+        let mut has_inputs = false;
+        for (index, input) in derivation.inputs.iter().enumerate() {
+            let ipath = format!("{dpath}.inputs[{index}]");
+            self.check_source(format!("{ipath}.source"), &input.source, sources);
+            require_non_empty(
+                &mut self.report,
+                format!("{ipath}.description"),
+                &input.description,
+            );
+            if self.pack_origin == Origin::SyntheticFixture
+                && input.accuracy == AccuracyLabel::Measured
+            {
+                self.report.push(
+                    format!("{ipath}.accuracy"),
+                    "synthetic-fixture inputs must not be labelled measured",
+                );
+            }
+            weakest = weakest.weakest(input.accuracy.to_core());
+            has_inputs = true;
+        }
+        if has_inputs {
+            let derived = quantity.accuracy.to_core();
+            if derived < weakest {
+                self.report.push(
+                    dpath.clone(),
+                    format!(
+                        "derived accuracy `{derived}` is stronger than weakest input `{weakest}`"
+                    ),
+                );
+            }
+        }
+        if let Some(original) = &derivation.original {
+            let opath = format!("{dpath}.original");
+            if !original.value.is_finite() {
+                self.report.push(
+                    format!("{opath}.value"),
+                    format!("original value must be finite, got {}", original.value),
+                );
+            }
+            self.check_source(format!("{opath}.source"), &original.source, sources);
+            if let Some(kind) = kind {
+                let _ = self.check_unit_for_kind(&opath, kind, original.unit);
+            }
+            if let Some(note) = &original.note
+                && note.trim().is_empty()
+            {
+                self.report.push(
+                    format!("{opath}.note"),
+                    "note must not be empty when present",
+                );
+            }
+        } else if let Some(source) = sources.get(&quantity.source)
+            && source.origin == Origin::Imported
+        {
+            self.report.push(
+                format!("{dpath}.original"),
+                "derivations of imported source values must retain the original value",
+            );
         }
     }
 
@@ -538,28 +1039,30 @@ impl Validator {
         }
     }
 
-    fn validate_uncertainty(&mut self, path: String, uncertainty: &Uncertainty) {
+    fn validate_uncertainty(&mut self, path: String, uncertainty: &Uncertainty, value: f64) {
         match uncertainty {
             Uncertainty::NotStated => {}
-            Uncertainty::Standard { value } => {
-                if !value.is_finite() || *value < 0.0 {
+            Uncertainty::Standard {
+                value: uncertainty_value,
+            } => {
+                if !uncertainty_value.is_finite() || *uncertainty_value < 0.0 {
                     self.report.push(
                         path,
                         format!(
-                            "standard uncertainty must be finite and non-negative, got {value}"
+                            "standard uncertainty must be finite and non-negative, got {uncertainty_value}"
                         ),
                     );
                 }
             }
             Uncertainty::Expanded {
-                value,
+                value: uncertainty_value,
                 coverage_factor,
             } => {
-                if !value.is_finite() || *value < 0.0 {
+                if !uncertainty_value.is_finite() || *uncertainty_value < 0.0 {
                     self.report.push(
                         path.clone(),
                         format!(
-                            "expanded uncertainty must be finite and non-negative, got {value}"
+                            "expanded uncertainty must be finite and non-negative, got {uncertainty_value}"
                         ),
                     );
                 }
@@ -579,6 +1082,11 @@ impl Validator {
                         format!(
                             "uncertainty range must be finite with min <= max, got [{min}, {max}]"
                         ),
+                    );
+                } else if value.is_finite() && (value < *min || value > *max) {
+                    self.report.push(
+                        path,
+                        format!("uncertainty range [{min}, {max}] must contain the value {value}"),
                     );
                 }
             }
@@ -616,11 +1124,16 @@ impl Validator {
         }
     }
 
-    fn check_source(&mut self, path: impl Into<String>, source: &str, sources: &BTreeSet<String>) {
+    fn check_source(
+        &mut self,
+        path: impl Into<String>,
+        source: &str,
+        sources: &BTreeMap<String, Source>,
+    ) {
         if source.trim().is_empty() {
             self.report
                 .push(path, "missing provenance: source reference is empty");
-        } else if !sources.contains(source) {
+        } else if !sources.contains_key(source) {
             self.report.push(
                 path,
                 format!("missing provenance: source `{source}` is not declared in sources"),
@@ -635,6 +1148,34 @@ fn require_non_empty(report: &mut ValidationReport, path: impl Into<String>, val
     }
 }
 
+fn validate_accessed(report: &mut ValidationReport, path: impl Into<String>, value: &str) {
+    let path = path.into();
+    if value.trim().is_empty() {
+        report.push(path, "must not be empty");
+    } else if !is_iso_date(value) {
+        report.push(path, "date must be a valid YYYY-MM-DD calendar date");
+    }
+}
+
+fn is_valid_id(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+}
+
+fn is_valid_relative_path(value: &str) -> bool {
+    !value.is_empty()
+        && value.split('/').all(|component| {
+            !component.is_empty()
+                && component != "."
+                && component != ".."
+                && component
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+        })
+}
+
 fn is_iso_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
@@ -644,9 +1185,24 @@ fn is_iso_date(value: &str) -> bool {
     if !digits.iter().all(|&index| bytes[index].is_ascii_digit()) {
         return false;
     }
+    let year = u32::from(bytes[0] - b'0') * 1000
+        + u32::from(bytes[1] - b'0') * 100
+        + u32::from(bytes[2] - b'0') * 10
+        + u32::from(bytes[3] - b'0');
     let month = (bytes[5] - b'0') * 10 + (bytes[6] - b'0');
     let day = (bytes[8] - b'0') * 10 + (bytes[9] - b'0');
-    (1..=12).contains(&month) && (1..=31).contains(&day)
+    if year == 0 || !(1..=12).contains(&month) || day == 0 {
+        return false;
+    }
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day <= days_in_month
 }
 
 #[cfg(test)]
@@ -654,7 +1210,10 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::schema::{PackMetadata, Phase, ReferenceState, SpeciesRecord};
+    use crate::schema::{
+        Derivation, DerivationInput, OriginalValue, PackMetadata, Phase, ReferenceState,
+        SpeciesRecord,
+    };
     use crate::units::Unit;
 
     fn source() -> Source {
@@ -664,6 +1223,45 @@ mod tests {
             version: "0".to_owned(),
             licence: "CC0-1.0".to_owned(),
             accessed: "2026-12-28".to_owned(),
+            origin: Origin::SyntheticFixture,
+            reference: "Synthetic unit-test fixture (not scientific data)".to_owned(),
+            attribution: "None required (synthetic test fixture)".to_owned(),
+            upstream_version: None,
+            dataset_id: None,
+            url: None,
+            notes: None,
+        }
+    }
+
+    fn imported_source() -> Source {
+        Source {
+            id: "imported-source".to_owned(),
+            title: "Synthetic import-schema fixture (not scientific data)".to_owned(),
+            version: "0".to_owned(),
+            licence: "CC0-1.0".to_owned(),
+            accessed: "2026-12-28".to_owned(),
+            origin: Origin::Imported,
+            reference: "Synthetic import-schema fixture (not scientific data)".to_owned(),
+            attribution: "Synthetic test attribution".to_owned(),
+            upstream_version: Some("test-commit-0".to_owned()),
+            dataset_id: Some("test-dataset-001".to_owned()),
+            url: Some("https://example.invalid/test".to_owned()),
+            notes: None,
+        }
+    }
+
+    fn generated_source() -> Source {
+        Source {
+            id: "generated-source".to_owned(),
+            title: "Synthetic generated-schema fixture (not scientific data)".to_owned(),
+            version: "0".to_owned(),
+            licence: "GPL-3.0-or-later".to_owned(),
+            accessed: "2026-12-28".to_owned(),
+            origin: Origin::Generated,
+            reference: "Synthetic generated-schema fixture (not scientific data)".to_owned(),
+            attribution: "DamaLab synthetic test".to_owned(),
+            upstream_version: None,
+            dataset_id: None,
             url: None,
             notes: None,
         }
@@ -679,6 +1277,8 @@ mod tests {
                 max_k: 373.15,
             },
             source: "test-source".to_owned(),
+            accuracy: AccuracyLabel::Unknown,
+            derivation: None,
             note: None,
         }
     }
@@ -696,6 +1296,7 @@ mod tests {
                     temperature_k: REFERENCE_TEMPERATURE_K,
                     pressure_pa: REFERENCE_PRESSURE_PA,
                 },
+                origin: Origin::SyntheticFixture,
             },
             sources: vec![source()],
             elements: Vec::new(),
@@ -716,10 +1317,25 @@ mod tests {
         }
     }
 
+    fn has_issue(report: &ValidationReport, path_part: &str, message_part: &str) -> bool {
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.path.contains(path_part) && issue.message.contains(message_part))
+    }
+
     #[test]
     fn minimal_metadata_pack_is_valid() {
         let report = validate_pack(&minimal_pack());
         assert!(report.is_ok(), "{report}");
+    }
+
+    #[test]
+    fn v1_pack_is_rejected() {
+        let mut pack = minimal_pack();
+        pack.schema_version = 1;
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "schema_version", "expected 2"));
     }
 
     #[test]
@@ -736,12 +1352,7 @@ mod tests {
         pack.species.push(record);
         let report = validate_pack(&pack);
         assert!(!report.is_ok());
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("missing provenance"))
-        );
+        assert!(has_issue(&report, "source", "missing provenance"));
     }
 
     #[test]
@@ -758,12 +1369,7 @@ mod tests {
         pack.species.push(record);
         let report = validate_pack(&pack);
         assert!(!report.is_ok());
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("provenance"))
-        );
+        assert!(has_issue(&report, "source", "provenance"));
     }
 
     #[test]
@@ -777,24 +1383,20 @@ mod tests {
         pack.species.push(record);
         let report = validate_pack(&pack);
         assert!(!report.is_ok());
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("dimension"))
-        );
+        assert!(has_issue(&report, "unit", "dimension"));
     }
 
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 1
+schema_version = 2
 
 [pack]
 id = "test"
 name = "Synthetic test"
 version = "0"
 licence = "CC0-1.0"
+origin = "synthetic_fixture"
 [pack.reference_state]
 temperature_k = 298.15
 pressure_pa = 100000.0
@@ -805,6 +1407,9 @@ title = "Synthetic fixture"
 version = "0"
 licence = "CC0-1.0"
 accessed = "2026-12-28"
+origin = "synthetic_fixture"
+reference = "Synthetic fixture (not scientific data)"
+attribution = "None required (synthetic fixture)"
 
 [[species]]
 id = "h_plus"
@@ -818,6 +1423,7 @@ unit = "furlongs"
 uncertainty = { kind = "not_stated" }
 temperature_range = { kind = "valid", min_k = 273.15, max_k = 373.15 }
 source = "test-source"
+accuracy = "unknown"
 "#;
         let result: Result<DataPack, _> = toml::from_str(text);
         assert!(result.is_err());
@@ -845,18 +1451,8 @@ source = "test-source"
         });
         let report = validate_pack(&pack);
         assert!(!report.is_ok());
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("unbalanced element"))
-        );
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("unbalanced charge"))
-        );
+        assert!(has_issue(&report, "balance", "unbalanced element"));
+        assert!(has_issue(&report, "balance", "unbalanced charge"));
     }
 
     #[test]
@@ -907,12 +1503,31 @@ source = "test-source"
         pack.species.push(record);
         let report = validate_pack(&pack);
         assert!(!report.is_ok());
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("298.15 K"))
+        assert!(has_issue(&report, "temperature_range", "298.15 K"));
+    }
+
+    #[test]
+    fn standard_log_constants_require_reference_temperature() {
+        let mut pack = minimal_pack();
+        let mut record = species("acid", "H", 0);
+        record.properties.insert(
+            PropertyKind::Log10AcidDissociationConstant,
+            Quantity {
+                temperature_range: TemperatureRange::NotApplicable {
+                    reason: "synthetic".to_owned(),
+                },
+                value: 0.0,
+                unit: Unit::Dimensionless,
+                ..quantity(0.0, Unit::Dimensionless)
+            },
         );
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(has_issue(
+            &report,
+            "log10_acid_dissociation_constant.temperature_range",
+            "valid temperature range"
+        ));
     }
 
     #[test]
@@ -922,8 +1537,13 @@ source = "test-source"
         pack.pack.reference_state.pressure_pa = 101_325.0;
         pack.pack.licence = String::new();
         let report = validate_pack(&pack);
-        assert!(!report.is_ok());
-        assert!(report.issues().len() >= 3);
+        assert!(has_issue(
+            &report,
+            "reference_state.temperature_k",
+            "298.15"
+        ));
+        assert!(has_issue(&report, "reference_state.pressure_pa", "100000"));
+        assert!(has_issue(&report, "pack.licence", "must not be empty"));
     }
 
     #[test]
@@ -933,7 +1553,7 @@ source = "test-source"
         record.properties.insert(
             PropertyKind::StandardMolarHeatCapacity,
             Quantity {
-                value: 0.0,
+                value: -1.0,
                 unit: Unit::JoulePerMoleKelvin,
                 uncertainty: Uncertainty::Expanded {
                     value: -1.0,
@@ -944,12 +1564,39 @@ source = "test-source"
                     max_k: 300.0,
                 },
                 source: "test-source".to_owned(),
+                accuracy: AccuracyLabel::Unknown,
+                derivation: None,
                 note: None,
             },
         );
         pack.species.push(record);
         let report = validate_pack(&pack);
-        assert!(report.issues().len() >= 4, "{report}");
+        assert!(has_issue(&report, "value", "positive"));
+        assert!(has_issue(&report, "uncertainty", "expanded uncertainty"));
+        assert!(has_issue(
+            &report,
+            "uncertainty.coverage_factor",
+            "coverage factor"
+        ));
+        assert!(has_issue(&report, "temperature_range", "min_k 400"));
+    }
+
+    #[test]
+    fn uncertainty_range_must_contain_value() {
+        let mut pack = minimal_pack();
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                value: 5.0,
+                unit: Unit::KilojoulePerMole,
+                uncertainty: Uncertainty::Range { min: 0.0, max: 1.0 },
+                ..quantity(5.0, Unit::KilojoulePerMole)
+            },
+        );
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "uncertainty", "must contain the value"));
     }
 
     #[test]
@@ -964,18 +1611,40 @@ source = "test-source"
             note: None,
         });
         let report = validate_pack(&pack);
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.path == "sources[0].accessed")
-        );
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.path == "elements[0].symbol")
-        );
+        assert!(has_issue(&report, "sources[0].accessed", "date"));
+        assert!(has_issue(&report, "elements[0].symbol", "does not match"));
+    }
+
+    #[test]
+    fn calendar_date_validation_handles_leap_years() {
+        assert!(is_iso_date("2024-02-29"));
+        assert!(is_iso_date("2000-02-29"));
+        assert!(is_iso_date("2026-12-28"));
+        assert!(!is_iso_date("2026-02-29"));
+        assert!(!is_iso_date("1900-02-29"));
+        assert!(!is_iso_date("2026-02-31"));
+        assert!(!is_iso_date("2026-04-31"));
+        assert!(!is_iso_date("2026-13-01"));
+        assert!(!is_iso_date("2026-00-10"));
+        assert!(!is_iso_date("2026-01-00"));
+        assert!(!is_iso_date("2026-1-01"));
+        assert!(!is_iso_date("0000-01-01"));
+    }
+
+    #[test]
+    fn duplicate_element_records_are_rejected() {
+        let mut pack = minimal_pack();
+        for _ in 0..2 {
+            pack.elements.push(ElementRecord {
+                atomic_number: 1,
+                symbol: "H".to_owned(),
+                name: "Hydrogen".to_owned(),
+                standard_atomic_weight: None,
+                note: None,
+            });
+        }
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "elements[1].atomic_number", "duplicate"));
     }
 
     #[test]
@@ -1000,17 +1669,389 @@ source = "test-source"
             note: None,
         });
         let report = validate_pack(&pack);
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("duplicate species id"))
+        assert!(has_issue(&report, "species[1].id", "duplicate species id"));
+        assert!(has_issue(
+            &report,
+            "reactions[0].lhs[0].species",
+            "unknown species"
+        ));
+    }
+
+    #[test]
+    fn duplicate_species_id_with_invalid_first_formula_is_rejected() {
+        let mut pack = minimal_pack();
+        pack.species.push(species("dup", "Xx", 0));
+        pack.species.push(species("dup", "H2O", 0));
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "species[0].formula", "invalid formula"));
+        assert!(has_issue(&report, "species[1].id", "duplicate species id"));
+    }
+
+    #[test]
+    fn synthetic_fixture_rejects_measured_accuracy() {
+        let mut pack = minimal_pack();
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                accuracy: AccuracyLabel::Measured,
+                ..quantity(0.0, Unit::KilojoulePerMole)
+            },
         );
-        assert!(
-            report
-                .issues()
-                .iter()
-                .any(|issue| issue.message.contains("unknown species"))
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(has_issue(
+            &report,
+            "accuracy",
+            "must not be labelled measured"
+        ));
+    }
+
+    #[test]
+    fn imported_pack_requires_single_matching_source_and_provenance() {
+        let mut pack = minimal_pack();
+        pack.pack.origin = Origin::Imported;
+        pack.pack.licence = "CC0-1.0".to_owned();
+        let mut src = imported_source();
+        src.upstream_version = None;
+        src.dataset_id = None;
+        src.url = None;
+        pack.sources = vec![src];
+        let report = validate_pack(&pack);
+        assert!(has_issue(
+            &report,
+            "upstream_version",
+            "exact upstream version"
+        ));
+        assert!(has_issue(&report, "dataset_id", "dataset id"));
+        assert!(has_issue(&report, "url", "URL"));
+
+        let mut valid = minimal_pack();
+        valid.pack.origin = Origin::Imported;
+        valid.pack.licence = "CC0-1.0".to_owned();
+        valid.sources = vec![imported_source()];
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                source: "imported-source".to_owned(),
+                accuracy: AccuracyLabel::Measured,
+                ..quantity(0.0, Unit::KilojoulePerMole)
+            },
         );
+        valid.species.push(record);
+        let report = validate_pack(&valid);
+        assert!(report.is_ok(), "{report}");
+    }
+
+    #[test]
+    fn imported_pack_rejects_relicensing_and_derivations() {
+        let mut pack = minimal_pack();
+        pack.pack.origin = Origin::Imported;
+        pack.pack.licence = "GPL-3.0-or-later".to_owned();
+        pack.sources = vec![imported_source()];
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                source: "imported-source".to_owned(),
+                accuracy: AccuracyLabel::Calculated,
+                derivation: Some(Derivation {
+                    method: "synthetic".to_owned(),
+                    reason: "synthetic".to_owned(),
+                    inputs: vec![DerivationInput {
+                        source: "imported-source".to_owned(),
+                        description: "synthetic".to_owned(),
+                        accuracy: AccuracyLabel::Calculated,
+                    }],
+                    original: None,
+                }),
+                ..quantity(0.0, Unit::KilojoulePerMole)
+            },
+        );
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "pack.licence", "must match"));
+        assert!(has_issue(&report, "derivation", "as-imported values"));
+    }
+
+    #[test]
+    fn generated_pack_requires_derivation_and_weakest_accuracy() {
+        let mut pack = minimal_pack();
+        pack.pack.origin = Origin::Generated;
+        pack.pack.licence = "GPL-3.0-or-later".to_owned();
+        pack.sources = vec![generated_source()];
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                source: "generated-source".to_owned(),
+                accuracy: AccuracyLabel::Unknown,
+                ..quantity(0.0, Unit::KilojoulePerMole)
+            },
+        );
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(has_issue(
+            &report,
+            "accuracy",
+            "must not have unknown accuracy"
+        ));
+        assert!(has_issue(&report, "derivation", "require a derivation"));
+    }
+
+    #[test]
+    fn derived_accuracy_cannot_be_stronger_than_inputs() {
+        let mut pack = minimal_pack();
+        pack.pack.origin = Origin::Generated;
+        pack.pack.licence = "GPL-3.0-or-later".to_owned();
+        pack.sources = vec![generated_source()];
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                source: "generated-source".to_owned(),
+                accuracy: AccuracyLabel::Measured,
+                derivation: Some(Derivation {
+                    method: "synthetic method".to_owned(),
+                    reason: "synthetic test".to_owned(),
+                    inputs: vec![DerivationInput {
+                        source: "generated-source".to_owned(),
+                        description: "synthetic input".to_owned(),
+                        accuracy: AccuracyLabel::Estimated,
+                    }],
+                    original: None,
+                }),
+                ..quantity(0.0, Unit::KilojoulePerMole)
+            },
+        );
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(has_issue(
+            &report,
+            "derivation",
+            "stronger than weakest input"
+        ));
+
+        let mut weaker = minimal_pack();
+        weaker.pack.origin = Origin::Generated;
+        weaker.pack.licence = "GPL-3.0-or-later".to_owned();
+        weaker.sources = vec![generated_source()];
+        let mut record = species("h_plus", "H", 1);
+        record.properties.insert(
+            PropertyKind::StandardMolarGibbsEnergy,
+            Quantity {
+                source: "generated-source".to_owned(),
+                accuracy: AccuracyLabel::Scripted,
+                derivation: Some(Derivation {
+                    method: "synthetic method".to_owned(),
+                    reason: "synthetic test".to_owned(),
+                    inputs: vec![DerivationInput {
+                        source: "generated-source".to_owned(),
+                        description: "synthetic input".to_owned(),
+                        accuracy: AccuracyLabel::Estimated,
+                    }],
+                    original: None,
+                }),
+                ..quantity(0.0, Unit::KilojoulePerMole)
+            },
+        );
+        weaker.species.push(record);
+        let report = validate_pack(&weaker);
+        assert!(report.is_ok(), "{report}");
+    }
+
+    #[test]
+    fn derivation_of_imported_source_requires_original_value() {
+        let build = |original: Option<OriginalValue>| {
+            let mut pack = minimal_pack();
+            pack.pack.origin = Origin::Generated;
+            pack.pack.licence = "GPL-3.0-or-later".to_owned();
+            pack.sources = vec![imported_source(), generated_source()];
+            let mut record = species("h_plus", "H", 1);
+            record.properties.insert(
+                PropertyKind::StandardMolarGibbsEnergy,
+                Quantity {
+                    value: 0.0,
+                    unit: Unit::KilojoulePerMole,
+                    uncertainty: Uncertainty::NotStated,
+                    temperature_range: TemperatureRange::Valid {
+                        min_k: 273.15,
+                        max_k: 373.15,
+                    },
+                    source: "imported-source".to_owned(),
+                    accuracy: AccuracyLabel::Calculated,
+                    derivation: Some(Derivation {
+                        method: "unit conversion".to_owned(),
+                        reason: "synthetic test".to_owned(),
+                        inputs: vec![DerivationInput {
+                            source: "imported-source".to_owned(),
+                            description: "synthetic input".to_owned(),
+                            accuracy: AccuracyLabel::Calculated,
+                        }],
+                        original,
+                    }),
+                    note: None,
+                },
+            );
+            pack.species.push(record);
+            pack
+        };
+        let missing = validate_pack(&build(None));
+        assert!(has_issue(
+            &missing,
+            "derivation.original",
+            "retain the original value"
+        ));
+        let present = validate_pack(&build(Some(OriginalValue {
+            value: 0.0,
+            unit: Unit::JoulePerMole,
+            source: "imported-source".to_owned(),
+            note: None,
+        })));
+        assert!(present.is_ok(), "{present}");
+    }
+
+    #[test]
+    fn branching_ratio_percent_and_log_units_are_checked() {
+        let mut pack = minimal_pack();
+        let mut record = species("branch", "H", 0);
+        record.properties.insert(
+            PropertyKind::BranchingRatio,
+            Quantity {
+                value: 50.0,
+                unit: Unit::Percent,
+                temperature_range: TemperatureRange::NotApplicable {
+                    reason: "synthetic".to_owned(),
+                },
+                ..quantity(50.0, Unit::Percent)
+            },
+        );
+        pack.species.push(record);
+        let report = validate_pack(&pack);
+        assert!(report.is_ok(), "{report}");
+
+        let mut too_large = minimal_pack();
+        let mut record = species("branch", "H", 0);
+        record.properties.insert(
+            PropertyKind::BranchingRatio,
+            Quantity {
+                value: 101.0,
+                unit: Unit::Percent,
+                temperature_range: TemperatureRange::NotApplicable {
+                    reason: "synthetic".to_owned(),
+                },
+                ..quantity(101.0, Unit::Percent)
+            },
+        );
+        too_large.species.push(record);
+        let report = validate_pack(&too_large);
+        assert!(has_issue(&report, "value", "between 0 and 1"));
+
+        let mut bad_log_unit = minimal_pack();
+        let mut record = species("acid", "H", 0);
+        record.properties.insert(
+            PropertyKind::Log10AcidDissociationConstant,
+            Quantity {
+                value: 0.5,
+                unit: Unit::Percent,
+                ..quantity(0.5, Unit::Percent)
+            },
+        );
+        bad_log_unit.species.push(record);
+        let report = validate_pack(&bad_log_unit);
+        assert!(has_issue(&report, "unit", "use `1`"));
+    }
+
+    #[test]
+    fn property_kinds_are_restricted_by_record_type() {
+        let mut pack = minimal_pack();
+        let mut acid = species("acid", "H", 0);
+        acid.properties.insert(
+            PropertyKind::Log10EquilibriumConstant,
+            Quantity {
+                value: 0.0,
+                unit: Unit::Dimensionless,
+                ..quantity(0.0, Unit::Dimensionless)
+            },
+        );
+        pack.species.push(acid);
+        pack.species.push(species("water", "H2O", 0));
+        pack.reactions.push(ReactionRecord {
+            id: "r".to_owned(),
+            name: None,
+            lhs: vec![StoichiometricTerm {
+                species: "acid".to_owned(),
+                coefficient: 1.0,
+            }],
+            rhs: vec![StoichiometricTerm {
+                species: "water".to_owned(),
+                coefficient: 1.0,
+            }],
+            source: "test-source".to_owned(),
+            properties: BTreeMap::from([(
+                PropertyKind::MolarMass,
+                quantity(18.0, Unit::GramPerMole),
+            )]),
+            note: None,
+        });
+        let report = validate_pack(&pack);
+        assert!(has_issue(
+            &report,
+            "properties.log10_equilibrium_constant",
+            "not allowed on species"
+        ));
+        assert!(has_issue(
+            &report,
+            "properties.molar_mass",
+            "not allowed on reaction"
+        ));
+    }
+
+    #[test]
+    fn reaction_balance_overflow_and_duplicate_terms_are_rejected() {
+        let mut pack = minimal_pack();
+        pack.species.push(species("hydrogen", "H2", 0));
+        pack.species.push(species("water", "H2O", 0));
+        pack.reactions.push(ReactionRecord {
+            id: "overflow".to_owned(),
+            name: None,
+            lhs: vec![StoichiometricTerm {
+                species: "hydrogen".to_owned(),
+                coefficient: f64::MAX,
+            }],
+            rhs: vec![StoichiometricTerm {
+                species: "water".to_owned(),
+                coefficient: 1.0,
+            }],
+            source: "test-source".to_owned(),
+            properties: BTreeMap::new(),
+            note: None,
+        });
+        pack.species.push(species("h2", "H2", 0));
+        pack.reactions.push(ReactionRecord {
+            id: "duplicate".to_owned(),
+            name: None,
+            lhs: vec![
+                StoichiometricTerm {
+                    species: "h2".to_owned(),
+                    coefficient: 1.0,
+                },
+                StoichiometricTerm {
+                    species: "h2".to_owned(),
+                    coefficient: 1.0,
+                },
+            ],
+            rhs: vec![StoichiometricTerm {
+                species: "h2".to_owned(),
+                coefficient: 2.0,
+            }],
+            source: "test-source".to_owned(),
+            properties: BTreeMap::new(),
+            note: None,
+        });
+        let report = validate_pack(&pack);
+        assert!(has_issue(&report, "reactions[0]", "not finite"));
+        assert!(has_issue(&report, "reactions[1].lhs", "duplicate species"));
     }
 }

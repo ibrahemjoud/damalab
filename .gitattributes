@@ -1,0 +1,4 @@
+# Preserve exact bytes of imported data so recorded SHA-256 hashes stay valid
+# on every platform checkout.
+data/imported/** -text
+data/generated/** -text

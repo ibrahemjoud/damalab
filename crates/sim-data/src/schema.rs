@@ -1,9 +1,13 @@
 //! Versioned data-pack schema for DamaLab.
 //!
 //! Every numeric value is stored as a [`Quantity`] carrying its unit,
-//! uncertainty (or an explicit `not_stated`), valid temperature range, and a
-//! reference to an entry in [`DataPack::sources`]. A source entry carries the
-//! source title, version, and licence.
+//! uncertainty (or an explicit `not_stated`), valid temperature range,
+//! accuracy label, and a reference to an entry in [`DataPack::sources`].
+//!
+//! Schema version 2 adds explicit origin separation (synthetic fixture,
+//! imported data, or generated data), accuracy labels, derivation records,
+//! and the provenance fields required before any third-party dataset may be
+//! imported.
 //!
 //! Formulas in [`SpeciesRecord::formula`] contain element symbols and counts
 //! only; ionic charge is stored separately in [`SpeciesRecord::charge`].
@@ -16,13 +20,13 @@ use serde::{Deserialize, Serialize};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 1;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 2;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
-pub const REFERENCE_TEMPERATURE_K: f64 = 298.15;
+pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
 
 /// Standard-state pressure fixed by the specification, in pascal (1 bar).
-pub const REFERENCE_PRESSURE_PA: f64 = 100_000.0;
+pub const REFERENCE_PRESSURE_PA: f64 = sim_core::units::STANDARD_PRESSURE_PA;
 
 /// A complete data pack as stored in a versioned TOML or JSON file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -30,7 +34,7 @@ pub const REFERENCE_PRESSURE_PA: f64 = 100_000.0;
 pub struct DataPack {
     /// Schema version; must equal [`SUPPORTED_SCHEMA_VERSION`].
     pub schema_version: u32,
-    /// Pack identity, version, licence, and reference state.
+    /// Pack identity, version, licence, origin, and reference state.
     pub pack: PackMetadata,
     /// Sources referenced by quantities and reactions.
     pub sources: Vec<Source>,
@@ -45,6 +49,91 @@ pub struct DataPack {
     pub reactions: Vec<ReactionRecord>,
 }
 
+/// Where the contents of a pack or source came from.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    /// Test-only placeholder values; never production scientific data.
+    SyntheticFixture,
+    /// Data imported from an approved, dataset-checked upstream source.
+    Imported,
+    /// Data generated or calculated by DamaLab from declared inputs.
+    Generated,
+}
+
+/// Accuracy label attached to a value.
+///
+/// Ordered from strongest (`measured`) to weakest (`unknown`). Derived values
+/// must not be labelled stronger than their weakest input.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum AccuracyLabel {
+    /// Experimental value used directly.
+    Measured,
+    /// Model applied to sourced data within its valid range.
+    Calculated,
+    /// Predicted data, or model outside its valid range.
+    Estimated,
+    /// From an add-on rule.
+    Scripted,
+    /// Not enough data.
+    Unknown,
+}
+
+impl AccuracyLabel {
+    /// Convert to the shared `sim-core` label.
+    #[must_use]
+    pub const fn to_core(self) -> sim_core::AccuracyLabel {
+        match self {
+            Self::Measured => sim_core::AccuracyLabel::Measured,
+            Self::Calculated => sim_core::AccuracyLabel::Calculated,
+            Self::Estimated => sim_core::AccuracyLabel::Estimated,
+            Self::Scripted => sim_core::AccuracyLabel::Scripted,
+            Self::Unknown => sim_core::AccuracyLabel::Unknown,
+        }
+    }
+
+    /// Convert from the shared `sim-core` label.
+    #[must_use]
+    pub const fn from_core(label: sim_core::AccuracyLabel) -> Self {
+        match label {
+            sim_core::AccuracyLabel::Measured => Self::Measured,
+            sim_core::AccuracyLabel::Calculated => Self::Calculated,
+            sim_core::AccuracyLabel::Estimated => Self::Estimated,
+            sim_core::AccuracyLabel::Scripted => Self::Scripted,
+            sim_core::AccuracyLabel::Unknown => Self::Unknown,
+        }
+    }
+
+    /// Stable `snake_case` name used in data files and reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        self.to_core().as_str()
+    }
+
+    /// Return the weaker (less certain) of two labels.
+    #[must_use]
+    pub const fn weakest(self, other: Self) -> Self {
+        Self::from_core(self.to_core().weakest(other.to_core()))
+    }
+}
+
+impl From<sim_core::AccuracyLabel> for AccuracyLabel {
+    fn from(label: sim_core::AccuracyLabel) -> Self {
+        Self::from_core(label)
+    }
+}
+
+impl From<AccuracyLabel> for sim_core::AccuracyLabel {
+    fn from(label: AccuracyLabel) -> Self {
+        label.to_core()
+    }
+}
+
 /// Metadata describing a data pack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -56,12 +145,18 @@ pub struct PackMetadata {
     /// Pack version string.
     pub version: String,
     /// Licence of the pack contents (SPDX expression or licence name).
+    ///
+    /// For an imported pack this must equal the single imported source licence;
+    /// imported data is never relicensed as GPL. For generated packs this
+    /// describes DamaLab authorship while sources keep their own licences.
     pub licence: String,
     /// Optional description.
     #[serde(default)]
     pub description: Option<String>,
-    /// Reference state for standard-state values in this pack.
+    /// Standard-state reference conditions for values in this pack.
     pub reference_state: ReferenceState,
+    /// Origin class of the pack contents.
+    pub origin: Origin,
 }
 
 /// Standard-state reference conditions fixed by DamaLab.
@@ -88,7 +183,23 @@ pub struct Source {
     pub licence: String,
     /// Date accessed in ISO 8601 `YYYY-MM-DD` form.
     pub accessed: String,
-    /// Optional URL for the source.
+    /// Origin class of the source.
+    pub origin: Origin,
+    /// Scientific reference or citation for the source.
+    ///
+    /// Synthetic sources must state explicitly that they are test fixtures and
+    /// not scientific data.
+    pub reference: String,
+    /// Required attribution or acknowledgement text.
+    pub attribution: String,
+    /// Exact upstream release/tag/commit/snapshot for imported sources.
+    #[serde(default)]
+    pub upstream_version: Option<String>,
+    /// Stable dataset-check identifier linking an imported source to its
+    /// import record.
+    #[serde(default)]
+    pub dataset_id: Option<String>,
+    /// Optional URL for the source; required for imported sources.
     #[serde(default)]
     pub url: Option<String>,
     /// Optional audit notes or attribution requirements.
@@ -96,7 +207,8 @@ pub struct Source {
     pub notes: Option<String>,
 }
 
-/// A numeric value with unit, uncertainty, validity range, and provenance.
+/// A numeric value with unit, uncertainty, validity range, accuracy, and
+/// provenance.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Quantity {
@@ -110,7 +222,69 @@ pub struct Quantity {
     pub temperature_range: TemperatureRange,
     /// Identifier of the [`Source`] that supplied this value.
     pub source: String,
+    /// Accuracy label for this value.
+    pub accuracy: AccuracyLabel,
+    /// Derivation record for generated/calculated or explicitly transformed
+    /// values.
+    #[serde(default)]
+    pub derivation: Option<Derivation>,
     /// Optional note specific to this value.
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+impl Quantity {
+    /// Numeric value converted to SI base units, or `None` if the source
+    /// value is non-finite or the conversion overflows.
+    #[must_use]
+    pub fn to_si(&self) -> Option<f64> {
+        if !self.value.is_finite() {
+            return None;
+        }
+        let value = self.unit.to_si(self.value);
+        value.is_finite().then_some(value)
+    }
+}
+
+/// Record describing how a value was derived or transformed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Derivation {
+    /// Method or model applied (non-empty).
+    pub method: String,
+    /// Why the derivation or transformation was performed (non-empty).
+    pub reason: String,
+    /// Inputs used by the derivation (non-empty).
+    pub inputs: Vec<DerivationInput>,
+    /// Original source value retained when a stored value was transformed,
+    /// normalized, or rounded.
+    #[serde(default)]
+    pub original: Option<OriginalValue>,
+}
+
+/// One declared input to a derivation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DerivationInput {
+    /// Declared source identifier for the input.
+    pub source: String,
+    /// Description of the input quantity or assumption.
+    pub description: String,
+    /// Accuracy label of the input.
+    pub accuracy: AccuracyLabel,
+}
+
+/// Original value retained alongside a transformed or normalized value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OriginalValue {
+    /// Original numeric value in its original unit.
+    pub value: f64,
+    /// Original unit symbol.
+    pub unit: Unit,
+    /// Identifier of the [`Source`] that supplied the original value.
+    pub source: String,
+    /// Optional note about the original value.
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -180,9 +354,11 @@ pub enum PropertyKind {
     StandardAtomicWeight,
     /// Mass density.
     Density,
-    /// Base-10 logarithm of an equilibrium constant.
+    /// Base-10 logarithm of an equilibrium constant for the reaction as
+    /// written left-to-right.
     Log10EquilibriumConstant,
-    /// Base-10 logarithm of an acid dissociation constant.
+    /// Base-10 logarithm of an acid dissociation constant (`log10 Ka`, not
+    /// `pKa = -log10 Ka`).
     Log10AcidDissociationConstant,
     /// Solubility expressed as amount per mass of solvent.
     Solubility,
@@ -250,6 +426,30 @@ impl PropertyKind {
                 | Self::StandardMolarEnthalpy
                 | Self::StandardMolarEntropy
                 | Self::StandardMolarHeatCapacity
+                | Self::Log10EquilibriumConstant
+                | Self::Log10AcidDissociationConstant
+        )
+    }
+
+    /// Whether this property kind is allowed on a species record.
+    #[must_use]
+    pub const fn allowed_on_species(self) -> bool {
+        !matches!(
+            self,
+            Self::Log10EquilibriumConstant | Self::StandardAtomicWeight
+        )
+    }
+
+    /// Whether this property kind is allowed on a reaction record.
+    #[must_use]
+    pub const fn allowed_on_reaction(self) -> bool {
+        matches!(
+            self,
+            Self::StandardMolarGibbsEnergy
+                | Self::StandardMolarEnthalpy
+                | Self::StandardMolarEntropy
+                | Self::StandardMolarHeatCapacity
+                | Self::Log10EquilibriumConstant
         )
     }
 }

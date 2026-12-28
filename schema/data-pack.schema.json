@@ -13,7 +13,7 @@
       }
     },
     "pack": {
-      "description": "Pack identity, version, licence, and reference state.",
+      "description": "Pack identity, version, licence, origin, and reference state.",
       "$ref": "#/$defs/PackMetadata"
     },
     "reactions": {
@@ -53,6 +53,99 @@
     "sources"
   ],
   "$defs": {
+    "AccuracyLabel": {
+      "description": "Accuracy label attached to a value.\n\nOrdered from strongest (`measured`) to weakest (`unknown`). Derived values\nmust not be labelled stronger than their weakest input.",
+      "oneOf": [
+        {
+          "description": "Experimental value used directly.",
+          "type": "string",
+          "const": "measured"
+        },
+        {
+          "description": "Model applied to sourced data within its valid range.",
+          "type": "string",
+          "const": "calculated"
+        },
+        {
+          "description": "Predicted data, or model outside its valid range.",
+          "type": "string",
+          "const": "estimated"
+        },
+        {
+          "description": "From an add-on rule.",
+          "type": "string",
+          "const": "scripted"
+        },
+        {
+          "description": "Not enough data.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "Derivation": {
+      "description": "Record describing how a value was derived or transformed.",
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "description": "Inputs used by the derivation (non-empty).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DerivationInput"
+          }
+        },
+        "method": {
+          "description": "Method or model applied (non-empty).",
+          "type": "string"
+        },
+        "original": {
+          "description": "Original source value retained when a stored value was transformed,\nnormalized, or rounded.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OriginalValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "description": "Why the derivation or transformation was performed (non-empty).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "reason",
+        "inputs"
+      ]
+    },
+    "DerivationInput": {
+      "description": "One declared input to a derivation.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label of the input.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "description": {
+          "description": "Description of the input quantity or assumption.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Declared source identifier for the input.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "description",
+        "accuracy"
+      ]
+    },
     "ElementRecord": {
       "description": "Chemical element record.",
       "type": "object",
@@ -100,6 +193,59 @@
         "name"
       ]
     },
+    "Origin": {
+      "description": "Where the contents of a pack or source came from.",
+      "oneOf": [
+        {
+          "description": "Test-only placeholder values; never production scientific data.",
+          "type": "string",
+          "const": "synthetic_fixture"
+        },
+        {
+          "description": "Data imported from an approved, dataset-checked upstream source.",
+          "type": "string",
+          "const": "imported"
+        },
+        {
+          "description": "Data generated or calculated by DamaLab from declared inputs.",
+          "type": "string",
+          "const": "generated"
+        }
+      ]
+    },
+    "OriginalValue": {
+      "description": "Original value retained alongside a transformed or normalized value.",
+      "type": "object",
+      "properties": {
+        "note": {
+          "description": "Optional note about the original value.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "source": {
+          "description": "Identifier of the [`Source`] that supplied the original value.",
+          "type": "string"
+        },
+        "unit": {
+          "description": "Original unit symbol.",
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "Original numeric value in its original unit.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "source"
+      ]
+    },
     "PackMetadata": {
       "description": "Metadata describing a data pack.",
       "type": "object",
@@ -117,15 +263,19 @@
           "type": "string"
         },
         "licence": {
-          "description": "Licence of the pack contents (SPDX expression or licence name).",
+          "description": "Licence of the pack contents (SPDX expression or licence name).\n\nFor an imported pack this must equal the single imported source licence;\nimported data is never relicensed as GPL. For generated packs this\ndescribes DamaLab authorship while sources keep their own licences.",
           "type": "string"
         },
         "name": {
           "description": "Human-readable pack name.",
           "type": "string"
         },
+        "origin": {
+          "description": "Origin class of the pack contents.",
+          "$ref": "#/$defs/Origin"
+        },
         "reference_state": {
-          "description": "Reference state for standard-state values in this pack.",
+          "description": "Standard-state reference conditions for values in this pack.",
           "$ref": "#/$defs/ReferenceState"
         },
         "version": {
@@ -139,7 +289,8 @@
         "name",
         "version",
         "licence",
-        "reference_state"
+        "reference_state",
+        "origin"
       ]
     },
     "Phase": {
@@ -168,9 +319,25 @@
       ]
     },
     "Quantity": {
-      "description": "A numeric value with unit, uncertainty, validity range, and provenance.",
+      "description": "A numeric value with unit, uncertainty, validity range, accuracy, and\nprovenance.",
       "type": "object",
       "properties": {
+        "accuracy": {
+          "description": "Accuracy label for this value.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "derivation": {
+          "description": "Derivation record for generated/calculated or explicitly transformed\nvalues.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Derivation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "note": {
           "description": "Optional note specific to this value.",
           "type": [
@@ -207,7 +374,8 @@
         "unit",
         "uncertainty",
         "temperature_range",
-        "source"
+        "source",
+        "accuracy"
       ]
     },
     "ReactionRecord": {
@@ -298,6 +466,18 @@
           "description": "Date accessed in ISO 8601 `YYYY-MM-DD` form.",
           "type": "string"
         },
+        "attribution": {
+          "description": "Required attribution or acknowledgement text.",
+          "type": "string"
+        },
+        "dataset_id": {
+          "description": "Stable dataset-check identifier linking an imported source to its\nimport record.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "id": {
           "description": "Identifier referenced by quantities and reactions.",
           "type": "string"
@@ -314,12 +494,28 @@
           ],
           "default": null
         },
+        "origin": {
+          "description": "Origin class of the source.",
+          "$ref": "#/$defs/Origin"
+        },
+        "reference": {
+          "description": "Scientific reference or citation for the source.\n\nSynthetic sources must state explicitly that they are test fixtures and\nnot scientific data.",
+          "type": "string"
+        },
         "title": {
           "description": "Title of the source.",
           "type": "string"
         },
+        "upstream_version": {
+          "description": "Exact upstream release/tag/commit/snapshot for imported sources.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "url": {
-          "description": "Optional URL for the source.",
+          "description": "Optional URL for the source; required for imported sources.",
           "type": [
             "string",
             "null"
@@ -337,7 +533,10 @@
         "title",
         "version",
         "licence",
-        "accessed"
+        "accessed",
+        "origin",
+        "reference",
+        "attribution"
       ]
     },
     "SpeciesRecord": {

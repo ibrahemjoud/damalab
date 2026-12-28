@@ -5,4 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod accuracy;
 pub mod units;
+
+pub use accuracy::AccuracyLabel;

@@ -2,13 +2,16 @@
 
 Audit date: 2026-12-28
 Owner licensing decision recorded: 2026-12-28
+M1.5 data-foundation implementation authorized: 2026-12-28
 
 **Status: No third-party scientific data is bundled in this repository.**
-This revision records the owner's licensing decision and the mandatory data
-handling rules. Approval in principle is **not** import permission:
-individual dataset checks have not yet been completed, so the import gate
-remains **CLOSED**. This document is submitted for owner approval of the
-updated policy and import-check process before any data is imported.
+This revision records the owner's licensing decision, the mandatory data
+handling rules, and the owner's authorization of M1.5 (scientific data
+foundation). The owner authorized implementing this policy, the dataset-check
+record format, and the imported-vs-generated separation. Approval in principle
+and M1.5 authorization are **not** import permission: no individual dataset
+check has been completed, so the import gate remains **CLOSED**. No dataset
+may be imported until its completed dataset check is approved by the owner.
 
 The audit is based on each source's own published terms; secondary summaries
 were not used as the basis for a decision.
@@ -90,7 +93,20 @@ and reviewed:
 | Check completed | Reviewer/date confirming this dataset check |
 
 Individual dataset checks for the approved-in-principle sources are **not yet
-complete**. No data may be imported until those checks are recorded here.
+complete**. No data may be imported until those checks are recorded in a
+completed `ImportRecord` and approved by the owner.
+
+M1.5 implements the machine-readable form of this template as
+`sim_data::ImportRecord` (schema version 1, JSON Schema at
+`schema/import-record.schema.json`). It validates dataset id, maintainer,
+upstream location/version, accessed date, licence, references, attribution,
+file paths/roles, lowercase 64-character SHA-256 hashes, explicit modification
+status (`none` or documented records with original/derived values, method,
+reason), explicit imported origin, reviewer/date, and owner approval fields.
+`damalab-cli verify-import <record> --root <dir>` validates the record and
+verifies every listed file's existence, path containment, and SHA-256 digest
+offline and read-only. **No real import record or completed dataset check has
+been created.**
 
 ## Approved-in-principle sources
 
@@ -120,17 +136,31 @@ complete**. No data may be imported until those checks are recorded here.
 
 ## Separation of imported and generated data
 
-- Imported scientific data will be kept under a dedicated imported-data area
-  with its original files, original licence/notice, references, and import
-  manifest (including SHA-256 hashes and upstream version). Imported files are
-  treated as read-only source records.
-- DamaLab-generated or calculated results will be stored separately and marked
-  as generated/calculated with their method, accuracy label, and inputs. They
-  will not be stored in, or presented as, imported source data.
-- The existing `sim-data` schema and validator will need to record and enforce
-  these import fields (hashes, original licence/notice, origin separation)
-  before the first import. That enforcement is not yet implemented and is
-  pending approval of this policy.
+- Imported scientific data is kept under a dedicated imported-data area
+  (`data/imported/<dataset-id>/`) with its original files, original
+  licence/notice, references, and import record (including SHA-256 hashes and
+  upstream version). Imported files are treated as read-only source records.
+  `.gitattributes` marks the area `-text` so exact bytes and hashes remain
+  stable across platforms. No imported data exists yet.
+- DamaLab-generated or calculated results are stored separately
+  (`data/generated/<pack-id>/`) and marked as generated/calculated with their
+  method, accuracy label, and inputs. They are never stored in, or presented
+  as, imported source data.
+- M1.5 schema v2 enforces the structural separation: `PackMetadata.origin` and
+  `Source.origin` distinguish `synthetic_fixture`, `imported`, and `generated`;
+  imported packs contain exactly one imported source and must match its
+  licence (never relabelled GPL), imported values cannot carry derivations,
+  generated-pack values require derivation records (method, reason, declared
+  inputs, and weakest-label accuracy propagation), and derivations of imported
+  source values must retain the original value. Synthetic fixtures must not
+  claim `Measured` accuracy. The validator cannot make legal judgements or
+  verify scientific correctness; human dataset checks and owner approval
+  remain mandatory.
+- No provider allow-list is hardcoded in code (it would go stale); the
+  approved/not-approved/on-hold disposition remains in this document, and
+  imported sources must be linked to a completed `ImportRecord` identified by
+  `dataset_id`. The track record of which records have been approved is owned
+  by the owner.
 
 ## Audit evidence per source
 
@@ -301,15 +331,28 @@ CC0-1.0). Distributions must retain the original licence and notice files for
 imported data alongside the DamaLab GPL licence. Imported values must never be
 relabelled as GPL-licensed DamaLab-generated data.
 
-## Open items for owner approval
+## Open items
 
-1. Approve this updated policy and the mandatory requirements above.
-2. Approve the dataset-check record template and the separation of imported
-   data from generated/calculated data.
-3. Confirm the required attribution text for COD, NASA CEA, and USGS PHREEQC
-   in the app's About/Data browser screens.
-4. If IAEA data is desired for M2, identify the exact datasets/API endpoints
-   for dataset-specific licensing review.
+1. Complete individual dataset checks (in `ImportRecord` form) for the
+   approved-in-principle files: exact upstream release/tag/commit, per-file
+   SHA-256 hashes of unmodified files, verbatim licence/notice copies,
+   scientific references, attribution, modification status, and third-party
+   content review. Priority: USGS `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`;
+   then NASA CEA data files. Owner approval of each exact dataset/version is
+   still required before any import.
+2. Confirm the final attribution text shown in the app's About/Data browser
+   screens for USGS PHREEQC, NASA CEA, and (if used) COD.
+3. Crystallography Open Database: approved in principle (CC0-1.0), but not
+   needed for v1 water-chemistry/decay acceptance tests; defer its dataset
+   check until crystallographic data is required, unless the owner directs
+   otherwise.
+4. IAEA nuclear datasets remain on hold; identify exact datasets/API
+   endpoints if dataset-specific licensing review is wanted. ENSDF/NNDC is not
+   approved. M2 production nuclear data is blocked; M2 may use clearly marked
+   synthetic fixtures only unless an exact nuclear dataset is reviewed and
+   approved.
+5. Reconcile the untracked `AGENTS.md`/agent-pack status wording with this
+   recorded decision (owner approval required before editing/committing them).
 
-**Until this policy is approved and each dataset check is completed, no
-scientific data will be imported.**
+**Until each individual dataset check is completed and approved by the owner,
+no scientific data will be imported.**
