@@ -1,0 +1,765 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DataPack",
+  "description": "A complete data pack as stored in a versioned TOML or JSON file.",
+  "type": "object",
+  "properties": {
+    "elements": {
+      "description": "Element records, if included in the pack.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ElementRecord"
+      }
+    },
+    "pack": {
+      "description": "Pack identity, version, licence, and reference state.",
+      "$ref": "#/$defs/PackMetadata"
+    },
+    "reactions": {
+      "description": "Balanced reactions with optional sourced properties.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ReactionRecord"
+      }
+    },
+    "schema_version": {
+      "description": "Schema version; must equal [`SUPPORTED_SCHEMA_VERSION`].",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "sources": {
+      "description": "Sources referenced by quantities and reactions.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      }
+    },
+    "species": {
+      "description": "Chemical species records.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SpeciesRecord"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "pack",
+    "sources"
+  ],
+  "$defs": {
+    "ElementRecord": {
+      "description": "Chemical element record.",
+      "type": "object",
+      "properties": {
+        "atomic_number": {
+          "description": "Atomic number (1–118).",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "description": "English element name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "standard_atomic_weight": {
+          "description": "Optional standard atomic weight (dimension mass per amount).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quantity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "symbol": {
+          "description": "IUPAC element symbol (for example `Na`).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "atomic_number",
+        "symbol",
+        "name"
+      ]
+    },
+    "PackMetadata": {
+      "description": "Metadata describing a data pack.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Optional description.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "Stable pack identifier (for example `core-aqueous`).",
+          "type": "string"
+        },
+        "licence": {
+          "description": "Licence of the pack contents (SPDX expression or licence name).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable pack name.",
+          "type": "string"
+        },
+        "reference_state": {
+          "description": "Reference state for standard-state values in this pack.",
+          "$ref": "#/$defs/ReferenceState"
+        },
+        "version": {
+          "description": "Pack version string.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "version",
+        "licence",
+        "reference_state"
+      ]
+    },
+    "Phase": {
+      "description": "Phase of a chemical species.",
+      "oneOf": [
+        {
+          "description": "Aqueous solution species.",
+          "type": "string",
+          "const": "aqueous"
+        },
+        {
+          "description": "Gas phase species.",
+          "type": "string",
+          "const": "gas"
+        },
+        {
+          "description": "Pure liquid.",
+          "type": "string",
+          "const": "liquid"
+        },
+        {
+          "description": "Solid (including minerals and precipitates).",
+          "type": "string",
+          "const": "solid"
+        }
+      ]
+    },
+    "Quantity": {
+      "description": "A numeric value with unit, uncertainty, validity range, and provenance.",
+      "type": "object",
+      "properties": {
+        "note": {
+          "description": "Optional note specific to this value.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "source": {
+          "description": "Identifier of the [`Source`] that supplied this value.",
+          "type": "string"
+        },
+        "temperature_range": {
+          "description": "Temperature range over which the value is valid.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the value, or an explicit `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        },
+        "unit": {
+          "description": "Unit symbol; parsed strictly against [`Unit`].",
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "Numeric value in the given unit.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "uncertainty",
+        "temperature_range",
+        "source"
+      ]
+    },
+    "ReactionRecord": {
+      "description": "Balanced reaction record with optional sourced properties.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable reaction identifier.",
+          "type": "string"
+        },
+        "lhs": {
+          "description": "Left-hand side terms.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoichiometricTerm"
+          }
+        },
+        "name": {
+          "description": "Optional human-readable reaction name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "properties": {
+          "description": "Sourced properties (for example `log10_equilibrium_constant`).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Quantity"
+          },
+          "default": {}
+        },
+        "rhs": {
+          "description": "Right-hand side terms.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoichiometricTerm"
+          }
+        },
+        "source": {
+          "description": "Source identifier for the reaction definition.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "lhs",
+        "rhs",
+        "source"
+      ]
+    },
+    "ReferenceState": {
+      "description": "Standard-state reference conditions fixed by DamaLab.",
+      "type": "object",
+      "properties": {
+        "pressure_pa": {
+          "description": "Pressure in pascal; must be 100 000 Pa (1 bar).",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_k": {
+          "description": "Temperature in kelvin; must be 298.15 K.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "temperature_k",
+        "pressure_pa"
+      ]
+    },
+    "Source": {
+      "description": "A source of data. Quantities refer to sources by `id`.",
+      "type": "object",
+      "properties": {
+        "accessed": {
+          "description": "Date accessed in ISO 8601 `YYYY-MM-DD` form.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Identifier referenced by quantities and reactions.",
+          "type": "string"
+        },
+        "licence": {
+          "description": "Licence of the source, as stated by the source or the audit.",
+          "type": "string"
+        },
+        "notes": {
+          "description": "Optional audit notes or attribution requirements.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "title": {
+          "description": "Title of the source.",
+          "type": "string"
+        },
+        "url": {
+          "description": "Optional URL for the source.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "version": {
+          "description": "Version, release, or edition of the source.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "version",
+        "licence",
+        "accessed"
+      ]
+    },
+    "SpeciesRecord": {
+      "description": "Chemical species record.",
+      "type": "object",
+      "properties": {
+        "charge": {
+          "description": "Ionic charge in units of the elementary charge.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "formula": {
+          "description": "Element composition formula without charge, for example `SO4`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable species identifier.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable species name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "phase": {
+          "description": "Phase of the species.",
+          "$ref": "#/$defs/Phase"
+        },
+        "properties": {
+          "description": "Sourced properties keyed by property kind.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Quantity"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "formula",
+        "charge",
+        "phase"
+      ]
+    },
+    "StoichiometricTerm": {
+      "description": "One side term of a reaction.",
+      "type": "object",
+      "properties": {
+        "coefficient": {
+          "description": "Stoichiometric coefficient (positive, may be fractional).",
+          "type": "number",
+          "format": "double"
+        },
+        "species": {
+          "description": "Species identifier.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "species",
+        "coefficient"
+      ]
+    },
+    "TemperatureRange": {
+      "description": "Temperature range over which a value is valid.",
+      "oneOf": [
+        {
+          "description": "Valid between absolute temperatures `min_k` and `max_k`, inclusive.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "valid"
+            },
+            "max_k": {
+              "description": "Upper bound in kelvin.",
+              "type": "number",
+              "format": "double"
+            },
+            "min_k": {
+              "description": "Lower bound in kelvin.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "min_k",
+            "max_k"
+          ]
+        },
+        {
+          "description": "Temperature dependence is not applicable; a reason must be given.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "not_applicable"
+            },
+            "reason": {
+              "description": "Why temperature does not apply (must not be empty).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "Uncertainty": {
+      "description": "Uncertainty of a numeric value.",
+      "oneOf": [
+        {
+          "description": "The source states no uncertainty.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "not_stated"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Standard uncertainty in the same unit as the value.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "standard"
+            },
+            "value": {
+              "description": "Standard uncertainty (non-negative, same unit as the value).",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "Expanded uncertainty in the same unit as the value.",
+          "type": "object",
+          "properties": {
+            "coverage_factor": {
+              "description": "Coverage factor `k` (positive).",
+              "type": "number",
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "expanded"
+            },
+            "value": {
+              "description": "Expanded uncertainty (non-negative, same unit as the value).",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "value",
+            "coverage_factor"
+          ]
+        },
+        {
+          "description": "An interval containing the value, in the same unit as the value.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "range"
+            },
+            "max": {
+              "description": "Upper bound.",
+              "type": "number",
+              "format": "double"
+            },
+            "min": {
+              "description": "Lower bound.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "min",
+            "max"
+          ]
+        }
+      ]
+    },
+    "Unit": {
+      "description": "Unit symbols accepted in DamaLab data files.\n\nSymbols are ASCII. Use `degC` for degree Celsius.",
+      "oneOf": [
+        {
+          "description": "Dimensionless unity.",
+          "type": "string",
+          "const": "1"
+        },
+        {
+          "description": "Percent (converted to a dimensionless fraction).",
+          "type": "string",
+          "const": "%"
+        },
+        {
+          "description": "Gram per mole.",
+          "type": "string",
+          "const": "g/mol"
+        },
+        {
+          "description": "Kilogram per mole.",
+          "type": "string",
+          "const": "kg/mol"
+        },
+        {
+          "description": "Kilogram.",
+          "type": "string",
+          "const": "kg"
+        },
+        {
+          "description": "Gram.",
+          "type": "string",
+          "const": "g"
+        },
+        {
+          "description": "Mole.",
+          "type": "string",
+          "const": "mol"
+        },
+        {
+          "description": "Millimole.",
+          "type": "string",
+          "const": "mmol"
+        },
+        {
+          "description": "Cubic metre.",
+          "type": "string",
+          "const": "m3"
+        },
+        {
+          "description": "Litre.",
+          "type": "string",
+          "const": "L"
+        },
+        {
+          "description": "Millilitre.",
+          "type": "string",
+          "const": "mL"
+        },
+        {
+          "description": "Joule.",
+          "type": "string",
+          "const": "J"
+        },
+        {
+          "description": "Kilojoule.",
+          "type": "string",
+          "const": "kJ"
+        },
+        {
+          "description": "Electronvolt.",
+          "type": "string",
+          "const": "eV"
+        },
+        {
+          "description": "Kiloelectronvolt.",
+          "type": "string",
+          "const": "keV"
+        },
+        {
+          "description": "Megaelectronvolt.",
+          "type": "string",
+          "const": "MeV"
+        },
+        {
+          "description": "Joule per mole.",
+          "type": "string",
+          "const": "J/mol"
+        },
+        {
+          "description": "Kilojoule per mole.",
+          "type": "string",
+          "const": "kJ/mol"
+        },
+        {
+          "description": "Joule per mole kelvin.",
+          "type": "string",
+          "const": "J/(mol*K)"
+        },
+        {
+          "description": "Kilojoule per mole kelvin.",
+          "type": "string",
+          "const": "kJ/(mol*K)"
+        },
+        {
+          "description": "Joule per kilogram kelvin.",
+          "type": "string",
+          "const": "J/(kg*K)"
+        },
+        {
+          "description": "Kilojoule per kilogram kelvin.",
+          "type": "string",
+          "const": "kJ/(kg*K)"
+        },
+        {
+          "description": "Kelvin.",
+          "type": "string",
+          "const": "K"
+        },
+        {
+          "description": "Degree Celsius.",
+          "type": "string",
+          "const": "degC"
+        },
+        {
+          "description": "Pascal.",
+          "type": "string",
+          "const": "Pa"
+        },
+        {
+          "description": "Kilopascal.",
+          "type": "string",
+          "const": "kPa"
+        },
+        {
+          "description": "Bar (100 000 Pa).",
+          "type": "string",
+          "const": "bar"
+        },
+        {
+          "description": "Mole per kilogram.",
+          "type": "string",
+          "const": "mol/kg"
+        },
+        {
+          "description": "Mole per litre.",
+          "type": "string",
+          "const": "mol/L"
+        },
+        {
+          "description": "Mole per cubic metre.",
+          "type": "string",
+          "const": "mol/m3"
+        },
+        {
+          "description": "Gram per litre.",
+          "type": "string",
+          "const": "g/L"
+        },
+        {
+          "description": "Kilogram per cubic metre.",
+          "type": "string",
+          "const": "kg/m3"
+        },
+        {
+          "description": "Gram per cubic centimetre.",
+          "type": "string",
+          "const": "g/cm3"
+        },
+        {
+          "description": "Second.",
+          "type": "string",
+          "const": "s"
+        },
+        {
+          "description": "Minute.",
+          "type": "string",
+          "const": "min"
+        },
+        {
+          "description": "Hour.",
+          "type": "string",
+          "const": "h"
+        },
+        {
+          "description": "Day (86 400 s).",
+          "type": "string",
+          "const": "d"
+        },
+        {
+          "description": "Julian year (365.25 days).",
+          "type": "string",
+          "const": "yr"
+        },
+        {
+          "description": "Becquerel (one nuclear decay per second).",
+          "type": "string",
+          "const": "Bq"
+        },
+        {
+          "description": "Kilobecquerel.",
+          "type": "string",
+          "const": "kBq"
+        },
+        {
+          "description": "Megabecquerel.",
+          "type": "string",
+          "const": "MBq"
+        },
+        {
+          "description": "Reciprocal second (first-order rate constant or decay constant).",
+          "type": "string",
+          "const": "1/s"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "sim-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+description = "DamaLab headless CLI and data-pack validator"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "damalab-cli"
+path = "src/main.rs"
+
+[dependencies]
+sim-data = { workspace = true }

@@ -1,0 +1,11 @@
+/target
+/dist
+**/dist
+.DS_Store
+*.apk
+*.aab
+*.exe
+*.pdb
+*.keystore
+*.jks
+local.properties
