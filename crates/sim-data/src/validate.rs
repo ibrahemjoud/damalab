@@ -8,11 +8,12 @@ use crate::formula::{Formula, element_symbol};
 use crate::import::{FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportRecord, Modifications};
 use crate::models::{NasaTransportProperty, SourceModelRecord, phreeqc_option_problem};
 use crate::schema::{
-    AccuracyLabel, DataPack, ElementRecord, Origin, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
+    AccuracyLabel, ActivityModelRecord, DataPack, ElementRecord, EquilibriumModel,
+    EquilibriumValue, Origin, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
     REFERENCE_TEMPERATURE_K, ReactionRecord, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord,
     StoichiometricTerm, TemperatureRange, Uncertainty,
 };
-use crate::units::Unit;
+use crate::units::{Dimension, Unit};
 
 const REFERENCE_TOLERANCE: f64 = 1.0e-9;
 const BALANCE_TOLERANCE: f64 = 1.0e-8;
@@ -274,6 +275,7 @@ struct Validator {
 struct SpeciesInfo {
     formula: Formula,
     charge: i32,
+    phase: crate::schema::Phase,
 }
 
 impl Validator {
@@ -282,7 +284,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1/v2 packs are not accepted",
+                    "unsupported schema version {}; expected {}; schema v1/v2/v3 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -305,7 +307,355 @@ impl Validator {
         }
         let species = self.validate_species(&pack.species, &sources);
         self.validate_reactions(&pack.reactions, &sources, &species);
+        self.validate_equilibrium(pack, &sources, &species);
         self.validate_source_models(pack, &sources);
+    }
+
+    fn validate_equilibrium(
+        &mut self,
+        pack: &DataPack,
+        sources: &BTreeMap<String, Source>,
+        species: &BTreeMap<String, SpeciesInfo>,
+    ) {
+        let Some(equilibrium) = &pack.equilibrium else {
+            return;
+        };
+        if pack.pack.origin == Origin::Imported {
+            self.report.push(
+                "equilibrium",
+                "imported packs cannot contain a curated equilibrium model; use a generated pack",
+            );
+        }
+        if pack.reactions.is_empty() {
+            self.report.push(
+                "equilibrium",
+                "equilibrium models require at least one reaction record",
+            );
+        }
+        self.validate_equilibrium_model(equilibrium, pack, sources, species);
+    }
+
+    fn validate_equilibrium_model(
+        &mut self,
+        equilibrium: &EquilibriumModel,
+        pack: &DataPack,
+        sources: &BTreeMap<String, Source>,
+        species: &BTreeMap<String, SpeciesInfo>,
+    ) {
+        require_non_empty(&mut self.report, "equilibrium.id", &equilibrium.id);
+        if !equilibrium.id.trim().is_empty() && !is_valid_id(&equilibrium.id) {
+            self.report.push(
+                "equilibrium.id",
+                "equilibrium id may contain only ASCII letters, digits, '-', '_', and '.'",
+            );
+        }
+        require_non_empty(&mut self.report, "equilibrium.name", &equilibrium.name);
+        require_non_empty(
+            &mut self.report,
+            "equilibrium.standard_state_note",
+            &equilibrium.standard_state_note,
+        );
+        if let Some(note) = &equilibrium.note
+            && note.trim().is_empty()
+        {
+            self.report
+                .push("equilibrium.note", "note must not be empty when present");
+        }
+
+        let species_records: BTreeMap<&str, &SpeciesRecord> = pack
+            .species
+            .iter()
+            .map(|record| (record.id.as_str(), record))
+            .collect();
+        let Some(solvent) = species_records.get(equilibrium.solvent_species.as_str()) else {
+            self.report.push(
+                "equilibrium.solvent_species",
+                format!("unknown solvent species `{}`", equilibrium.solvent_species),
+            );
+            return;
+        };
+        if solvent.phase != crate::schema::Phase::Aqueous {
+            self.report.push(
+                "equilibrium.solvent_species",
+                "solvent species must have phase aqueous",
+            );
+        }
+        if solvent.charge != 0 {
+            self.report.push(
+                "equilibrium.solvent_species",
+                "solvent species must be electrically neutral",
+            );
+        }
+
+        if let Some(si) = self.validate_equilibrium_value(
+            "equilibrium.solvent_molar_mass",
+            &equilibrium.solvent_molar_mass,
+            Dimension::MassPerAmount,
+            sources,
+        ) && si <= 0.0
+        {
+            self.report.push(
+                "equilibrium.solvent_molar_mass.value",
+                "solvent molar mass must be positive",
+            );
+        }
+
+        if equilibrium.basis_species.is_empty() {
+            self.report.push(
+                "equilibrium.basis_species",
+                "at least one basis species is required",
+            );
+        }
+        let mut basis_seen = BTreeSet::new();
+        let mut has_solvent_basis = false;
+        for (index, id) in equilibrium.basis_species.iter().enumerate() {
+            let path = format!("equilibrium.basis_species[{index}]");
+            if id.trim().is_empty() {
+                self.report.push(path, "basis species id must not be empty");
+                continue;
+            }
+            if !basis_seen.insert(id.as_str()) {
+                self.report
+                    .push(path, format!("duplicate basis species `{id}`"));
+                continue;
+            }
+            if id == &equilibrium.solvent_species {
+                has_solvent_basis = true;
+            }
+            match species.get(id) {
+                Some(info) if info.phase == crate::schema::Phase::Aqueous => {}
+                Some(_) => self.report.push(
+                    path,
+                    format!("basis species `{id}` must have phase aqueous"),
+                ),
+                None => self
+                    .report
+                    .push(path, format!("unknown basis species `{id}`")),
+            }
+        }
+        if !has_solvent_basis && !equilibrium.solvent_species.trim().is_empty() {
+            self.report.push(
+                "equilibrium.basis_species",
+                "basis species must include the solvent species",
+            );
+        }
+
+        for (index, record) in pack.species.iter().enumerate() {
+            if record.phase != crate::schema::Phase::Aqueous {
+                self.report.push(
+                    format!("species[{index}].phase"),
+                    "equilibrium model species must have phase aqueous (phases/gases are M4)",
+                );
+            }
+        }
+        if equilibrium.basis_species.len() + pack.reactions.len() != pack.species.len() {
+            self.report.push(
+                "equilibrium.basis_species",
+                format!(
+                    "basis species ({}) + reactions ({}) must equal species ({})",
+                    equilibrium.basis_species.len(),
+                    pack.reactions.len(),
+                    pack.species.len()
+                ),
+            );
+        }
+
+        let reaction_ids: BTreeSet<&str> = pack
+            .reactions
+            .iter()
+            .map(|reaction| reaction.id.as_str())
+            .collect();
+        for (index, reaction) in pack.reactions.iter().enumerate() {
+            for term in reaction.lhs.iter().chain(reaction.rhs.iter()) {
+                if let Some(info) = species.get(&term.species)
+                    && info.phase != crate::schema::Phase::Aqueous
+                {
+                    self.report.push(
+                        format!("reactions[{index}]"),
+                        format!(
+                            "equilibrium reactions must involve aqueous species only; `{}` is not aqueous",
+                            term.species
+                        ),
+                    );
+                }
+            }
+        }
+
+        let mut seen_log_k = BTreeSet::new();
+        for (index, record) in equilibrium.log_k_models.iter().enumerate() {
+            let path = format!("equilibrium.log_k_models[{index}]");
+            require_non_empty(
+                &mut self.report,
+                format!("{path}.reaction"),
+                &record.reaction,
+            );
+            if !record.reaction.trim().is_empty() {
+                if !reaction_ids.contains(record.reaction.as_str()) {
+                    self.report.push(
+                        format!("{path}.reaction"),
+                        format!("unknown reaction `{}`", record.reaction),
+                    );
+                }
+                if !seen_log_k.insert(record.reaction.as_str()) {
+                    self.report.push(
+                        format!("{path}.reaction"),
+                        format!("duplicate logK model for reaction `{}`", record.reaction),
+                    );
+                }
+            }
+            if let Err(message) = record.model.validate() {
+                self.report.push(format!("{path}.model"), message);
+            }
+            let reference_value = record.model.log10_k(REFERENCE_TEMPERATURE_K).unwrap_or(0.0);
+            self.validate_uncertainty(
+                format!("{path}.uncertainty"),
+                &record.uncertainty,
+                reference_value,
+            );
+            self.validate_temperature_range(
+                format!("{path}.temperature_range"),
+                &record.temperature_range,
+            );
+            self.require_reference_temperature(
+                &format!("{path}.temperature_range"),
+                &record.temperature_range,
+            );
+            self.check_source(format!("{path}.source"), &record.source, sources);
+            if let Some(line) = record.source_line
+                && line == 0
+            {
+                self.report.push(
+                    format!("{path}.source_line"),
+                    "source_line must be positive",
+                );
+            }
+            if let Some(note) = &record.note
+                && note.trim().is_empty()
+            {
+                self.report.push(
+                    format!("{path}.note"),
+                    "note must not be empty when present",
+                );
+            }
+        }
+        for reaction in &pack.reactions {
+            if !seen_log_k.contains(reaction.id.as_str()) || equilibrium.log_k_models.is_empty() {
+                self.report.push(
+                    "equilibrium.log_k_models",
+                    format!("missing logK model for reaction `{}`", reaction.id),
+                );
+            }
+        }
+
+        match &equilibrium.activity_model {
+            ActivityModelRecord::Davies {
+                debye_huckel_a,
+                ionic_strength_warning_threshold,
+                note,
+            } => {
+                let a_path = "equilibrium.activity_model.debye_huckel_a";
+                if let Some(value) = self.validate_equilibrium_value(
+                    a_path,
+                    debye_huckel_a,
+                    Dimension::Dimensionless,
+                    sources,
+                ) && value <= 0.0
+                {
+                    self.report
+                        .push(format!("{a_path}.value"), "Debye-Huckel A must be positive");
+                }
+                if debye_huckel_a.unit != Unit::Dimensionless {
+                    self.report
+                        .push(format!("{a_path}.unit"), "Debye-Huckel A must use unit `1`");
+                }
+                self.require_reference_temperature(
+                    &format!("{a_path}.temperature_range"),
+                    &debye_huckel_a.temperature_range,
+                );
+                let threshold_path = "equilibrium.activity_model.ionic_strength_warning_threshold";
+                if let Some(value) = self.validate_equilibrium_value(
+                    threshold_path,
+                    ionic_strength_warning_threshold,
+                    Dimension::AmountPerMass,
+                    sources,
+                ) && value <= 0.0
+                {
+                    self.report.push(
+                        format!("{threshold_path}.value"),
+                        "warning threshold must be positive",
+                    );
+                }
+                if ionic_strength_warning_threshold.unit != Unit::MolPerKilogram {
+                    self.report.push(
+                        format!("{threshold_path}.unit"),
+                        "warning threshold must use unit `mol/kg`",
+                    );
+                }
+                if let Some(note) = note
+                    && note.trim().is_empty()
+                {
+                    self.report.push(
+                        "equilibrium.activity_model.note",
+                        "note must not be empty when present",
+                    );
+                }
+            }
+        }
+    }
+
+    fn validate_equilibrium_value(
+        &mut self,
+        path: &str,
+        value: &EquilibriumValue,
+        expected_dimension: Dimension,
+        sources: &BTreeMap<String, Source>,
+    ) -> Option<f64> {
+        if !value.value.is_finite() {
+            self.report.push(
+                format!("{path}.value"),
+                format!("value must be finite, got {}", value.value),
+            );
+        }
+        let mut si_value = None;
+        if value.unit.dimension() != expected_dimension {
+            self.report.push(
+                format!("{path}.unit"),
+                format!(
+                    "unit `{}` has dimension {:?}, expected {expected_dimension:?}",
+                    value.unit.symbol(),
+                    value.unit.dimension()
+                ),
+            );
+        } else if value.value.is_finite() {
+            let converted = value.unit.to_si(value.value);
+            if converted.is_finite() {
+                si_value = Some(converted);
+            } else {
+                self.report.push(
+                    format!("{path}.value"),
+                    "value overflows after conversion to SI",
+                );
+            }
+        }
+        self.validate_uncertainty(
+            format!("{path}.uncertainty"),
+            &value.uncertainty,
+            value.value,
+        );
+        self.validate_temperature_range(
+            format!("{path}.temperature_range"),
+            &value.temperature_range,
+        );
+        self.check_source(format!("{path}.source"), &value.source, sources);
+        if let Some(note) = &value.note
+            && note.trim().is_empty()
+        {
+            self.report.push(
+                format!("{path}.note"),
+                "note must not be empty when present",
+            );
+        }
+        si_value
     }
 
     fn validate_source_models(&mut self, pack: &DataPack, sources: &BTreeMap<String, Source>) {
@@ -1238,6 +1588,7 @@ impl Validator {
                             SpeciesInfo {
                                 formula,
                                 charge: record.charge,
+                                phase: record.phase,
                             },
                         );
                     }
@@ -1975,6 +2326,7 @@ mod tests {
             reactions: Vec::new(),
             source_models: Vec::new(),
             transformations: Vec::new(),
+            equilibrium: None,
         }
     }
 
@@ -2008,7 +2360,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 3"));
+        assert!(has_issue(&report, "schema_version", "expected 4"));
     }
 
     #[test]
@@ -2062,7 +2414,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 3
+schema_version = 4
 
 [pack]
 id = "test"

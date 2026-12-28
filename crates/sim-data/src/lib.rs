@@ -6,6 +6,7 @@
 //! this crate.
 
 pub mod digest;
+pub mod equilibrium;
 pub mod formula;
 pub mod iaea;
 pub mod import;
@@ -17,6 +18,10 @@ pub mod units;
 pub mod validate;
 
 pub use digest::{is_sha256_hex, sha256_hex};
+pub use equilibrium::{
+    EquilibriumSourceSummary, PreparedEquilibrium, build_aqueous_input, curate_m3_equilibrium_pack,
+    prepare_equilibrium_pack,
+};
 pub use formula::{Formula, FormulaError, atomic_number, element_symbol};
 pub use iaea::{IaeaGroundStateDataset, IaeaGroundStateNuclide, parse_iaea_ground_states};
 pub use import::{
@@ -31,10 +36,11 @@ pub use models::{
 pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
 pub use phreeqc::parse_phreeqc;
 pub use schema::{
-    AccuracyLabel, DataPack, Derivation, DerivationInput, ElementRecord, Origin, OriginalValue,
-    PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
-    ReactionRecord, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord,
-    StoichiometricTerm, TemperatureRange, Uncertainty,
+    AccuracyLabel, ActivityModelRecord, DataPack, Derivation, DerivationInput, ElementRecord,
+    EquilibriumLogKRecord, EquilibriumModel, EquilibriumValue, Log10KModelRecord, Origin,
+    OriginalValue, PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA,
+    REFERENCE_TEMPERATURE_K, ReactionRecord, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
+    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
 };
 pub use units::{Dimension, Unit};
 pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};

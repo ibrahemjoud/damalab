@@ -1,0 +1,574 @@
+//! Equilibrium scenario files and report formatting for the CLI.
+
+use std::fmt::Write as _;
+
+use serde::{Deserialize, Serialize};
+use sim_core::equilibrium::{EquilibriumSolution, solve_equilibrium};
+use sim_data::{ActivityModelRecord, DataPack, build_aqueous_input, prepare_equilibrium_pack};
+
+/// Equilibrium scenario schema version.
+pub const EQUILIBRIUM_SCENARIO_SCHEMA_VERSION: u32 = 1;
+
+/// Aqueous equilibrium scenario: 1 bar, water plus neutral reagent additions.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumScenario {
+    /// Schema version; must equal [`EQUILIBRIUM_SCENARIO_SCHEMA_VERSION`].
+    pub schema_version: u32,
+    /// Absolute temperature in kelvin.
+    pub temperature_k: f64,
+    /// Pressure in pascal (M3 supports 1 bar only).
+    pub pressure_pa: f64,
+    /// Mass of water solvent in kilograms.
+    pub water_mass_kg: f64,
+    /// Neutral reagent additions to the water.
+    #[serde(default)]
+    pub additions: Vec<ReagentAddition>,
+}
+
+/// One neutral reagent addition.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReagentAddition {
+    /// Neutral chemical formula (for example `HCl`).
+    pub formula: String,
+    /// Amount added in moles.
+    pub amount_mol: f64,
+}
+
+/// Parse an equilibrium scenario from TOML text.
+pub fn parse_equilibrium_scenario_toml(input: &str) -> Result<EquilibriumScenario, String> {
+    toml::from_str(input).map_err(|error| format!("scenario parse error: {error}"))
+}
+
+/// Parse an equilibrium scenario from JSON text.
+pub fn parse_equilibrium_scenario_json(input: &str) -> Result<EquilibriumScenario, String> {
+    serde_json::from_str(input).map_err(|error| format!("scenario parse error: {error}"))
+}
+
+fn scenario_additions(scenario: &EquilibriumScenario) -> Result<Vec<(String, f64)>, String> {
+    let mut additions = Vec::with_capacity(scenario.additions.len());
+    for (index, addition) in scenario.additions.iter().enumerate() {
+        if !addition.amount_mol.is_finite() || addition.amount_mol < 0.0 {
+            return Err(format!(
+                "additions[{index}].amount_mol must be finite and non-negative"
+            ));
+        }
+        additions.push((addition.formula.clone(), addition.amount_mol));
+    }
+    Ok(additions)
+}
+
+/// Run an equilibrium scenario against a curated data pack.
+pub fn run_equilibrium_scenario(
+    scenario: &EquilibriumScenario,
+    pack: &DataPack,
+) -> Result<EquilibriumSolution, String> {
+    if scenario.schema_version != EQUILIBRIUM_SCENARIO_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported equilibrium scenario schema version {}; expected {}",
+            scenario.schema_version, EQUILIBRIUM_SCENARIO_SCHEMA_VERSION
+        ));
+    }
+    let prepared = prepare_equilibrium_pack(pack)?;
+    let additions = scenario_additions(scenario)?;
+    let input = build_aqueous_input(
+        scenario.temperature_k,
+        scenario.pressure_pa,
+        scenario.water_mass_kg,
+        &additions,
+    )?;
+    solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input)
+        .map_err(|error| format!("equilibrium calculation failed: {error}"))
+}
+
+/// Format a human-readable equilibrium report.
+#[must_use]
+pub fn format_equilibrium_report(
+    pack: &DataPack,
+    scenario_path: &str,
+    scenario: &EquilibriumScenario,
+    solution: &EquilibriumSolution,
+) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "DamaLab equilibrium report");
+    let _ = writeln!(out, "scenario: {scenario_path}");
+    let _ = writeln!(
+        out,
+        "data pack: {} ({}) v{} | licence {} | schema v{}",
+        pack.pack.id, pack.pack.name, pack.pack.version, pack.pack.licence, pack.schema_version
+    );
+    let _ = writeln!(out, "sources:");
+    for source in &pack.sources {
+        let _ = writeln!(
+            out,
+            "  - {} | {} | {} | licence {}",
+            source.id, source.title, source.version, source.licence
+        );
+        let _ = writeln!(out, "    attribution: {}", source.attribution);
+    }
+    let _ = writeln!(out, "accuracy label: {}", solution.accuracy.as_str());
+    let _ = writeln!(out, "method: {}", solution.method);
+    let _ = writeln!(out, "activity model: {}", solution.activity_model);
+    if let Some(equilibrium) = &pack.equilibrium {
+        let ActivityModelRecord::Davies {
+            debye_huckel_a,
+            ionic_strength_warning_threshold,
+            ..
+        } = &equilibrium.activity_model;
+        {
+            let _ = writeln!(
+                out,
+                "  Davies A = {} {} | warning threshold = {} {}",
+                debye_huckel_a.value,
+                debye_huckel_a.unit.symbol(),
+                ionic_strength_warning_threshold.value,
+                ionic_strength_warning_threshold.unit.symbol()
+            );
+        }
+    }
+    let _ = writeln!(out, "standard state: {}", solution.standard_state_note);
+    let _ = writeln!(
+        out,
+        "assumptions: ideal mole-fraction water activity; phases, gases, redox and heat are not included in M3"
+    );
+
+    let _ = writeln!(out, "inputs:");
+    let _ = writeln!(
+        out,
+        "  T = {} K | P = {} Pa | water mass = {} kg",
+        scenario.temperature_k, scenario.pressure_pa, scenario.water_mass_kg
+    );
+    if scenario.additions.is_empty() {
+        let _ = writeln!(out, "  additions: none (pure water)");
+    } else {
+        for addition in &scenario.additions {
+            let _ = writeln!(
+                out,
+                "  addition: {} = {} mol",
+                addition.formula, addition.amount_mol
+            );
+        }
+    }
+
+    let _ = writeln!(out, "convergence:");
+    let _ = writeln!(
+        out,
+        "  converged = {} | iterations = {}",
+        solution.residuals.converged, solution.iterations
+    );
+    let _ = writeln!(
+        out,
+        "  max mass-action residual = {:.3e} log10",
+        solution.residuals.max_mass_action_log10_residual
+    );
+    let _ = writeln!(
+        out,
+        "  max element relative residual = {:.3e}",
+        solution.residuals.max_element_relative_residual
+    );
+    let _ = writeln!(
+        out,
+        "  charge balance = {:.3e} mol elementary charge (relative {:.3e})",
+        solution.residuals.charge_balance_mol, solution.residuals.charge_relative_residual
+    );
+
+    let _ = writeln!(out, "result:");
+    match solution.ph {
+        Some(ph) => {
+            let _ = writeln!(out, "  pH = {ph:.4}  (pH = -log10 a_H+)");
+        }
+        None => {
+            let _ = writeln!(out, "  pH = unavailable (no H+ species in model)");
+        }
+    }
+    let _ = writeln!(
+        out,
+        "  ionic strength = {:.6e} mol/kg",
+        solution.ionic_strength_mol_per_kg
+    );
+    let _ = writeln!(out, "  water activity = {:.9}", solution.water_activity);
+    let _ = writeln!(
+        out,
+        "  solvent amount = {:.9} mol",
+        solution.solvent_amount_mol
+    );
+    let _ = writeln!(
+        out,
+        "  relative Gibbs energy G/(RT) = {:.12} (standard-state gauge)",
+        solution.gibbs_energy_over_rt
+    );
+
+    if solution.warnings.is_empty() {
+        let _ = writeln!(out, "warnings: none");
+    } else {
+        let _ = writeln!(out, "warnings:");
+        for warning in &solution.warnings {
+            let _ = writeln!(out, "  - {warning}");
+        }
+    }
+
+    let solvent_id = pack
+        .equilibrium
+        .as_ref()
+        .map(|equilibrium| equilibrium.solvent_species.as_str());
+    let _ = writeln!(out, "species:");
+    let _ = writeln!(
+        out,
+        "  {:<8} {:>4} {:>14} {:>10} {:>14} {:>14}",
+        "id", "z", "molality", "gamma", "activity", "amount/mol"
+    );
+    for species in &solution.species {
+        let molality = if solvent_id == Some(species.id.as_str()) {
+            "solvent".to_owned()
+        } else {
+            format!("{:.6e}", species.molality_mol_per_kg)
+        };
+        let _ = writeln!(
+            out,
+            "  {:<8} {:>4} {:>14} {:>10.6} {:>14.6e} {:>14.6e}",
+            species.id,
+            species.charge,
+            molality,
+            species.activity_coefficient,
+            species.activity,
+            species.amount_mol
+        );
+    }
+    if !solution.excluded_species.is_empty() {
+        let _ = writeln!(
+            out,
+            "excluded species (zero element total in input): {}",
+            solution.excluded_species.join(", ")
+        );
+    }
+
+    let _ = writeln!(out, "element balances:");
+    for (element, balance) in &solution.residuals.element_balances {
+        let _ = writeln!(
+            out,
+            "  {element}: input {:.12e} mol | calculated {:.12e} mol | relative residual {:.3e}",
+            balance.input_mol, balance.calculated_mol, balance.relative_residual
+        );
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use sim_core::AccuracyLabel as CoreAccuracyLabel;
+    use sim_data::{
+        AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumLogKRecord, EquilibriumModel,
+        EquilibriumValue, Log10KModelRecord, Origin, PackMetadata, Phase, ReactionRecord,
+        ReferenceState, SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty,
+        WaterActivityModelRecord,
+    };
+
+    fn fixture_value(value: f64, unit: &str) -> EquilibriumValue {
+        EquilibriumValue {
+            value,
+            unit: match unit {
+                "1" => sim_data::Unit::Dimensionless,
+                "kg/mol" => sim_data::Unit::KilogramPerMole,
+                "mol/kg" => sim_data::Unit::MolPerKilogram,
+                other => panic!("unsupported fixture unit {other}"),
+            },
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: 298.15,
+                max_k: 298.15,
+            },
+            source: "fixture".to_owned(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        }
+    }
+
+    fn synthetic_weak_acid_pack() -> DataPack {
+        let source = sim_data::Source {
+            id: "fixture".to_owned(),
+            title: "Synthetic weak-acid test fixture (not scientific data)".to_owned(),
+            version: "0".to_owned(),
+            licence: "CC0-1.0".to_owned(),
+            accessed: "2026-12-28".to_owned(),
+            origin: Origin::SyntheticFixture,
+            reference: "Synthetic test fixture; not scientific data.".to_owned(),
+            attribution: "None required (synthetic test fixture).".to_owned(),
+            upstream_version: None,
+            dataset_id: None,
+            url: None,
+            notes: None,
+        };
+        let species = |id: &str, formula: &str, charge: i32| SpeciesRecord {
+            id: id.to_owned(),
+            name: format!("{id} (synthetic fixture)"),
+            formula: formula.to_owned(),
+            charge,
+            phase: Phase::Aqueous,
+            properties: BTreeMap::new(),
+            note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        };
+        let term = |id: &str, coefficient: f64| StoichiometricTerm {
+            species: id.to_owned(),
+            coefficient,
+        };
+        let reactions = vec![
+            ReactionRecord {
+                id: "water_autoprotolysis".to_owned(),
+                name: None,
+                lhs: vec![term("H2O", 1.0)],
+                rhs: vec![term("H+", 1.0), term("OH-", 1.0)],
+                source: "fixture".to_owned(),
+                properties: BTreeMap::new(),
+                note: None,
+            },
+            ReactionRecord {
+                id: "weak_acid_dissociation".to_owned(),
+                name: None,
+                lhs: vec![term("HA", 1.0)],
+                rhs: vec![term("H+", 1.0), term("A-", 1.0)],
+                source: "fixture".to_owned(),
+                properties: BTreeMap::new(),
+                note: None,
+            },
+        ];
+        let log_k = |reaction: &str, value: f64| EquilibriumLogKRecord {
+            reaction: reaction.to_owned(),
+            model: Log10KModelRecord::Constant { log10_k: value },
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: 298.15,
+                max_k: 298.15,
+            },
+            source: "fixture".to_owned(),
+            accuracy: AccuracyLabel::Unknown,
+            source_line: None,
+            note: Some("Synthetic test constant; not scientific data.".to_owned()),
+        };
+        DataPack {
+            schema_version: sim_data::SUPPORTED_SCHEMA_VERSION,
+            pack: PackMetadata {
+                id: "synthetic-weak-acid-fixture".to_owned(),
+                name: "Synthetic weak-acid fixture (not scientific data)".to_owned(),
+                version: "0".to_owned(),
+                licence: "CC0-1.0".to_owned(),
+                description: Some(
+                    "Synthetic test fixture for solver mechanics; not scientific data.".to_owned(),
+                ),
+                reference_state: ReferenceState {
+                    temperature_k: sim_data::REFERENCE_TEMPERATURE_K,
+                    pressure_pa: sim_data::REFERENCE_PRESSURE_PA,
+                },
+                origin: Origin::SyntheticFixture,
+            },
+            sources: vec![source],
+            elements: Vec::new(),
+            species: vec![
+                species("H2O", "H2O", 0),
+                species("H+", "H", 1),
+                species("OH-", "OH", -1),
+                species("HA", "CH2O2", 0),
+                species("A-", "CHO2", -1),
+            ],
+            reactions,
+            source_models: Vec::new(),
+            transformations: Vec::new(),
+            equilibrium: Some(EquilibriumModel {
+                id: "synthetic-weak-acid-fixture".to_owned(),
+                name: "Synthetic weak-acid fixture (not scientific data)".to_owned(),
+                solvent_species: "H2O".to_owned(),
+                solvent_molar_mass: fixture_value(0.018_016, "kg/mol"),
+                basis_species: vec!["H2O".to_owned(), "H+".to_owned(), "HA".to_owned()],
+                activity_model: ActivityModelRecord::Davies {
+                    debye_huckel_a: fixture_value(0.509, "1"),
+                    ionic_strength_warning_threshold: fixture_value(0.5, "mol/kg"),
+                    note: Some("Synthetic fixture only.".to_owned()),
+                },
+                water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
+                log_k_models: vec![
+                    log_k("water_autoprotolysis", -14.0),
+                    log_k("weak_acid_dissociation", -5.0),
+                ],
+                standard_state_note: "Synthetic fixture standard state; not scientific data."
+                    .to_owned(),
+                note: None,
+            }),
+        }
+    }
+
+    #[test]
+    fn synthetic_weak_acid_fixture_solves_with_conservation() {
+        let pack = synthetic_weak_acid_pack();
+        let scenario = EquilibriumScenario {
+            schema_version: EQUILIBRIUM_SCENARIO_SCHEMA_VERSION,
+            temperature_k: 298.15,
+            pressure_pa: 100_000.0,
+            water_mass_kg: 1.0,
+            additions: vec![ReagentAddition {
+                formula: "CH2O2".to_owned(),
+                amount_mol: 0.01,
+            }],
+        };
+        let solution = run_equilibrium_scenario(&scenario, &pack).unwrap();
+        let ph = solution.ph.unwrap();
+        // Synthetic fixture with Ka = 1e-5 and C = 0.01 mol/kg: ideal
+        // weak-acid estimate pH ~ 0.5*(5 - log10(0.01)) = 3.5.
+        assert!((ph - 3.5).abs() < 0.06, "synthetic weak-acid pH = {ph}");
+        assert!(solution.residuals.converged);
+        assert_eq!(solution.accuracy, CoreAccuracyLabel::Unknown);
+        assert!(
+            solution
+                .residuals
+                .element_balances
+                .get("C")
+                .unwrap()
+                .relative_residual
+                < 1.0e-10
+        );
+        assert!(solution.residuals.charge_balance_mol.abs() < 1.0e-10);
+        let water = solution
+            .species
+            .iter()
+            .find(|item| item.id == "H2O")
+            .unwrap();
+        assert!(water.activity < 1.0 && water.activity > 0.999);
+    }
+
+    #[test]
+    fn real_curated_pack_property_checks_conserve_elements_and_charge() {
+        let text = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json"),
+        )
+        .unwrap();
+        let pack = sim_data::load_json(&text).unwrap();
+        let amounts = [0.0, 1.0e-6, 1.0e-4, 1.0e-3, 1.0e-2, 0.1, 0.4];
+        let mut previous_ph = f64::INFINITY;
+        for amount in amounts {
+            let scenario = EquilibriumScenario {
+                schema_version: EQUILIBRIUM_SCENARIO_SCHEMA_VERSION,
+                temperature_k: 298.15,
+                pressure_pa: 100_000.0,
+                water_mass_kg: 1.0,
+                additions: if amount > 0.0 {
+                    vec![ReagentAddition {
+                        formula: "HCl".to_owned(),
+                        amount_mol: amount,
+                    }]
+                } else {
+                    Vec::new()
+                },
+            };
+            let solution = run_equilibrium_scenario(&scenario, &pack).unwrap();
+            assert!(solution.residuals.converged);
+            assert!(
+                solution
+                    .residuals
+                    .element_balances
+                    .values()
+                    .all(|balance| balance.relative_residual < 1.0e-10)
+            );
+            assert!(
+                solution.residuals.charge_balance_mol.abs() < 1.0e-10,
+                "charge = {}",
+                solution.residuals.charge_balance_mol
+            );
+            assert!(
+                solution
+                    .species
+                    .iter()
+                    .all(|item| item.amount_mol >= 0.0 && item.activity >= 0.0)
+            );
+            let ph = solution.ph.unwrap();
+            assert!(ph < previous_ph, "pH did not decrease at HCl {amount}");
+            previous_ph = ph;
+            if amount <= 0.4 {
+                assert!(solution.warnings.is_empty(), "warnings at {amount}");
+            }
+        }
+
+        let scenario = EquilibriumScenario {
+            schema_version: EQUILIBRIUM_SCENARIO_SCHEMA_VERSION,
+            temperature_k: 298.15,
+            pressure_pa: 100_000.0,
+            water_mass_kg: 1.0,
+            additions: vec![ReagentAddition {
+                formula: "HCl".to_owned(),
+                amount_mol: 0.6,
+            }],
+        };
+        let solution = run_equilibrium_scenario(&scenario, &pack).unwrap();
+        assert!(solution.residuals.converged);
+        assert!(
+            solution.ionic_strength_mol_per_kg > 0.5,
+            "I = {}",
+            solution.ionic_strength_mol_per_kg
+        );
+        assert!(
+            solution
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("warning threshold"))
+        );
+
+        // Equal HCl + NaOH additions neutralize to 0.001 mol/kg NaCl; check
+        // that Na+ activates as a spectator, charge/elements balance, and pH
+        // returns near neutral.
+        let neutral = EquilibriumScenario {
+            schema_version: EQUILIBRIUM_SCENARIO_SCHEMA_VERSION,
+            temperature_k: 298.15,
+            pressure_pa: 100_000.0,
+            water_mass_kg: 1.0,
+            additions: vec![
+                ReagentAddition {
+                    formula: "HCl".to_owned(),
+                    amount_mol: 0.001,
+                },
+                ReagentAddition {
+                    formula: "NaOH".to_owned(),
+                    amount_mol: 0.001,
+                },
+            ],
+        };
+        let solution = run_equilibrium_scenario(&neutral, &pack).unwrap();
+        assert!(solution.residuals.converged);
+        let ph = solution.ph.unwrap();
+        assert!((ph - 7.0).abs() < 0.05, "neutralized pH = {ph}");
+        assert_eq!(solution.excluded_species.len(), 0);
+        assert!(
+            solution
+                .residuals
+                .element_balances
+                .get("Na")
+                .unwrap()
+                .relative_residual
+                < 1.0e-10
+        );
+        assert!(solution.residuals.charge_balance_mol.abs() < 1.0e-10);
+
+        // Pure NaOH (no chloride) activates only water/H+/OH-/Na+ species.
+        let base = EquilibriumScenario {
+            schema_version: EQUILIBRIUM_SCENARIO_SCHEMA_VERSION,
+            temperature_k: 298.15,
+            pressure_pa: 100_000.0,
+            water_mass_kg: 1.0,
+            additions: vec![ReagentAddition {
+                formula: "NaOH".to_owned(),
+                amount_mol: 0.001,
+            }],
+        };
+        let solution = run_equilibrium_scenario(&base, &pack).unwrap();
+        let ph = solution.ph.unwrap();
+        assert!((ph - 11.0).abs() <= 0.05, "0.001 m NaOH pH = {ph}");
+        assert!(solution.residuals.converged);
+        assert_eq!(
+            solution.excluded_species,
+            vec!["Cl-".to_owned(), "HCl".to_owned()]
+        );
+    }
+}

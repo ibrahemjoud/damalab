@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::{Color32, ComboBox, RichText, ScrollArea, TextEdit, Ui};
-use sim_data::DataPack;
+use sim_data::{DataPack, Log10KModelRecord};
 
 use crate::packs::{EMBEDDED_PACKS, IAEA_PACK_KEY, kind_label, load_embedded_pack, record_summary};
 
@@ -72,6 +72,77 @@ impl DataBrowserState {
                     let (title, detail) = record_summary(record);
                     records.push((kind.to_owned(), title, detail));
                 }
+                if let Some(equilibrium) = &pack.equilibrium {
+                    for species in &pack.species {
+                        let kind = "equilibrium_species";
+                        *counts.entry(kind).or_insert(0) += 1;
+                        records.push((
+                            kind.to_owned(),
+                            format!("{} ({})", species.id, species.name),
+                            format!(
+                                "formula {} | charge {} | phase {:?}",
+                                species.formula, species.charge, species.phase
+                            ),
+                        ));
+                    }
+                    for reaction in &pack.reactions {
+                        let kind = "equilibrium_reaction";
+                        *counts.entry(kind).or_insert(0) += 1;
+                        let side = |terms: &[sim_data::StoichiometricTerm]| {
+                            terms
+                                .iter()
+                                .map(|term| format!("{} {}", term.coefficient, term.species))
+                                .collect::<Vec<_>>()
+                                .join(" + ")
+                        };
+                        records.push((
+                            kind.to_owned(),
+                            reaction.id.clone(),
+                            format!("{} -> {}", side(&reaction.lhs), side(&reaction.rhs)),
+                        ));
+                    }
+                    for record in &equilibrium.log_k_models {
+                        let kind = "equilibrium_log_k";
+                        *counts.entry(kind).or_insert(0) += 1;
+                        let model = match &record.model {
+                            Log10KModelRecord::Constant { log10_k } => {
+                                format!("constant log10K = {log10_k}")
+                            }
+                            Log10KModelRecord::VanTHoff {
+                                log10_k_298,
+                                delta_h_j_per_mol,
+                            } => format!(
+                                "van't Hoff log10K(298.15 K) = {log10_k_298}, delta H = {delta_h_j_per_mol} J/mol"
+                            ),
+                            Log10KModelRecord::Analytical { coefficients } => format!(
+                                "PHREEQC analytical expression coefficients {:?}",
+                                coefficients
+                            ),
+                        };
+                        records.push((
+                            kind.to_owned(),
+                            record.reaction.clone(),
+                            format!(
+                                "{model} | source {} line {:?} | accuracy {}",
+                                record.source,
+                                record.source_line,
+                                record.accuracy.as_str()
+                            ),
+                        ));
+                    }
+                    records.push((
+                        "equilibrium_model".to_owned(),
+                        equilibrium.name.clone(),
+                        format!(
+                            "solvent {} | basis {} | water activity {:?} | standard state: {}",
+                            equilibrium.solvent_species,
+                            equilibrium.basis_species.join(", "),
+                            equilibrium.water_activity_model,
+                            equilibrium.standard_state_note
+                        ),
+                    ));
+                    *counts.entry("equilibrium_model").or_insert(0) += 1;
+                }
                 Loaded::Pack {
                     index: self.selected,
                     pack,
@@ -93,7 +164,7 @@ impl DataBrowserState {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.heading("Data Browser");
         ui.label(
-            "Embedded validated generated packs (schema v3) from the approved imported datasets.",
+            "Embedded validated generated packs (schema v4) from the approved imported datasets.",
         );
         ui.separator();
         let mut selected_label = EMBEDDED_PACKS[self.selected].label;

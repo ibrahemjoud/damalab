@@ -8,28 +8,33 @@ Licence: **GPL-3.0-or-later** (see `LICENSE`).
 
 This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
-validator, and typed units), and **M1.5** (scientific data foundation: schema
-v2 origin/accuracy/derivation provenance, import-record schema, SHA-256
-hashing, and offline import verification), plus source-model dataset
-conversion (schema v3), and **M2** (decay engine and CLI). The
+validator, and typed units), and **M1.5** (scientific data foundation: origin/
+accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
+offline import verification), source-model dataset conversion (schema v4),
+**M2** (decay engine and CLI), and the core of **M3** (aqueous acid/base
+equilibrium engine, CLI, curated water + HCl + NaOH data, and GUI tab). The
 owner-approved USGS PHREEQC 3.8.6-17100, NASA CEA v3.3.4, and IAEA LiveChart
 `ground_states` snapshot (extraction_date 2023-10-18) are stored unmodified
 under `data/imported/` with completed, owner-approved import records, and
-converted into validated, source-faithful generated packs under
-`data/generated/`. The M2 decay engine consumes the IAEA pack; no equilibrium
-or chemistry solver consumes the PHREEQC/NASA packs yet. The owner licensing
-decision and per-dataset approvals are recorded in `DATA_LICENSES.md`.
+converted into validated generated packs under `data/generated/`.
+
+M3 is **not complete**: pure-water and 0.001 mol/kg HCl checks pass, but the
+0.1 mol/kg acetic-acid check is blocked because none of the currently approved
+datasets contains aqueous acetic acid/acetate, and no new scientific dataset
+may be imported without owner approval. A clearly marked synthetic weak-acid
+fixture tests the solver mechanics only. The owner licensing decision and
+per-dataset approvals are recorded in `DATA_LICENSES.md`.
 
 ## Workspace
 
 | Crate | Purpose |
 | --- | --- |
-| `sim-core` | Typed SI quantities, `AccuracyLabel` (with weakest-label propagation), and the M2 Bateman decay network solver. No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v3 (`DataPack`, including source-model records and transformations), formula parser, unit symbols, validator, PHREEQC/NASA CEA/IAEA source parsers, SHA-256 helper, import-record schema (`ImportRecord`) and validator, JSON Schemas. |
+| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait). No graphics, file, or network dependencies; builds for native and WebAssembly. |
+| `sim-data` | Data-pack schema v4 (`DataPack`, source-model records, transformations, equilibrium model), PHREEQC curation and solver-model adapter, formula parser, unit symbols, validator, PHREEQC/NASA CEA/IAEA source parsers, SHA-256 helper, import-record schema and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
-| `sim-view` | egui UI: M2 Decay Lab and Data Browser over embedded validated generated packs; future bench/panels. |
+| `sim-view` | egui UI: M3 Equilibrium Lab, M2 Decay Lab, and Data Browser over embedded validated generated packs; future bench/panels. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
-| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, decay scenario runner, schema printer. |
+| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3 equilibrium curation/scenario runner, decay scenario runner, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
 [`DATA_LICENSES.md`](DATA_LICENSES.md) ·
@@ -51,7 +56,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Native application (Decay Lab + Data Browser tabs; embedded data)
+# Native application (Equilibrium Lab + Decay Lab + Data Browser; embedded data)
 cargo run -p sim-app --bin damalab
 
 # Headless data-pack and import-record CLI
@@ -62,6 +67,8 @@ cargo run -p sim-cli -- convert nasa-thermo data/imported/nasa-cea-v3.3.4/import
 cargo run -p sim-cli -- convert nasa-transport data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 trans.inp data/generated/nasa-cea-v3.3.4-trans-inp/pack.json
 cargo run -p sim-cli -- convert iaea-ground-states data/imported/iaea-livechart-ground-states-2023-10-18/import-record.toml data/imported/iaea-livechart-ground-states-2023-10-18 ground_states.csv data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
 cargo run -p sim-cli -- decay scenario.toml --database data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
+cargo run -p sim-cli -- curate equilibrium-m3 data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json
+cargo run -p sim-cli -- equilibrium scenario.toml --database data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json
 cargo run -p sim-cli -- schema > schema/data-pack.schema.json
 cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
 ```
@@ -139,21 +146,17 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v3):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v4):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
   `nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`,
-  `iaea-livechart-ground-states-2023-10-18/pack.json`). Schema v3 adds
-  `SourceModelRecord` variants for PHREEQC master species, reactions, phases,
-  Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
-  headers/species and transport species; and IAEA ground-state nuclides
-  (half-life, decay modes/percentages, Q-values), plus `TransformationRecord`
-  entries with input file/hash/method/reason. Values and tokens are preserved
-  from the source text; every model record has source id, source line, and
-  accuracy `unknown` (the raw files do not state per-record accuracy).
-  Solver-ready scalar conversion of PHREEQC/NASA data is not yet performed.
-  COD remains deferred; other IAEA endpoints remain on hold.
+  `iaea-livechart-ground-states-2023-10-18/pack.json`). Schema v4 adds an
+  optional solver-ready `equilibrium` block while retaining the source-faithful
+  record types. Values and tokens are preserved from the source text; every
+  source-model record has source id, source line, and accuracy `unknown` (the
+  raw files do not state per-record accuracy). COD remains deferred; other
+  IAEA endpoints remain on hold.
 - **M2:** `sim-core::decay` implements a Bateman-equation solver via matrix
   exponential (uniformization + scaling/squaring with double-double
   arithmetic) supporting branching and widely separated/near-equal half-lives.
@@ -163,14 +166,50 @@ local Android debug keystore; no release keystore is committed.
   metadata). Real-data checks pass for Co-60 half-life and the U-238 chain
   (including SF branches treated as reported sinks). Ground-state data only:
   isomers/excited levels are not in this IAEA endpoint and decay heat is not
-  yet implemented. Deferred: temperature/pressure-dependent scalar property
-  models, isomer/excited-state and decay-radiation datasets, Pitzer/activity
-  solver models, and UI attribution screens.
+  yet implemented.
+- **M3 (partial — acetic acid blocked):**
+  - `sim-core::equilibrium` solves constrained aqueous Gibbs-energy
+    minimisation as KKT element/charge balances plus mass-action equations,
+    using damped Newton in log-molality variables, analytic Jacobian, and
+    self-consistent activity coefficients. It reports pH from `a_H+`, ionic
+    strength, water activity, species activities/molalities, residuals,
+    convergence, warnings, and propagated accuracy. `sim-core::activity`
+    defines an `ActivityModel` trait with a data-parameterised Davies
+    implementation (no hardcoded `A`; warning above 0.5 mol/kg; no invented
+    temperature dependence).
+  - `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` is
+    reproducibly curated with `damalab-cli curate equilibrium-m3` from specific
+    `phreeqc.dat` records (water autoprotolysis line 212; HCl association line
+    228, analytical expression precedence noted; Na+ spectator line 90; H2O
+    molar mass from PHREEQC gfw lines 13/17). The pack stores exact source
+    coefficients, source lines, provenance, and honest `accuracy = unknown`;
+    the `A = 0.509` and `0.5 mol/kg` warning threshold are explicitly labelled
+    project-specification assumptions. Temperature is restricted to 298.15 K
+    and pressure to 1 bar.
+  - `damalab-cli equilibrium scenario.toml --database <pack>` runs scenarios;
+    the report prints data sources/licences, method, assumptions, accuracy,
+    convergence and conservation residuals, pH, species table, and warnings.
+  - Acceptance so far: pure water at 25 °C gives pH 6.9974 (target 7.00 ±0.02),
+    0.001 mol/kg HCl gives pH 3.0156 (target ≈3.02 ±0.05), and a sourced
+    strong-base check gives 0.001 mol/kg NaOH pH 10.9793 (~11.0 ±0.05);
+    element balances are ~1e-14 relative. The 0.1 mol/kg acetic-acid acceptance
+    test is present but `ignored` with the reason that no approved aqueous
+    acetate dataset exists. The approved PHREEQC/NASA files contain no aqueous
+    acetate (NASA has only gas-phase acetic acid); no source was invented.
+  - `sim-view` adds an **Equilibrium Lab** tab for pure water, HCl and NaOH
+    presets plus free reagent/amount input at 25 °C, showing pH, species,
+    residuals, warnings, and provenance. The Data Browser shows all seven
+    embedded packs.
+  - Synthetic-fixture tests cover a weak monoprotic acid, synthetic strong
+    acid, random HCl property checks (mass/charge conservation, monotonic pH,
+    Davies warning), and failure paths. These fixtures are marked synthetic
+    and are not production scientific data.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
-- The decay engine and the Decay Lab GUI consume the IAEA ground-state pack;
-  the Data Browser shows all six generated packs. No equilibrium chemistry,
-  precipitation, kinetics, or bench experiment UI exists yet. M3 and later
-  milestones are not started.
+- **Not yet implemented:** acetic-acid pH check and approved acetate data;
+  temperature-dependent Davies `A` and validated >25 °C ranges; Pitzer
+  activity; precipitation, gases, redox, heat (M4); kinetics (M5); full 2D
+  bench (M6); data packs/scripting (M7). M3 output accuracy is `unknown`
+  because upstream PHREEQC records carry no per-record accuracy label.

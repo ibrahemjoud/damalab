@@ -7,6 +7,7 @@
 
 pub mod accuracy;
 pub mod decay;
+pub mod equilibrium;
 pub mod units;
 
 pub use accuracy::AccuracyLabel;

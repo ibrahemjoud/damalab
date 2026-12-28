@@ -12,6 +12,17 @@
         "$ref": "#/$defs/ElementRecord"
       }
     },
+    "equilibrium": {
+      "description": "Optional solver-ready aqueous equilibrium model (schema v4).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EquilibriumModel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "pack": {
       "description": "Pack identity, version, licence, origin, and reference state.",
       "$ref": "#/$defs/PackMetadata"
@@ -96,6 +107,41 @@
           "description": "Not enough data.",
           "type": "string",
           "const": "unknown"
+        }
+      ]
+    },
+    "ActivityModelRecord": {
+      "description": "Aqueous activity-coefficient model and its sourced parameters.",
+      "oneOf": [
+        {
+          "description": "Davies equation, `log10 gamma = -A z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)`.",
+          "type": "object",
+          "properties": {
+            "debye_huckel_a": {
+              "description": "Sourced Debye-Huckel `A` parameter (dimensionless). Its valid\ntemperature range is also the activity model's valid range.",
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            "ionic_strength_warning_threshold": {
+              "description": "Ionic strength above which the solver must warn, in mol/kg.",
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            "kind": {
+              "type": "string",
+              "const": "davies"
+            },
+            "note": {
+              "description": "Optional model note.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "debye_huckel_a",
+            "ionic_strength_warning_threshold"
+          ]
         }
       ]
     },
@@ -209,6 +255,175 @@
         "name"
       ]
     },
+    "EquilibriumLogKRecord": {
+      "description": "Curated `log10 K(T)` model for one reaction.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label; upstream PHREEQC records are `unknown` until curated\naccuracy data are available.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "model": {
+          "description": "Temperature model for `log10 K`.",
+          "$ref": "#/$defs/Log10KModelRecord"
+        },
+        "note": {
+          "description": "Optional explanatory note (source tokens, precedence decisions).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reaction": {
+          "description": "Reaction identifier from `DataPack::reactions`.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line number in the upstream file.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the model.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the `log10 K` model, or `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reaction",
+        "model",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
+    "EquilibriumModel": {
+      "description": "Solver-ready aqueous equilibrium block in a schema v4 data pack.",
+      "type": "object",
+      "properties": {
+        "activity_model": {
+          "description": "Activity-coefficient model.",
+          "$ref": "#/$defs/ActivityModelRecord"
+        },
+        "basis_species": {
+          "description": "Independent basis species identifiers (standard-potential gauge).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "description": "Stable model identifier.",
+          "type": "string"
+        },
+        "log_k_models": {
+          "description": "One `log10 K(T)` model per reaction in `DataPack::reactions`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EquilibriumLogKRecord"
+          }
+        },
+        "name": {
+          "description": "Human-readable model name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "solvent_molar_mass": {
+          "description": "Solvent molar mass with provenance.",
+          "$ref": "#/$defs/EquilibriumValue"
+        },
+        "solvent_species": {
+          "description": "Solvent species identifier (must be an aqueous species in `species`).",
+          "type": "string"
+        },
+        "standard_state_note": {
+          "description": "Standard-state and convention note shown in reports.",
+          "type": "string"
+        },
+        "water_activity_model": {
+          "description": "Water-activity model.",
+          "$ref": "#/$defs/WaterActivityModelRecord"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "solvent_species",
+        "solvent_molar_mass",
+        "basis_species",
+        "activity_model",
+        "water_activity_model",
+        "log_k_models",
+        "standard_state_note"
+      ]
+    },
+    "EquilibriumValue": {
+      "description": "A numeric parameter in a solver-ready model.\n\nUnlike [`Quantity`], this type permits `accuracy = unknown` so curated\nrecords can honestly inherit an upstream source that does not state a\nper-record accuracy label.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label; `unknown` is allowed for source-faithful curated data.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Identifier of the declared source.",
+          "type": "string"
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the value.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the value, or an explicit `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        },
+        "unit": {
+          "description": "Unit symbol; parsed strictly against [`Unit`].",
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "Numeric value in the given unit.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
     "IaeaDecayMode": {
       "description": "One decay-mode entry from an IAEA LiveChart ground-state row.",
       "type": "object",
@@ -238,6 +453,77 @@
       "additionalProperties": false,
       "required": [
         "mode"
+      ]
+    },
+    "Log10KModelRecord": {
+      "description": "Solver-readable temperature model for a reaction's `log10 K`.",
+      "oneOf": [
+        {
+          "description": "Constant `log10 K` (dimensionless).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "constant"
+            },
+            "log10_k": {
+              "description": "Value of `log10 K`.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "log10_k"
+          ]
+        },
+        {
+          "description": "Constant-enthalpy van't Hoff extrapolation from 298.15 K.",
+          "type": "object",
+          "properties": {
+            "delta_h_j_per_mol": {
+              "description": "Reaction enthalpy in J/mol (constant with temperature).",
+              "type": "number",
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "van_t_hoff"
+            },
+            "log10_k_298": {
+              "description": "`log10 K` at 298.15 K.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "log10_k_298",
+            "delta_h_j_per_mol"
+          ]
+        },
+        {
+          "description": "PHREEQC analytical expression\n`A1 + A2*T + A3/T + A4*log10(T) + A5/T^2 + A6*T^2` with `T` in K.",
+          "type": "object",
+          "properties": {
+            "coefficients": {
+              "description": "Coefficients `A1..An` in source order (1 to 6 values).",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "analytical"
+            }
+          },
+          "required": [
+            "kind",
+            "coefficients"
+          ]
+        }
       ]
     },
     "NasaElement": {
@@ -2088,6 +2374,16 @@
           "description": "Reciprocal second (first-order rate constant or decay constant).",
           "type": "string",
           "const": "1/s"
+        }
+      ]
+    },
+    "WaterActivityModelRecord": {
+      "description": "Water-activity model used by the equilibrium solver.",
+      "oneOf": [
+        {
+          "description": "Ideal mole-fraction water activity `a_w = x_w`.",
+          "type": "string",
+          "const": "ideal_mole_fraction"
         }
       ]
     }

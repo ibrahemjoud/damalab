@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 3;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 4;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -55,6 +55,9 @@ pub struct DataPack {
     /// files.
     #[serde(default)]
     pub transformations: Vec<TransformationRecord>,
+    /// Optional solver-ready aqueous equilibrium model (schema v4).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equilibrium: Option<EquilibriumModel>,
 }
 
 /// Where the contents of a pack or source came from.
@@ -513,6 +516,199 @@ pub struct SpeciesRecord {
     pub properties: BTreeMap<PropertyKind, Quantity>,
     /// Optional note.
     #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// A numeric parameter in a solver-ready model.
+///
+/// Unlike [`Quantity`], this type permits `accuracy = unknown` so curated
+/// records can honestly inherit an upstream source that does not state a
+/// per-record accuracy label.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumValue {
+    /// Numeric value in the given unit.
+    pub value: f64,
+    /// Unit symbol; parsed strictly against [`Unit`].
+    pub unit: Unit,
+    /// Uncertainty of the value, or an explicit `not_stated`.
+    pub uncertainty: Uncertainty,
+    /// Valid temperature range for the value.
+    pub temperature_range: TemperatureRange,
+    /// Identifier of the declared source.
+    pub source: String,
+    /// Accuracy label; `unknown` is allowed for source-faithful curated data.
+    pub accuracy: AccuracyLabel,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Solver-readable temperature model for a reaction's `log10 K`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Log10KModelRecord {
+    /// Constant `log10 K` (dimensionless).
+    Constant {
+        /// Value of `log10 K`.
+        log10_k: f64,
+    },
+    /// Constant-enthalpy van't Hoff extrapolation from 298.15 K.
+    VanTHoff {
+        /// `log10 K` at 298.15 K.
+        log10_k_298: f64,
+        /// Reaction enthalpy in J/mol (constant with temperature).
+        delta_h_j_per_mol: f64,
+    },
+    /// PHREEQC analytical expression
+    /// `A1 + A2*T + A3/T + A4*log10(T) + A5/T^2 + A6*T^2` with `T` in K.
+    Analytical {
+        /// Coefficients `A1..An` in source order (1 to 6 values).
+        coefficients: Vec<f64>,
+    },
+}
+
+impl Log10KModelRecord {
+    /// Validate coefficient count and finiteness.
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            Self::Constant { log10_k } => {
+                if log10_k.is_finite() {
+                    Ok(())
+                } else {
+                    Err("constant log10_k must be finite".to_owned())
+                }
+            }
+            Self::VanTHoff {
+                log10_k_298,
+                delta_h_j_per_mol,
+            } => {
+                if log10_k_298.is_finite() && delta_h_j_per_mol.is_finite() {
+                    Ok(())
+                } else {
+                    Err("van't Hoff log10_k_298 and delta_h_j_per_mol must be finite".to_owned())
+                }
+            }
+            Self::Analytical { coefficients } => {
+                if coefficients.is_empty() || coefficients.len() > 6 {
+                    return Err(format!(
+                        "analytical log10 K model requires 1 to 6 coefficients, got {}",
+                        coefficients.len()
+                    ));
+                }
+                if coefficients.iter().any(|value| !value.is_finite()) {
+                    return Err("analytical log10 K coefficients must be finite".to_owned());
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Evaluate `log10 K` at an absolute temperature in kelvin.
+    #[must_use]
+    pub fn log10_k(&self, temperature_k: f64) -> Option<f64> {
+        if !temperature_k.is_finite() || temperature_k <= 0.0 {
+            return None;
+        }
+        let value = match self {
+            Self::Constant { log10_k } => *log10_k,
+            Self::VanTHoff {
+                log10_k_298,
+                delta_h_j_per_mol,
+            } => {
+                log10_k_298
+                    - (delta_h_j_per_mol
+                        / (sim_core::equilibrium::GAS_CONSTANT_J_PER_MOL_K
+                            * std::f64::consts::LN_10))
+                        * (1.0 / temperature_k - 1.0 / REFERENCE_TEMPERATURE_K)
+            }
+            Self::Analytical { coefficients } => {
+                let c = |index: usize| coefficients.get(index).copied().unwrap_or(0.0);
+                c(0) + c(1) * temperature_k
+                    + c(2) / temperature_k
+                    + c(3) * temperature_k.log10()
+                    + c(4) / (temperature_k * temperature_k)
+                    + c(5) * temperature_k * temperature_k
+            }
+        };
+        value.is_finite().then_some(value)
+    }
+}
+
+/// Curated `log10 K(T)` model for one reaction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumLogKRecord {
+    /// Reaction identifier from `DataPack::reactions`.
+    pub reaction: String,
+    /// Temperature model for `log10 K`.
+    pub model: Log10KModelRecord,
+    /// Uncertainty of the `log10 K` model, or `not_stated`.
+    pub uncertainty: Uncertainty,
+    /// Valid temperature range for the model.
+    pub temperature_range: TemperatureRange,
+    /// Declared source identifier.
+    pub source: String,
+    /// Accuracy label; upstream PHREEQC records are `unknown` until curated
+    /// accuracy data are available.
+    pub accuracy: AccuracyLabel,
+    /// Optional one-based source line number in the upstream file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_line: Option<u32>,
+    /// Optional explanatory note (source tokens, precedence decisions).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Aqueous activity-coefficient model and its sourced parameters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ActivityModelRecord {
+    /// Davies equation, `log10 gamma = -A z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)`.
+    Davies {
+        /// Sourced Debye-Huckel `A` parameter (dimensionless). Its valid
+        /// temperature range is also the activity model's valid range.
+        debye_huckel_a: EquilibriumValue,
+        /// Ionic strength above which the solver must warn, in mol/kg.
+        ionic_strength_warning_threshold: EquilibriumValue,
+        /// Optional model note.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+}
+
+/// Water-activity model used by the equilibrium solver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WaterActivityModelRecord {
+    /// Ideal mole-fraction water activity `a_w = x_w`.
+    IdealMoleFraction,
+}
+
+/// Solver-ready aqueous equilibrium block in a schema v4 data pack.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumModel {
+    /// Stable model identifier.
+    pub id: String,
+    /// Human-readable model name.
+    pub name: String,
+    /// Solvent species identifier (must be an aqueous species in `species`).
+    pub solvent_species: String,
+    /// Solvent molar mass with provenance.
+    pub solvent_molar_mass: EquilibriumValue,
+    /// Independent basis species identifiers (standard-potential gauge).
+    pub basis_species: Vec<String>,
+    /// Activity-coefficient model.
+    pub activity_model: ActivityModelRecord,
+    /// Water-activity model.
+    pub water_activity_model: WaterActivityModelRecord,
+    /// One `log10 K(T)` model per reaction in `DataPack::reactions`.
+    pub log_k_models: Vec<EquilibriumLogKRecord>,
+    /// Standard-state and convention note shown in reports.
+    pub standard_state_note: String,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 

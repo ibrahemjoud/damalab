@@ -1,11 +1,12 @@
 //! 2D/UI widgets and data views for DamaLab.
 //!
-//! The application currently provides the M2 Decay Lab and a Data Browser for
-//! the embedded generated packs. Future milestones add the 2D bench, panels,
-//! and accuracy inspector.
+//! The application currently provides the M3 Equilibrium Lab, M2 Decay Lab
+//! and a Data Browser for the embedded generated packs. Future milestones add
+//! the 2D bench, panels, and accuracy inspector.
 
 pub mod browser;
 pub mod decay_lab;
+pub mod equilibrium_lab;
 pub mod packs;
 
 use std::sync::Arc;
@@ -13,7 +14,8 @@ use std::sync::Arc;
 use browser::DataBrowserState;
 use decay_lab::DecayLabState;
 use egui::{CentralPanel, FontData, FontDefinitions, FontFamily, Panel, RichText, Ui};
-use packs::{IAEA_PACK_KEY, embedded_pack, load_embedded_pack};
+use equilibrium_lab::EquilibriumLabState;
+use packs::{EQUILIBRIUM_PACK_KEY, IAEA_PACK_KEY, embedded_pack, load_embedded_pack};
 
 /// Install DamaLab's bundled font (DejaVu Sans, Bitstream Vera/DejaVu licence).
 ///
@@ -38,6 +40,7 @@ pub fn install_fonts(ctx: &egui::Context) {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
+    EquilibriumLab,
     DecayLab,
     DataBrowser,
 }
@@ -46,12 +49,13 @@ enum Tab {
 #[derive(Debug)]
 pub struct DamaLabShell {
     tab: Tab,
+    equilibrium: EquilibriumLabState,
     decay: DecayLabState,
     browser: DataBrowserState,
 }
 
 impl DamaLabShell {
-    /// Create the view and load the embedded IAEA ground-state pack.
+    /// Create the view and load the embedded equilibrium and IAEA packs.
     #[must_use]
     pub fn new() -> Self {
         let (pack, error) = match embedded_pack(IAEA_PACK_KEY).map(load_embedded_pack) {
@@ -62,8 +66,18 @@ impl DamaLabShell {
                 Some("embedded IAEA ground-state pack not found".to_owned()),
             ),
         };
+        let (equilibrium_pack, equilibrium_error) =
+            match embedded_pack(EQUILIBRIUM_PACK_KEY).map(load_embedded_pack) {
+                Some(Ok(pack)) => (Some(Arc::new(pack)), None),
+                Some(Err(error)) => (None, Some(error)),
+                None => (
+                    None,
+                    Some("embedded curated equilibrium pack not found".to_owned()),
+                ),
+            };
         Self {
-            tab: Tab::DecayLab,
+            tab: Tab::EquilibriumLab,
+            equilibrium: EquilibriumLabState::new(equilibrium_pack, equilibrium_error),
             decay: DecayLabState::new(pack.clone(), error),
             browser: DataBrowserState::new(pack),
         }
@@ -75,6 +89,12 @@ impl DamaLabShell {
             ui.horizontal_wrapped(|ui| {
                 ui.heading(RichText::new("DamaLab").strong());
                 ui.separator();
+                if ui
+                    .selectable_label(self.tab == Tab::EquilibriumLab, "Equilibrium Lab")
+                    .clicked()
+                {
+                    self.tab = Tab::EquilibriumLab;
+                }
                 if ui
                     .selectable_label(self.tab == Tab::DecayLab, "Decay Lab")
                     .clicked()
@@ -88,10 +108,11 @@ impl DamaLabShell {
                     self.tab = Tab::DataBrowser;
                 }
                 ui.separator();
-                ui.small("offline data + M2 decay engine");
+                ui.small("offline data + M3 equilibrium + M2 decay");
             });
         });
         CentralPanel::default().show(ui, |ui| match self.tab {
+            Tab::EquilibriumLab => self.equilibrium.show(ui),
             Tab::DecayLab => self.decay.show(ui),
             Tab::DataBrowser => self.browser.show(ui),
         });

@@ -171,7 +171,7 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v3 packs under `data/generated/`. They
+These are DamaLab-generated schema v4 packs under `data/generated/`. They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -185,13 +185,31 @@ raw file.
 - `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
 - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
 
-The generated packs are source-faithful model records (PHREEQC species,
+M3 adds one curated generated pack derived from the approved PHREEQC file and
+explicit project model assumptions:
+
+- `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` — selects
+  `phreeqc.dat` water autoprotolysis (line 212), HCl association (line 228),
+  and Na+ spectator (line 90) records, retaining the USGS source/licence and
+  original `phreeqc.dat` hash;
+  adds a generated `damalab-m3-model-assumptions` source for Davies A = 0.509
+  and the 0.5 mol/kg warning threshold at 25 °C (estimated project
+  assumptions, not imported data). All PHREEQC-derived logK values retain
+  `accuracy = unknown` because the upstream file supplies no per-record
+  accuracy labels; only 298.15 K and 1 bar are enabled. It deliberately does
+  **not** include aqueous acetic acid/acetate: the approved PHREEQC files
+  contain none and NASA CEA has only gas-phase acetic acid/dimer, so no
+  approved dataset can support the 0.1 mol/kg acetic-acid check. No other
+  third-party data was added for M3.
+
+The six source-converted packs preserve source-faithful model records (PHREEQC species,
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
 and transport records; IAEA ground-state nuclide records with half-lives,
 decay modes/percentages and Q-values), not all solver-curated scalar
-quantities. All six generated packs are embedded in the GUI for offline
-browsing and the IAEA pack powers the Decay Lab; original licence/notice files
-remain in `data/imported/` for distribution. They inherit
+quantities. All seven generated packs are embedded in the GUI for offline
+browsing; the IAEA pack powers the Decay Lab and the curated M3 pack powers
+the Equilibrium Lab. Original licence/notice files remain in
+`data/imported/` for distribution. They inherit
 no new third-party rights; the underlying imported files remain under their
 original licences. Values are unchanged from the source text (for example,
 NASA's unusual non-monotonic thermo interval bounds are preserved, and the

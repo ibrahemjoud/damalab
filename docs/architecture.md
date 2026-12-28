@@ -1,22 +1,22 @@
-# DamaLab Architecture (M0–M2: data foundation and decay engine)
+# DamaLab Architecture (M0–M3: data foundation, decay, equilibrium)
 
 ## Crate boundaries
 
 ```
                  +------------------+
-                 |     sim-core     |  typed SI units, accuracy labels, future solvers
+                 |     sim-core     |  typed SI units, accuracy labels, decay + equilibrium solvers
                  |  (no I/O, no UI) |
                  +---------+--------+
                            |
                  +---------v--------+
-                 |     sim-data     |  schema v3, formulas, validator, units,
-                 |  (no fs/network) |  PHREEQC/NASA/IAEA parsers, SHA-256, import records
+                 |     sim-data     |  schema v4, formulas, validator, units,
+                 |  (no fs/network) |  parsers/curation, SHA-256, import records, model adapter
                  +----+--------+----+
                       |        |
         +-------------+        +--------------+
         v                                       v
   +-----------+                           +----------+
-  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / convert / decay / schema
+  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / convert / curate / equilibrium / decay / schema
   +-----------+                           +----------+
 
   +-----------+     +------------------+     +------------------+
@@ -32,7 +32,7 @@
   `thiserror`, and `sha2` (pinned `=0.11.3`, MIT OR Apache-2.0). Hashing is a
   pure byte function; `sim-data` has no filesystem, network, or UI
   dependencies and is checked for `wasm32-unknown-unknown`.
-- `sim-view` depends on `egui`, `sim-core`, and `sim-data`; it embeds the six validated generated packs at compile time and owns only presentation/interaction state.
+- `sim-view` depends on `egui`, `sim-core`, and `sim-data`; it embeds the seven validated generated packs at compile time and owns only presentation/interaction state.
 - `sim-app` has a native/web binary target (`damalab`, sharing `src/app.rs`)
   and a separate `cdylib` library target for Android (`android_main`). The
   binary does not depend on the Android `cdylib`.
@@ -90,15 +90,16 @@ strings fail deserialization; known units with the wrong dimension fail
 validation. `Quantity::to_si()` returns the finite SI value (or `None` if
 conversion overflows).
 
-## Data-pack schema v3 (`sim-data::schema`)
+## Data-pack schema v4 (`sim-data::schema`)
 
-Schema version: `3`. Schema v1/v2 packs are rejected with an actionable
-migration message because mandatory provenance and source-model fields cannot
-be invented silently.
+Schema version: `4`. Schema v1/v2/v3 packs are rejected with an actionable
+migration message because mandatory provenance/source-model/equilibrium
+fields cannot be invented silently. Schema v4 adds an optional solver-ready
+`equilibrium` block; existing generated packs were regenerated at v4.
 
 A pack contains:
 
-- `schema_version`: must be `3`.
+- `schema_version`: must be `4`.
 - `pack`: id, name, version, licence, optional description, `reference_state`
   (must be 298.15 K and 100 000 Pa), and `origin`.
 - `sources`: each source has id, title, version, licence, accessed date
@@ -113,6 +114,10 @@ A pack contains:
   datasets (PHREEQC database and NASA CEA thermo/transport records).
 - `transformations`: conversion records referencing the unmodified input file
   path, SHA-256, parser method, reason, and original-retention flag.
+- `equilibrium` (optional): solver-ready aqueous model containing species and
+  reaction references, basis species, solvent molar mass, `log10 K(T)` models
+  (constant, van't Hoff, or PHREEQC analytical expression), activity model
+  and parameters, water-activity model, and standard-state notes.
 
 ### Origin separation
 
@@ -278,6 +283,34 @@ Validation rules include:
 - Both are checked for drift in CI. The Rust validators are authoritative for
   semantic checks.
 
+### Equilibrium model data (schema v4)
+
+The optional `equilibrium` block is validated with the rest of the pack:
+
+- It is rejected on imported packs; curated models belong in generated packs.
+- `equilibrium.solvent_species` must name a neutral aqueous species; all
+  species in an equilibrium pack must be aqueous (phases/gases are M4).
+- `equilibrium.basis_species` must be unique, known aqueous species and
+  include the solvent; `basis species + reactions = species`, and every
+  reaction in the pack must have exactly one `log_k_models` record.
+- Each `equilibrium_log_k` has a finite `constant`, `van_t_hoff` or
+  `analytical` (1–6 coefficients) model, uncertainty, a valid temperature
+  range containing 298.15 K, a declared source, an accuracy label, and an
+  optional positive source line. Analytical evaluation uses PHREEQC's
+  documented `A1 + A2*T + A3/T + A4*log10(T) + A5/T^2 + A6*T^2` (T in K).
+- The Davies activity record stores the sourced dimensionless `A` parameter
+  (its temperature range is the model validity range) and the sourced
+  ionic-strength warning threshold in mol/kg. Values use `EquilibriumValue`,
+  which mirrors `Quantity` but permits `accuracy = unknown` for curated
+  data whose upstream source states no per-record accuracy.
+- The M3 curated pack is generated reproducibly from the source-faithful
+  PHREEQC pack: `damalab-cli curate equilibrium-m3 <phreeqc-pack.json>
+  <output.json>`. It selects only `phreeqc.dat` water autoprotolysis, HCl
+  association and Na+ spectator records; values/coefficients are unchanged, source lines are
+  retained, and a generated assumptions source records the specification's
+  `A = 0.509` and warning threshold 0.5 mol/kg. No acetate data exists in the
+  approved files and none was invented; the 298.15 K/1 bar scope is explicit.
+
 ## Import-record schema (`sim-data::import`)
 
 `ImportRecord` schema version `1` is the machine-readable form of the
@@ -327,6 +360,17 @@ completed, owner-approved import records exist under `data/imported/`
   1 contains `initial` entries (`nuclide` as `Symbol-MassNumber`, `atoms`) and
   `times` entries (`value`, `unit` time Unit symbol such as `s`, `min`, `h`,
   `d`, `yr`).
+- `damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json>
+  <output.json>` reproduces the curated M3 water + HCl + NaOH pack from the
+  source-faithful PHREEQC pack and validates it.
+- `damalab-cli equilibrium <scenario.toml|scenario.json> --database
+  <curated-pack.json>` runs an aqueous equilibrium scenario and prints
+  sources/licences, method/assumptions, accuracy, convergence and conservation
+  residuals, pH, ionic strength, water activity, species table, and warnings.
+  Scenario schema version 1 contains `temperature_k`, `pressure_pa`,
+  `water_mass_kg`, and optional `additions` of neutral `{ formula,
+  amount_mol }` reagents. M3 supports 298.15 K and 1 bar only; other
+  conditions return explicit errors.
 
 ## Data layout and separation
 
@@ -344,21 +388,31 @@ completed, owner-approved import records exist under `data/imported/`
   - `data/imported/iaea-livechart-ground-states-2023-10-18/`:
     `ground_states.csv`, `IAEA-TERMS-OF-USE.html`,
     `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
-- Currently generated (validated schema v3 source-model packs):
+- Currently generated (validated schema v4 packs):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
   - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
-- The IAEA ground-state pack is consumed by M2 decay scenarios; PHREEQC/NASA
-  packs are not yet consumed by solvers.
+  - `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` (curated M3)
+- The IAEA pack is consumed by M2 decay; the curated water + HCl + NaOH pack is
+  consumed by M3 equilibrium. Source-faithful PHREEQC/NASA packs are inputs to
+  curation, not direct solver inputs. Acetic acid/acetate is absent pending an
+  owner-approved aqueous acetate dataset.
 
 ## GUI (`sim-view`)
 
 - `install_fonts` installs the bundled DejaVu Sans font.
-- `DamaLabShell` has two tabs: **Decay Lab** (`decay_lab.rs`) and **Data
-  Browser** (`browser.rs`). Both use embedded generated packs from
-  `packs.rs` (`include_str!` of the committed `data/generated/*/pack.json`
-  files), so native, web, and Android builds need no runtime filesystem or
-  network access.
+- `DamaLabShell` has three tabs: **Equilibrium Lab** (`equilibrium_lab.rs`),
+  **Decay Lab** (`decay_lab.rs`), and **Data Browser** (`browser.rs`). They use
+  embedded generated packs from `packs.rs` (`include_str!` of the committed
+  `data/generated/*/pack.json` files), so native, web, and Android builds need
+  no runtime filesystem or network access.
+- Equilibrium Lab prepares the embedded curated M3 model through
+  `sim_data::prepare_equilibrium_pack`, offers pure-water / 0.001 m HCl / 0.1 m
+  HCl presets and free reagent/amount/water-mass inputs at 25 °C and 1 bar,
+  calls `sim_core::equilibrium::solve_equilibrium`, and displays pH, accuracy,
+  convergence, ionic strength, water activity, species/activity table,
+  residuals, warnings, and model/source assumptions. It does not contain
+  chemistry formulas or constants; acetate is noted as unavailable.
 - Decay Lab builds an `IaeaGroundStateDataset` from the embedded IAEA pack
   once, offers searchable nuclide selection (limited to 80 shown matches),
   quick presets computed from the source half-life, atom/time inputs with
@@ -393,14 +447,50 @@ completed, owner-approved import records exist under `data/imported/`
   model records), warnings, initial inventory, per-time atom/activity tables,
   tracked totals, and sink accounting.
 
-## Testing in M0–M2
+## Equilibrium engine (M3, `sim-core::equilibrium`)
+
+- `Log10KModel` evaluates `constant`, constant-enthalpy `van't Hoff`, or the
+  PHREEQC six-coefficient `analytical` expression. `AqueousModel` validates
+  unique species, one solvent, basis/reaction closure (`basis + reactions =
+  species`), element/charge-balanced reactions, and solvable standard-state
+  potential equations (basis gauge fixed to zero).
+- The `ActivityModel` trait supplies `(ln gamma, d ln gamma/dI)` and a valid
+  temperature range/accuracy; `DaviesActivity` implements
+  `log10 gamma = -A z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)` with data-supplied
+  `A`, explicit range checking (no invented temperature dependence), zero for
+  neutral species, and a data-supplied ionic-strength warning threshold.
+  `solve_equilibrium` uses the ideal mole-fraction water activity model
+  explicitly; Pitzer is future work.
+- For an input (`T`, 1 bar, water mass, neutral element additions) the solver
+  computes solvent and element totals, removes species whose element total is
+  zero (so pure water does not need fictitious chloride traces), selects
+  independent element/charge constraints by Gaussian rank with an augmented
+  consistency check, and verifies the active model is square
+  (`constraint rank + independent reactions = active species`).
+- The KKT system is solved in scaled log-molality variables plus log solvent
+  amount using damped Newton with an analytic Jacobian (including Davies
+  derivative through ionic strength) and several generic starting points.
+  Convergence requires max relative element balance and charge balance
+  <= 1e-10 (with a double-precision absolute floor for redundant rows such as
+  charge in pure water) and max mass-action residual <= 1e-9 log10.
+  Failures return `NonConvergence`/`SingularMatrix`/model errors, never a
+  plausible-looking success.
+- Results report pH = `-log10(a_H+)`, ionic strength, water activity, species
+  molality/coefficient/activity/moles, relative `G/(RT)` in the declared
+  standard-state gauge, per-element/charge residuals, iterations, warnings,
+  and weakest-label accuracy. Ionic strength above the Davies threshold warns
+  and weakens accuracy to at most `Estimated`; PHREEQC-derived inputs remain
+  `Unknown`. M3 scope is aqueous acid/base only: no phases, gases, redox,
+  pressure dependence, or heat.
+
+## Testing in M0–M3
 
 - `sim-core`: typed quantities/conversions, accuracy-label weakest
   propagation, analytic decay tests (one half-life 50%, two-step near-equal
   half-lives, multiscale parent/daughter, branching/sink, stable/zero time,
   mode mapping).
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
-  answers/format, schema v3 pack validation (provenance, origin separation,
+  answers/format, schema v4 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
@@ -408,14 +498,22 @@ completed, owner-approved import records exist under `data/imported/`
   PHREEQC/NASA/IAEA parser tests, and integration tests against the approved
   imported files and generated packs (counts, representative values, source
   anomalies, hashes).
-- `sim-view`: all six embedded packs load/validate; embedded IAEA Decay Lab
-  Co-60 half-life computation. Web build manually verified in headless
-  Chromium (Decay Lab run + Data Browser, zero console errors).
-- `sim-cli`: schema command output, v3 validation/v1 rejection, offline file
+- `sim-core` additional: analytical logK, Davies warning/accuracy, synthetic
+  pure water/strong acid, pressure/temperature rejection.
+- `sim-data` additional: curated M3 pack provenance/reproducibility, schema v4
+  equilibrium validation, solver-model preparation.
+- `sim-view`: all seven embedded packs load/validate; embedded IAEA Decay Lab
+  Co-60 half-life and Equilibrium Lab pure-water/HCl computation (plus sourced NaOH CLI checks).
+- `sim-cli`: schema command output, v4 validation/v1 rejection, offline file
   verification success/tamper/missing/path traversal/symlink escape/missing
-  licence role, dataset conversion to a valid pack, real IAEA Co-60 and U-238
-  decay scenarios, and CLI `decay` output using temporary fixtures plus the
-  approved imported files.
+  licence role, dataset conversion/curation reproducibility, real IAEA Co-60
+  and U-238 decay scenarios, CLI `equilibrium` pure-water (pH 6.9974) and
+  0.001 m HCl (pH 3.0156) acceptance checks, a sourced 0.001 m NaOH base check
+  (pH 10.9793), unsupported-temperature rejection,
+  synthetic weak-acid fixture, and property checks over HCl
+  molalities for element/charge conservation, monotonic pH, and Davies warning.
+  The 0.1 m acetic-acid acceptance test exists but is `ignored` (blocked on an
+  owner-approved aqueous acetate dataset).
 - Data-source audit, approval status, and mandatory requirements are in
   `DATA_LICENSES.md`.
 
@@ -423,16 +521,27 @@ completed, owner-approved import records exist under `data/imported/`
 
 - Raw USGS PHREEQC 3.8.6-17100, NASA CEA v3.3.4, and IAEA LiveChart
   `ground_states` files are imported and converted into source-faithful
-  generated packs. The IAEA pack is consumed by M2; no equilibrium chemistry
-  solver consumes the PHREEQC/NASA packs yet. COD remains deferred; other IAEA
-  endpoints remain on hold.
-- Deferred to later curation/solver milestones: scalar
-  `Quantity`/temperature-dependent property models for PHREEQC/NASA
-  (PHREEQC log K expressions, NASA polynomial/transport evaluation),
-  pressure applicability and source-native reference-state conversion
-  records; Pitzer/activity solver parameters; crystallographic records/units;
-  source data anomalies noted above need scientific review before use (not
-  silently corrected).
+  generated packs. The IAEA pack is consumed by M2 and the curated PHREEQC
+  water/HCl/NaOH subset by M3. COD remains deferred; other IAEA endpoints remain
+  on hold.
+- **M3 blocker:** the approved datasets contain no aqueous acetic
+  acid/acetate; NASA CEA has only gas-phase CH3COOH and its dimer. The
+  0.1 mol/kg acetic-acid acceptance check is therefore ignored until the owner
+  approves an exact acetate source and it passes import/dataset checks. M3 is
+  not complete without it.
+- M3 model limits: only 298.15 K and 1 bar are enabled because the curated
+  records and Davies `A` lack source-stated wider validity ranges and no
+  temperature-dependent `A` source is approved; PHREEQC-derived inputs and
+  all results carry `accuracy = unknown`; Davies A = 0.509 and the 0.5 mol/kg
+  warning threshold are project-specification assumptions labelled
+  `estimated`; water activity is ideal mole-fraction; no Pitzer, phases,
+  gases, redox, kinetics, pressure dependence, or heat are implemented.
+- Deferred to later curation/solver milestones: NASA polynomial/transport
+  evaluation and broader PHREEQC species/phase curation, pressure
+  applicability and source-native reference-state conversion records;
+  temperature-dependent Davies `A` and validity ranges; Pitzer/activity
+  parameters; crystallographic records/units; source data anomalies noted
+  above need scientific review before use (not silently corrected).
 - PHREEQC non-UTF-8 comment bytes and NASA fixed-width parsing quirks are
   handled in the parsers, but the generated model records are an intermediate
   source-faithful layer, not a validated thermodynamic model.
@@ -441,13 +550,14 @@ completed, owner-approved import records exist under `data/imported/`
   normalized per nuclide by the decay adapter, unsupported/cluster/SF modes
   are explicit sink branches reported as warnings, and decay heat/radiation
   transport are not implemented yet.
-- Equilibrium (M3), precipitation/gases/redox/heat (M4), kinetics (M5), the
-  full 2D bench/experiment UI (M6), and data packs/scripting (M7) are not
-  implemented. The current GUI is the Decay Lab and Data Browser only.
+- Precipitation/gases/redox/heat (M4), kinetics (M5), the full 2D
+  bench/experiment UI (M6), and data packs/scripting (M7) are not implemented.
+  The current GUI is the Equilibrium Lab, Decay Lab, and Data Browser only.
 - `sim-core` quantity newtypes still derive `Default`/manual defaults that can
   bypass constructor invariants (e.g. `Temperature::default()` is 0 K);
   revisit when state types are designed.
 - Reaction/Formula model has no electron or isotope-aware balance and no
   kinetic-blocking metadata yet; those belong to later milestones.
-- `AGENTS.md` and the `.opencode/` agent pack are untracked and still describe
-  the earlier pre-decision status; reconcile/commit only with owner approval.
+- `AGENTS.md` and the `.opencode/` agent pack were committed unchanged and
+  still contain earlier pre-decision baseline wording; reconcile only with
+  owner approval.

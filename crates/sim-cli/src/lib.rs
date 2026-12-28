@@ -1,6 +1,7 @@
 //! Headless verification helpers for the DamaLab CLI.
 
 pub mod decay_scenario;
+pub mod equilibrium_scenario;
 
 use std::fmt;
 use std::path::{Component, Path};
@@ -15,6 +16,11 @@ use sim_data::{
 pub use decay_scenario::{
     DecayRun, DecayScenario, InitialNuclide, ScenarioTime, TimeResult, format_decay_report,
     parse_scenario_json, parse_scenario_toml, run_decay_scenario,
+};
+pub use equilibrium_scenario::{
+    EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, ReagentAddition,
+    format_equilibrium_report, parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml,
+    run_equilibrium_scenario,
 };
 
 /// Supported raw dataset conversion kinds.
@@ -150,6 +156,7 @@ pub fn convert_imported_file(
             reason: "Convert approved raw imported file into validated source-faithful model records; numeric values are copied from source text and the raw file is retained for audit.".to_owned(),
             original_retained: true,
         }],
+        equilibrium: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {

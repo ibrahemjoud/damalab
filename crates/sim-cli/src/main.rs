@@ -4,8 +4,10 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use sim_cli::{
-    ConversionKind, convert_imported_file, format_decay_report, pack_to_json, parse_scenario_json,
-    parse_scenario_toml, run_decay_scenario, verify_import_files,
+    ConversionKind, convert_imported_file, format_decay_report, format_equilibrium_report,
+    pack_to_json, parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml,
+    parse_scenario_json, parse_scenario_toml, run_decay_scenario, run_equilibrium_scenario,
+    verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -18,6 +20,8 @@ Usage:
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
+  damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
+  damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <output.json>
   damalab-cli schema
   damalab-cli schema import-record
   damalab-cli help
@@ -66,6 +70,12 @@ fn main() -> ExitCode {
         }
         ["decay", scenario_path, "--database", database_path] => {
             run_decay_file(scenario_path, database_path)
+        }
+        ["equilibrium", scenario_path, "--database", database_path] => {
+            run_equilibrium_file(scenario_path, database_path)
+        }
+        ["curate", "equilibrium-m3", source_path, output_path] => {
+            curate_equilibrium_m3(source_path, output_path)
         }
         _ => {
             eprint!("{USAGE}");
@@ -193,6 +203,102 @@ fn run_decay_file(scenario_path: &str, database_path: &str) -> ExitCode {
         "{}",
         format_decay_report(&pack, scenario_path, &scenario, &run)
     );
+    ExitCode::SUCCESS
+}
+
+fn run_equilibrium_file(scenario_path: &str, database_path: &str) -> ExitCode {
+    let scenario_text = match std::fs::read_to_string(scenario_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{scenario_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scenario = if scenario_path.ends_with(".json") {
+        parse_equilibrium_scenario_json(&scenario_text)
+    } else {
+        parse_equilibrium_scenario_toml(&scenario_text)
+    };
+    let scenario = match scenario {
+        Ok(scenario) => scenario,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack_text = match std::fs::read_to_string(database_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{database_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::load_json(&pack_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("database pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let solution = match run_equilibrium_scenario(&scenario, &pack) {
+        Ok(solution) => solution,
+        Err(error) => {
+            eprintln!("equilibrium scenario failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!(
+        "{}",
+        format_equilibrium_report(&pack, scenario_path, &scenario, &solution)
+    );
+    ExitCode::SUCCESS
+}
+
+fn curate_equilibrium_m3(source_path: &str, output: &str) -> ExitCode {
+    let source_text = match std::fs::read_to_string(source_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{source_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let source_pack = match sim_data::load_json(&source_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("source pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::curate_m3_equilibrium_pack(&source_pack) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("curation failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let text = match pack_to_json(&pack) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let output_path = Path::new(output);
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(
+            "cannot create output directory `{}`: {error}",
+            parent.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = std::fs::write(output_path, text) {
+        eprintln!("cannot write `{output}`: {error}");
+        return ExitCode::FAILURE;
+    }
+    println!("wrote: {output}");
     ExitCode::SUCCESS
 }
 

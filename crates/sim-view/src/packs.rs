@@ -5,6 +5,9 @@ use sim_data::{DataPack, SourceModelRecord};
 /// Key of the IAEA ground-state pack used by the decay lab.
 pub const IAEA_PACK_KEY: &str = "iaea-livechart-ground-states-2023-10-18-ground_states-csv";
 
+/// Key of the curated M3 water + HCl + NaOH equilibrium pack.
+pub const EQUILIBRIUM_PACK_KEY: &str = "damalab-m3-water-hcl-naoh-davies-25c";
+
 /// One generated pack embedded into the application binary.
 #[derive(Debug, Clone, Copy)]
 pub struct EmbeddedPack {
@@ -52,6 +55,13 @@ pub const EMBEDDED_PACKS: &[EmbeddedPack] = &[
         label: "IAEA LiveChart — ground_states (2023-10-18)",
         json: include_str!(
             "../../../data/generated/iaea-livechart-ground-states-2023-10-18/pack.json"
+        ),
+    },
+    EmbeddedPack {
+        key: EQUILIBRIUM_PACK_KEY,
+        label: "DamaLab M3 — curated water + HCl + NaOH (Davies, 25 °C)",
+        json: include_str!(
+            "../../../data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json"
         ),
     },
 ];
@@ -251,7 +261,11 @@ mod tests {
                 panic!("embedded pack {} failed to load: {error}", pack.key)
             });
             assert_eq!(loaded.pack.id, pack.key);
-            assert!(!loaded.source_models.is_empty());
+            assert!(
+                !loaded.source_models.is_empty() || loaded.equilibrium.is_some(),
+                "embedded pack {} has no model content",
+                pack.key
+            );
         }
     }
 }

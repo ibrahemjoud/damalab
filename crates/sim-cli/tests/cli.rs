@@ -252,11 +252,11 @@ fn schema_commands_print_expected_schemas() {
 }
 
 #[test]
-fn validate_accepts_v3_pack_and_rejects_v1() {
+fn validate_accepts_v4_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 3
+schema_version = 4
 
 [pack]
 id = "synthetic-cli-pack"
@@ -290,7 +290,7 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 3", "schema_version = 1"),
+        pack.replace("schema_version = 4", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
@@ -367,4 +367,215 @@ unit = "d"
     assert!(stdout.contains("DamaLab decay report"), "{stdout}");
     assert!(stdout.contains("Co-60"), "{stdout}");
     assert!(stdout.contains("Ni-60"), "{stdout}");
+}
+
+fn extract_ph_report(stdout: &str) -> f64 {
+    stdout
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("pH = "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or_else(|| panic!("pH line missing or malformed in report:\n{stdout}"))
+}
+
+fn write_equilibrium_scenario(path: &Path, additions: &str) {
+    let text = format!(
+        r#"
+schema_version = 1
+temperature_k = 298.15
+pressure_pa = 100000.0
+water_mass_kg = 1.0
+{additions}
+"#
+    );
+    fs::write(path, text).unwrap();
+}
+
+#[test]
+fn equilibrium_command_matches_pure_water_acceptance_check() {
+    let dir = TempDir::new("eq-pure");
+    let scenario = dir.path().join("pure.toml");
+    write_equilibrium_scenario(&scenario, "");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let ph = extract_ph_report(&stdout);
+    assert!((ph - 7.00).abs() <= 0.02, "pure water pH = {ph}\n{stdout}");
+    assert!(stdout.contains("converged = true"), "{stdout}");
+    assert!(stdout.contains("accuracy label: unknown"), "{stdout}");
+    assert!(stdout.contains("USGS User Rights Notice"), "{stdout}");
+    assert!(stdout.contains("excluded species"), "{stdout}");
+}
+
+#[test]
+fn equilibrium_command_matches_hcl_acceptance_check() {
+    let dir = TempDir::new("eq-hcl");
+    let scenario = dir.path().join("hcl.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "HCl"
+amount_mol = 0.001
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let ph = extract_ph_report(&stdout);
+    assert!((ph - 3.02).abs() <= 0.05, "0.001 m HCl pH = {ph}\n{stdout}");
+    assert!(stdout.contains("converged = true"), "{stdout}");
+    assert!(stdout.contains("Cl-"), "{stdout}");
+}
+
+#[test]
+fn equilibrium_command_rejects_unsupported_temperature_clearly() {
+    let dir = TempDir::new("eq-hot");
+    let scenario = dir.path().join("hot.toml");
+    fs::write(
+        &scenario,
+        r#"
+schema_version = 1
+temperature_k = 310.0
+pressure_pa = 100000.0
+water_mass_kg = 1.0
+"#,
+    )
+    .unwrap();
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("curated range is [298.15, 298.15] K"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn curate_command_reproduces_committed_m3_pack() {
+    let dir = TempDir::new("curate-m3");
+    let output_path = dir.path().join("pack.json");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("curate")
+        .arg("equilibrium-m3")
+        .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg(&output_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reproduced = fs::read_to_string(&output_path).unwrap();
+    let committed = fs::read_to_string(
+        repo_root.join("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json"),
+    )
+    .unwrap();
+    assert_eq!(reproduced, committed);
+}
+
+#[test]
+#[ignore = "blocked: no owner-approved aqueous acetic acid/acetate dataset exists; approved PHREEQC/NASA files do not provide aqueous acetate"]
+fn equilibrium_command_matches_acetic_acid_acceptance_check_when_data_approved() {
+    let dir = TempDir::new("eq-acetic");
+    let scenario = dir.path().join("acetic.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "CH3COOH"
+amount_mol = 0.1
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let ph = extract_ph_report(&stdout);
+    assert!(
+        (ph - 2.88).abs() <= 0.05,
+        "0.1 m acetic acid pH = {ph}\n{stdout}"
+    );
+}
+
+#[test]
+fn equilibrium_command_matches_naoh_base_check() {
+    let dir = TempDir::new("eq-naoh");
+    let scenario = dir.path().join("naoh.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "NaOH"
+amount_mol = 0.001
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let ph = extract_ph_report(&stdout);
+    assert!(
+        (ph - 11.0).abs() <= 0.05,
+        "0.001 m NaOH pH = {ph}\n{stdout}"
+    );
+    assert!(stdout.contains("converged = true"), "{stdout}");
+    assert!(stdout.contains("Na+"), "{stdout}");
 }

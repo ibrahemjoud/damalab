@@ -1,0 +1,273 @@
+{
+  "schema_version": 4,
+  "pack": {
+    "id": "damalab-m3-water-hcl-naoh-davies-25c",
+    "name": "DamaLab M3 curated water + HCl + NaOH aqueous model (25 C)",
+    "version": "1",
+    "licence": "GPL-3.0-or-later",
+    "description": "Generated solver-ready curation of specific USGS phreeqc.dat records (water autoprotolysis, HCl association, Na+ spectator) plus explicit DamaLab model assumptions. Does not contain acetic acid/acetate because no owner-approved aqueous acetate source exists.",
+    "reference_state": {
+      "temperature_k": 298.15,
+      "pressure_pa": 100000.0
+    },
+    "origin": "generated"
+  },
+  "sources": [
+    {
+      "id": "usgs-phreeqc-3.8.6-17100",
+      "title": "Imported dataset usgs-phreeqc-3.8.6-17100",
+      "version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "licence": "USGS User Rights Notice",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "Parkhurst, D.L., and Appelo, C.A.J., 2013, Description of input and examples for PHREEQC version 3--A computer program for speciation, batch-reaction, one-dimensional transport, and inverse geochemical calculations: U.S. Geological Survey Techniques and Methods, book 6, chap. A43, 497 p. | Appelo and Postma, 2005, Geochemistry, Groundwater and Pollution (cited in phreeqc.dat and wateq4f.dat file comments). | Archer and Nordstrom, 2002, revised arsenic data (cited in wateq4f.dat file header); further source-specific references are retained in the unmodified database file comments.",
+      "attribution": "Users must appropriately acknowledge the authors and the USGS in publications or products that include this software/data in whole or in part; retain the USGS User Rights Notice (NOTICE).",
+      "upstream_version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "dataset_id": "usgs-phreeqc-3.8.6-17100",
+      "url": "https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz",
+      "notes": "Import record: data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml"
+    },
+    {
+      "id": "damalab-m3-model-assumptions",
+      "title": "DamaLab M3 model assumptions (project specification, not an imported dataset)",
+      "version": "m3-1",
+      "licence": "GPL-3.0-or-later",
+      "accessed": "2026-12-28",
+      "origin": "generated",
+      "reference": "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg) and Equilibrium (ideal dilute aqueous standard state, 1 bar reference).",
+      "attribution": "DamaLab project model assumptions; no third-party dataset values are contained in this source entry.",
+      "upstream_version": "m3-1",
+      "dataset_id": null,
+      "url": null,
+      "notes": "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC data retain their own source, licence, and accuracy labels."
+    }
+  ],
+  "elements": [],
+  "species": [
+    {
+      "id": "H2O",
+      "name": "Water",
+      "formula": "H2O",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "Solvent; PHREEQC master species for O and H2O."
+    },
+    {
+      "id": "H+",
+      "name": "Hydrogen ion",
+      "formula": "H",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species H+; pH = -log10(a_H+)."
+    },
+    {
+      "id": "OH-",
+      "name": "Hydroxide ion",
+      "formula": "OH",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "Product of PHREEQC water autoprotolysis reaction."
+    },
+    {
+      "id": "Cl-",
+      "name": "Chloride ion",
+      "formula": "Cl",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species Cl-."
+    },
+    {
+      "id": "HCl",
+      "name": "Hydrogen chloride (aqueous)",
+      "formula": "HCl",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "Aqueous HCl complex from PHREEQC reaction H+ + Cl- = HCl."
+    },
+    {
+      "id": "Na+",
+      "name": "Sodium ion",
+      "formula": "Na",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat solution species Na+ = Na+ line 90; spectator basis ion for strong-base NaOH scenarios."
+    }
+  ],
+  "reactions": [
+    {
+      "id": "water_autoprotolysis",
+      "name": "Water autoprotolysis",
+      "lhs": [
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "OH-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 212: Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record."
+    },
+    {
+      "id": "hcl_association",
+      "name": "Aqueous HCl association",
+      "lhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "HCl",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 228: Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence."
+    }
+  ],
+  "source_models": [],
+  "transformations": [
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "phreeqc.dat",
+      "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
+      "method": "DamaLab M3 PHREEQC aqueous curation v1",
+      "reason": "Select specific phreeqc.dat species/reactions (water autoprotolysis and HCl association) into a validated solver-ready aqueous equilibrium model at 298.15 K; source values are parsed without changing them and source lines are retained.",
+      "original_retained": true
+    }
+  ],
+  "equilibrium": {
+    "id": "m3-water-hcl-naoh-davies-25c",
+    "name": "M3 water + HCl + NaOH aqueous model (Davies, 25 C)",
+    "solvent_species": "H2O",
+    "solvent_molar_mass": {
+      "value": 0.018015999999999997,
+      "unit": "kg/mol",
+      "uncertainty": {
+        "kind": "not_stated"
+      },
+      "temperature_range": {
+        "kind": "not_applicable",
+        "reason": "Molar mass of H2O is treated as temperature independent for this calculation."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "accuracy": "unknown",
+      "note": "Computed as 2*H gfw + O gfw from phreeqc.dat master-species records H=1.008 g/mol (line 13) and O=16 g/mol (line 17); upstream source records carry accuracy unknown and no uncertainty."
+    },
+    "basis_species": [
+      "H2O",
+      "H+",
+      "Cl-",
+      "Na+"
+    ],
+    "activity_model": {
+      "kind": "davies",
+      "debye_huckel_a": {
+        "value": 0.509,
+        "unit": "1",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "damalab-m3-model-assumptions",
+        "accuracy": "estimated",
+        "note": "Project-specification value `A about 0.509 at 25 C`; no owner-approved temperature-dependent A source, so only 298.15 K is enabled."
+      },
+      "ionic_strength_warning_threshold": {
+        "value": 0.5,
+        "unit": "mol/kg",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "not_applicable",
+          "reason": "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+        },
+        "source": "damalab-m3-model-assumptions",
+        "accuracy": "estimated",
+        "note": "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+      },
+      "note": "Davies model kept behind the ActivityModel trait; Pitzer is future work."
+    },
+    "water_activity_model": "ideal_mole_fraction",
+    "log_k_models": [
+      {
+        "reaction": "water_autoprotolysis",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            293.29227,
+            0.1360833,
+            -10576.913,
+            -123.73158,
+            0.0,
+            -0.00006996455
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 212,
+        "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens."
+      },
+      {
+        "reaction": "hcl_association",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            0.334,
+            -0.002684,
+            1.015
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 228,
+        "note": "Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens."
+      }
+    ],
+    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range.",
+    "note": "Acetic acid/acetate is deliberately absent: the approved PHREEQC files do not contain it and no aqueous acetate source has been owner-approved."
+  }
+}

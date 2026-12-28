@@ -14,8 +14,8 @@ Currently imported (owner-approved 2026-12-28, unmodified raw files):
   licence/notice files, references, and a completed `import-record.toml`/`.json`.
   Imported files are read-only source records and must not be edited in place
   or mixed with generated data.
-Currently generated (schema v3 source-faithful packs, validated and derived
-from the imported files with transformation records):
+Currently generated (schema v4, validated and derived from the imported files
+with transformation records):
 
 - `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
 - `data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json`
@@ -23,13 +23,24 @@ from the imported files with transformation records):
 - `data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json`
 - `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
 - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
+- `data/generated/damalab-m3-water-hcl-naoh-davies-25c/pack.json` — curated aqueous
+  equilibrium model selecting specific `phreeqc.dat` records (water
+  autoprotolysis, HCl association, and Na+ spectator) plus a generated project-assumptions
+  source for Davies A = 0.509 and the 0.5 mol/kg warning threshold at 25 °C.
+  It contains **no acetic acid/acetate** because none of the approved raw
+  files contains aqueous acetate and no new dataset has been approved. Its
+  PHREEQC-derived records retain `accuracy = unknown` and source lines; the
+  model is valid at 298.15 K and 1 bar only.
 
 - `data/generated/<pack-id>/` holds DamaLab-generated or calculated data,
   labelled with its method, accuracy, inputs, and transformation record. It is
   never mixed into or overwritten by imported originals. The IAEA ground-state
-  pack is consumed by M2 decay scenarios/CLI and the GUI Decay Lab; all six
-  packs are embedded in the GUI Data Browser at compile time. The
-  PHREEQC/NASA packs are not yet consumed by chemistry solvers.
+  pack is consumed by M2 decay scenarios/CLI and the GUI Decay Lab; the curated
+  M3 water + HCl + NaOH pack is consumed by the equilibrium CLI and GUI Equilibrium
+  Lab. All seven generated packs are embedded in the GUI Data Browser at
+  compile time. The source-faithful PHREEQC/NASA packs are not directly
+  consumed by solvers; the curated M3 pack is regenerated from the PHREEQC
+  source pack via `damalab-cli curate equilibrium-m3`.
 
 Both areas are marked `-text` in `.gitattributes` to preserve exact bytes for
 SHA-256 verification. Any import requires a completed dataset check and owner
