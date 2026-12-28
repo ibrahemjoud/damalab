@@ -234,8 +234,10 @@ dataset-check template in `DATA_LICENSES.md`. Fields:
   absent when not), optional `notes`.
 
 Validator (`validate_import_record`) enforces field presence, calendar-valid
-dates, id/path/hash formats, required roles, and approval consistency. No real
-import record or dataset check exists in this repository.
+dates, id/path/hash formats, required roles, and approval consistency. Two
+completed, owner-approved import records exist under `data/imported/`
+(`usgs-phreeqc-3.8.6-17100` and `nasa-cea-v3.3.4`); both pass
+`verify-import`.
 
 ## Hashing and CLI
 
@@ -257,7 +259,13 @@ import record or dataset check exists in this repository.
   data with method, accuracy label, and inputs.
 - `.gitattributes` marks both areas `-text` so exact bytes and SHA-256 hashes
   are stable across platforms. `data/README.md` records the convention.
-- No data files have been imported; only documentation/empty convention exist.
+- Currently imported (raw, unmodified, owner-approved 2026-12-28):
+  - `data/imported/usgs-phreeqc-3.8.6-17100/`: `phreeqc.dat`, `wateq4f.dat`,
+    `pitzer.dat`, `NOTICE`, `import-record.toml`.
+  - `data/imported/nasa-cea-v3.3.4/`: `thermo.inp`, `trans.inp`,
+    `LICENSE.txt`, `NOTICE.txt`, `import-record.toml`.
+- No generated data or parsed DamaLab data packs exist yet; the raw files are
+  not yet consumed by code.
 
 ## Testing in M0–M1.5
 
@@ -277,7 +285,9 @@ import record or dataset check exists in this repository.
 
 ## Known gaps / deferred
 
-- No third-party scientific data imported; no dataset check completed.
+- Raw USGS PHREEQC 3.8.6-17100 and NASA CEA v3.3.4 files are imported and
+  hash-verified, but not yet parsed into DamaLab data packs. COD and IAEA data
+  are not imported.
 - Deferred to later import-preparation milestones: PHREEQC/NASA/COD parsers
   and conversion pipelines; temperature-dependent property models (PHREEQC
   log K expressions, NASA polynomials/transport), pressure applicability and

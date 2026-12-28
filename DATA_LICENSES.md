@@ -4,14 +4,14 @@ Audit date: 2026-12-28
 Owner licensing decision recorded: 2026-12-28
 M1.5 data-foundation implementation authorized: 2026-12-28
 
-**Status: No third-party scientific data is bundled in this repository.**
-This revision records the owner's licensing decision, the mandatory data
-handling rules, and the owner's authorization of M1.5 (scientific data
-foundation). The owner authorized implementing this policy, the dataset-check
-record format, and the imported-vs-generated separation. Approval in principle
-and M1.5 authorization are **not** import permission: no individual dataset
-check has been completed, so the import gate remains **CLOSED**. No dataset
-may be imported until its completed dataset check is approved by the owner.
+**Status: Approved raw datasets imported.** This repository contains the
+owner-approved, unmodified USGS PHREEQC 3.8.6-17100 files (`phreeqc.dat`,
+`wateq4f.dat`, `pitzer.dat`, `NOTICE`) and NASA CEA v3.3.4 files
+(`thermo.inp`, `trans.inp`, `LICENSE.txt`, `NOTICE.txt`) under
+`data/imported/`, each with a completed, owner-approved `import-record.toml`.
+No other third-party scientific data is bundled. COD is deferred; IAEA
+remains on hold; not-approved sources are not present. Any additional dataset
+requires a completed dataset check approved by the owner before import.
 
 The audit is based on each source's own published terms; secondary summaries
 were not used as the basis for a decision.
@@ -92,9 +92,10 @@ and reviewed:
 | Origin | Marked as imported data |
 | Check completed | Reviewer/date confirming this dataset check |
 
-Individual dataset checks for the approved-in-principle sources are **not yet
-complete**. No data may be imported until those checks are recorded in a
-completed `ImportRecord` and approved by the owner.
+Dataset checks for `usgs-phreeqc-3.8.6-17100` and `nasa-cea-v3.3.4` are
+complete and owner-approved (2026-12-28); see **Imported datasets** below.
+COD has not been checked or imported (deferred). Any future import requires a
+completed `ImportRecord` approved by the owner.
 
 M1.5 implements the machine-readable form of this template as
 `sim_data::ImportRecord` (schema version 1, JSON Schema at
@@ -105,16 +106,49 @@ status (`none` or documented records with original/derived values, method,
 reason), explicit imported origin, reviewer/date, and owner approval fields.
 `damalab-cli verify-import <record> --root <dir>` validates the record and
 verifies every listed file's existence, path containment, and SHA-256 digest
-offline and read-only. **No real import record or completed dataset check has
-been created.**
+offline and read-only. Two completed, owner-approved import records exist
+under `data/imported/`; both pass `verify-import`.
+
+## Imported datasets (completed checks, owner-approved 2026-12-28)
+
+### `usgs-phreeqc-3.8.6-17100`
+
+- Upstream: `https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz`
+- Archive SHA-256: `b5c4a6dfea1a6bb6a3436857a50346bb943904a49582714494b4f1b1e54e64e1`
+- Licence: USGS User Rights Notice; stored verbatim as `NOTICE`.
+- Modifications: none (unmodified archive members).
+- Import record: `data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml`
+
+| File | SHA-256 | Role |
+| --- | --- | --- |
+| `phreeqc.dat` | `59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10` | data |
+| `wateq4f.dat` | `7816c92eadd28f7e4703efa467a038a197748cd38f410d81aa7909fde1c8912f` | data |
+| `pitzer.dat` | `06ab2debc0cdb333598118df953165499c2f762a79de5f2df55dec6b78b02589` | data |
+| `NOTICE` | `f5c97c1c0fea8c27096d3e7b298a627264a71683dc2debb374d07baaea168b34` | notice |
+
+### `nasa-cea-v3.3.4`
+
+- Upstream: `https://github.com/nasa/cea`, tag `v3.3.4`, commit `4c5c612efa2002a94e3a5a1f33b1674d55c65340`
+- Licence: Apache-2.0; `LICENSE.txt` and `NOTICE.txt` stored verbatim.
+- Modifications: none (unmodified tag-archive members). `thermo.lib` and
+  `trans.lib` listed in `NOTICE.txt` are build-generated and are not present
+  in the v3.3.4 source tree, so they were not imported.
+- Import record: `data/imported/nasa-cea-v3.3.4/import-record.toml`
+
+| File | SHA-256 | Role |
+| --- | --- | --- |
+| `thermo.inp` | `fa7746572952d74e249e818a82a35c113829742fb421a308e167185528884363` | data |
+| `trans.inp` | `379c514a7f7638371d8d9254a1d653cd078084a9371061aa0b45c5a5c3334d41` | data |
+| `LICENSE.txt` | `a60026be9384468d074c19425e552f1bb4a6f507f805e55a96fad586716168ed` | licence |
+| `NOTICE.txt` | `03b64364559d540d97615c31675a69e8eb1965e30de8859a2f8c5c9a38ecb55e` | notice |
 
 ## Approved-in-principle sources
 
-| Source | Owner decision | Conditions before import |
+| Source | Owner decision | Current status |
 | --- | --- | --- |
-| Crystallography Open Database (COD) | Approved in principle | CC0-1.0; preserve COD/authors acknowledgement; complete dataset check with SHA-256, upstream version, and references |
-| NASA CEA datasets | Approved in principle | Retain Apache-2.0 licence and required NASA `NOTICE`; record exact upstream release/commit, file hashes, and NASA TP-2002-211556 attribution |
-| USGS PHREEQC: `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat` | Approved in principle | Retain USGS User Rights Notice; record exact file versions, SHA-256 hashes, original references, modification notices where applicable, and attribution; complete dataset check |
+| Crystallography Open Database (COD) | Approved in principle | Not checked or imported; dataset check deferred for v1 |
+| NASA CEA datasets | Approved in principle | Imported 2026-12-28 as `nasa-cea-v3.3.4` (Apache-2.0; `LICENSE.txt`/`NOTICE.txt` retained; hashes and references in import record) |
+| USGS PHREEQC: `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat` | Approved in principle | Imported 2026-12-28 as `usgs-phreeqc-3.8.6-17100` (USGS User Rights Notice retained; hashes and references in import record) |
 
 ### Not approved
 
@@ -141,7 +175,8 @@ been created.**
   licence/notice, references, and import record (including SHA-256 hashes and
   upstream version). Imported files are treated as read-only source records.
   `.gitattributes` marks the area `-text` so exact bytes and hashes remain
-  stable across platforms. No imported data exists yet.
+  stable across platforms. Only the two owner-approved datasets listed above
+  are present; no generated data or parsed DamaLab data packs exist yet.
 - DamaLab-generated or calculated results are stored separately
   (`data/generated/<pack-id>/`) and marked as generated/calculated with their
   method, accuracy label, and inputs. They are never stored in, or presented
@@ -333,15 +368,15 @@ relabelled as GPL-licensed DamaLab-generated data.
 
 ## Open items
 
-1. Complete individual dataset checks (in `ImportRecord` form) for the
-   approved-in-principle files: exact upstream release/tag/commit, per-file
-   SHA-256 hashes of unmodified files, verbatim licence/notice copies,
-   scientific references, attribution, modification status, and third-party
-   content review. Priority: USGS `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`;
-   then NASA CEA data files. Owner approval of each exact dataset/version is
-   still required before any import.
+1. The raw USGS and NASA datasets are imported and hash-verified but are not
+   yet parsed into DamaLab data packs. Before scientific use, convert them with
+   explicit transformation records, tests, units, uncertainty/temperature
+   ranges, and accuracy labels. Any additional dataset (including COD or other
+   PHREEQC/NASA files) requires a completed `ImportRecord` approved by the
+   owner before import.
 2. Confirm the final attribution text shown in the app's About/Data browser
-   screens for USGS PHREEQC, NASA CEA, and (if used) COD.
+   screens for USGS PHREEQC, NASA CEA, and (if used) COD; attribution wording
+   in the two current import records is provisional.
 3. Crystallography Open Database: approved in principle (CC0-1.0), but not
    needed for v1 water-chemistry/decay acceptance tests; defer its dataset
    check until crystallographic data is required, unless the owner directs
@@ -354,5 +389,5 @@ relabelled as GPL-licensed DamaLab-generated data.
 5. Reconcile the untracked `AGENTS.md`/agent-pack status wording with this
    recorded decision (owner approval required before editing/committing them).
 
-**Until each individual dataset check is completed and approved by the owner,
-no scientific data will be imported.**
+**No additional scientific dataset may be imported until its individual
+dataset check is completed and approved by the owner.**

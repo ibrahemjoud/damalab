@@ -10,10 +10,12 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: schema
 v2 origin/accuracy/derivation provenance, import-record schema, SHA-256
-hashing, and offline import verification). No third-party scientific data or
-reaction solver is bundled yet; the owner licensing decision is recorded in
-`DATA_LICENSES.md`, no dataset check is complete, and the import gate remains
-closed.
+hashing, and offline import verification). The approved-in-principle USGS
+PHREEQC 3.8.6-17100 and NASA CEA v3.3.4 source datasets are now stored
+unmodified under `data/imported/` with completed, owner-approved import
+records; they are not yet parsed into DamaLab data packs or used by solvers.
+No reaction solver is bundled yet; the owner licensing decision and per-dataset
+approvals are recorded in `DATA_LICENSES.md`.
 
 ## Workspace
 
@@ -110,10 +112,8 @@ local Android debug keystore; no release keystore is committed.
 - **M1:** data schema, formula parser, unit validation, provenance checks,
   reaction balance checks, and CLI validator are implemented with tests and a
   generated JSON Schema. The owner licensing decision and audit are in
-  `DATA_LICENSES.md`; **no third-party data is bundled or may be imported**
-  until individual dataset checks are complete and approved. M1 is complete
-  technically and the owner decision is recorded; the per-dataset import gate
-  remains closed.
+  `DATA_LICENSES.md`; no dataset may be imported without a completed,
+  owner-approved dataset check.
 - **M1.5:** schema version 2 adds explicit `origin` separation
   (`synthetic_fixture`, `imported`, `generated`), accuracy labels, derivation
   and original-value records, and mandatory imported-source provenance.
@@ -124,14 +124,21 @@ local Android debug keystore; no release keystore is committed.
   The machine-readable `ImportRecord` schema (with SHA-256 file hashes,
   licence/notice roles, references, attribution, modification audit, and
   reviewer/owner sign-off) and `damalab-cli verify-import` are implemented and
-  tested with synthetic fixtures only. **No scientific data was imported, no
-  dataset check was completed, and M2 has not started.** Deferred to later
-  import milestones: PHREEQC/NASA/COD parsers, temperature/pressure-dependent
+  tested with synthetic fixtures.
+- **Imported raw datasets (post-M1.5):** USGS PHREEQC 3.8.6-17100
+  (`phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`, `NOTICE`) and NASA CEA v3.3.4
+  (`thermo.inp`, `trans.inp`, `LICENSE.txt`, `NOTICE.txt`) are stored
+  unmodified under `data/imported/` with completed, owner-approved import
+  records; `verify-import` passes for both. They are not yet parsed into
+  DamaLab data packs or used by solvers. COD and IAEA/nuclear data remain
+  unimported (deferred/on hold); M2 has not started. Deferred to later import
+  milestones: PHREEQC/NASA/COD parsers, temperature/pressure-dependent
   property models, isotope/decay records, Pitzer/activity models, and UI
   attribution screens.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
-- No scientific values, reaction outcomes, solvers, or kinetics are present
-  yet. M2 (decay engine) and later milestones are not started.
+- No parsed scientific data packs, reaction outcomes, solvers, or kinetics
+  are present yet; the raw imported files are not yet consumed by code. M2
+  (decay engine) and later milestones are not started.

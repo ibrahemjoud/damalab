@@ -1,0 +1,48 @@
+schema_version = 1
+dataset_id = "usgs-phreeqc-3.8.6-17100"
+maintainer = "U.S. Geological Survey (USGS)"
+upstream_location = "https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz"
+upstream_version = "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)"
+accessed = "2026-12-28"
+licence = "USGS User Rights Notice"
+origin = "imported"
+attribution = "Users must appropriately acknowledge the authors and the USGS in publications or products that include this software/data in whole or in part; retain the USGS User Rights Notice (NOTICE)."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "Parkhurst, D.L., and Appelo, C.A.J., 2013, Description of input and examples for PHREEQC version 3--A computer program for speciation, batch-reaction, one-dimensional transport, and inverse geochemical calculations: U.S. Geological Survey Techniques and Methods, book 6, chap. A43, 497 p."
+url = "https://pubs.usgs.gov/tm/06/a43/"
+
+[[references]]
+citation = "Appelo and Postma, 2005, Geochemistry, Groundwater and Pollution (cited in phreeqc.dat and wateq4f.dat file comments)."
+
+[[references]]
+citation = "Archer and Nordstrom, 2002, revised arsenic data (cited in wateq4f.dat file header); further source-specific references are retained in the unmodified database file comments."
+
+[[files]]
+path = "phreeqc.dat"
+sha256 = "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10"
+role = "data"
+
+[[files]]
+path = "wateq4f.dat"
+sha256 = "7816c92eadd28f7e4703efa467a038a197748cd38f410d81aa7909fde1c8912f"
+role = "data"
+
+[[files]]
+path = "pitzer.dat"
+sha256 = "06ab2debc0cdb333598118df953165499c2f762a79de5f2df55dec6b78b02589"
+role = "data"
+
+[[files]]
+path = "NOTICE"
+sha256 = "f5c97c1c0fea8c27096d3e7b298a627264a71683dc2debb374d07baaea168b34"
+role = "notice"
+
+[check]
+completed_by = "DamaLab M1.5 dataset check"
+completed_date = "2026-12-28"
+owner_approved = true
+owner_approval_date = "2026-12-28"
+owner_approval_reference = "Owner approved the exact staged dataset and SHA-256 summary and instructed commit in chat on 2026-12-28"
+notes = "Prepared from the USGS tarball phreeqc-3.8.6-17100.tar.gz (SHA-256 b5c4a6dfea1a6bb6a3436857a50346bb943904a49582714494b4f1b1e54e64e1). Imported files are unmodified archive members (database/*.dat and doc/NOTICE). Attribution wording is provisional and awaits owner confirmation."

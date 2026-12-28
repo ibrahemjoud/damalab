@@ -1,0 +1,42 @@
+schema_version = 1
+dataset_id = "nasa-cea-v3.3.4"
+maintainer = "NASA Glenn Research Center / NASA CEA repository"
+upstream_location = "https://github.com/nasa/cea"
+upstream_version = "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)"
+accessed = "2026-12-28"
+licence = "Apache-2.0"
+origin = "imported"
+attribution = "CEA - Chemical Equilibrium with Applications. Copyright (c) 2025, United States Government as represented by the Administrator of the National Aeronautics and Space Administration. Licensed under the Apache License, Version 2.0. Data source: NASA TP-2002-211556. Retain LICENSE.txt and NOTICE.txt."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "NASA TP-2002-211556, NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species (2002)."
+url = "https://ntrs.nasa.gov/citations/20020085330"
+
+[[files]]
+path = "thermo.inp"
+sha256 = "fa7746572952d74e249e818a82a35c113829742fb421a308e167185528884363"
+role = "data"
+
+[[files]]
+path = "trans.inp"
+sha256 = "379c514a7f7638371d8d9254a1d653cd078084a9371061aa0b45c5a5c3334d41"
+role = "data"
+
+[[files]]
+path = "LICENSE.txt"
+sha256 = "a60026be9384468d074c19425e552f1bb4a6f507f805e55a96fad586716168ed"
+role = "licence"
+
+[[files]]
+path = "NOTICE.txt"
+sha256 = "03b64364559d540d97615c31675a69e8eb1965e30de8859a2f8c5c9a38ecb55e"
+role = "notice"
+
+[check]
+completed_by = "DamaLab M1.5 dataset check"
+completed_date = "2026-12-28"
+owner_approved = true
+owner_approval_date = "2026-12-28"
+owner_approval_reference = "Owner approved the exact staged dataset and SHA-256 summary and instructed commit in chat on 2026-12-28"
+notes = "Prepared from the nasa/cea repository at tag v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340). Files are unmodified members of the tag archive. The NOTICE lists data/thermo.lib and data/trans.lib, but those .lib files are not present in the v3.3.4 source tree (they are generated from thermo.inp/trans.inp during the CEA build) and are not included in this import; only thermo.inp and trans.inp are listed as data files. Source-specific property references are embedded in the unmodified data files. Attribution wording is provisional and awaits owner confirmation."
