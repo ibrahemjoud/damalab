@@ -1,0 +1,363 @@
+{
+  "schema_version": 6,
+  "pack": {
+    "id": "damalab-m4-co2-gas-davies-25c",
+    "name": "DamaLab M4 CO2 gas/aqueous model (25 C)",
+    "version": "1",
+    "licence": "GPL-3.0-or-later",
+    "description": "Generated solver-ready CO2 gas/aqueous model selecting phreeqc.dat carbonate species and CO2(g) plus explicit ideal-gas and Davies assumptions. M4 gas stage only.",
+    "reference_state": {
+      "temperature_k": 298.15,
+      "pressure_pa": 100000.0
+    },
+    "origin": "generated"
+  },
+  "sources": [
+    {
+      "id": "usgs-phreeqc-3.8.6-17100",
+      "title": "Imported dataset usgs-phreeqc-3.8.6-17100",
+      "version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "licence": "USGS User Rights Notice",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "Parkhurst, D.L., and Appelo, C.A.J., 2013, Description of input and examples for PHREEQC version 3--A computer program for speciation, batch-reaction, one-dimensional transport, and inverse geochemical calculations: U.S. Geological Survey Techniques and Methods, book 6, chap. A43, 497 p. | Appelo and Postma, 2005, Geochemistry, Groundwater and Pollution (cited in phreeqc.dat and wateq4f.dat file comments). | Archer and Nordstrom, 2002, revised arsenic data (cited in wateq4f.dat file header); further source-specific references are retained in the unmodified database file comments.",
+      "attribution": "Users must appropriately acknowledge the authors and the USGS in publications or products that include this software/data in whole or in part; retain the USGS User Rights Notice (NOTICE).",
+      "upstream_version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "dataset_id": "usgs-phreeqc-3.8.6-17100",
+      "url": "https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz",
+      "notes": "Import record: data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml"
+    },
+    {
+      "id": "damalab-m4-model-assumptions",
+      "title": "DamaLab M4 model assumptions (project specification, not an imported dataset)",
+      "version": "m4-1",
+      "licence": "GPL-3.0-or-later",
+      "accessed": "2026-12-28",
+      "origin": "generated",
+      "reference": "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg), Equilibrium (ideal dilute standard state) and gas release.",
+      "attribution": "DamaLab project model assumptions; no third-party dataset values are contained in this source entry.",
+      "upstream_version": "m4-1",
+      "dataset_id": null,
+      "url": null,
+      "notes": "Gas phase is treated as an ideal gas in a fixed-volume headspace with fugacity p/(1 bar); water vapour and Peng-Robinson nonideality are not included."
+    }
+  ],
+  "elements": [],
+  "species": [
+    {
+      "id": "H2O",
+      "name": "Water",
+      "formula": "H2O",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species for O (line 17) and solvent H2O (master H line 13)."
+    },
+    {
+      "id": "H+",
+      "name": "Hydrogen ion",
+      "formula": "H",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species H+ line 13; pH = -log10(a_H+)."
+    },
+    {
+      "id": "OH-",
+      "name": "Hydroxide ion",
+      "formula": "OH",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC water autoprotolysis product line 212."
+    },
+    {
+      "id": "CO2(aq)",
+      "name": "Carbon dioxide (aqueous)",
+      "formula": "CO2",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC carbon species CO2 line 240."
+    },
+    {
+      "id": "HCO3-",
+      "name": "Bicarbonate ion",
+      "formula": "HCO3",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC carbon species HCO3- line 233."
+    },
+    {
+      "id": "CO3-2",
+      "name": "Carbonate ion",
+      "formula": "CO3",
+      "charge": -2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species CO3-2 for C(4); basis species for carbonate equilibria."
+    }
+  ],
+  "reactions": [
+    {
+      "id": "water_autoprotolysis",
+      "name": "Water autoprotolysis",
+      "lhs": [
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "OH-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 212: Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; source reaction `H2O = OH- + H+`."
+    },
+    {
+      "id": "bicarbonate_formation",
+      "name": "Bicarbonate formation",
+      "lhs": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "HCO3-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 233: Selected source -analytic expression [107.8871 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record; source reaction `CO3-2 + H+ = HCO3-`."
+    },
+    {
+      "id": "co2_formation",
+      "name": "Aqueous CO2 formation",
+      "lhs": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "CO2(aq)",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 240: Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record; source reaction `CO3-2 + 2 H+ = CO2 + H2O`."
+    }
+  ],
+  "source_models": [],
+  "transformations": [
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "phreeqc.dat",
+      "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
+      "method": "DamaLab M4 PHREEQC CO2 gas curation v1",
+      "reason": "Select phreeqc.dat carbonate aqueous species and CO2(g) phase into a validated solver-ready fixed-volume gas-equilibrium model at 298.15 K; source values unchanged and source lines retained.",
+      "original_retained": true
+    }
+  ],
+  "equilibrium": {
+    "id": "m4-co2-gas-davies-25c",
+    "name": "M4 CO2 gas/aqueous model (Davies, ideal gas, 25 C)",
+    "solvent_species": "H2O",
+    "solvent_molar_mass": {
+      "value": 0.018015999999999997,
+      "unit": "kg/mol",
+      "uncertainty": {
+        "kind": "not_stated"
+      },
+      "temperature_range": {
+        "kind": "not_applicable",
+        "reason": "Molar mass of H2O is treated as temperature independent for this calculation."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "accuracy": "unknown",
+      "note": "Computed as 2*H gfw + O gfw from phreeqc.dat master-species records H=1.008 g/mol (line 13) and O=16 g/mol (line 17)."
+    },
+    "basis_species": [
+      "H2O",
+      "H+",
+      "CO3-2"
+    ],
+    "activity_model": {
+      "kind": "davies",
+      "debye_huckel_a": {
+        "value": 0.509,
+        "unit": "1",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "damalab-m4-model-assumptions",
+        "accuracy": "estimated",
+        "note": "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled."
+      },
+      "ionic_strength_warning_threshold": {
+        "value": 0.5,
+        "unit": "mol/kg",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "not_applicable",
+          "reason": "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+        },
+        "source": "damalab-m4-model-assumptions",
+        "accuracy": "estimated",
+        "note": "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+      },
+      "note": "Davies applied to all ions; source -gamma parameters not used in this curated pack."
+    },
+    "water_activity_model": "ideal_mole_fraction",
+    "log_k_models": [
+      {
+        "reaction": "water_autoprotolysis",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            293.29227,
+            0.1360833,
+            -10576.913,
+            -123.73158,
+            0.0,
+            -0.00006996455
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 212,
+        "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; only 298.15 K validated in this M4 gas stage."
+      },
+      {
+        "reaction": "bicarbonate_formation",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            107.8871,
+            0.03252849,
+            -5151.79,
+            -38.92561,
+            563713.9
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 233,
+        "note": "Selected source -analytic expression [107.8871 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage."
+      },
+      {
+        "reaction": "co2_formation",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            464.1965,
+            0.09344813,
+            -26986.16,
+            -165.75951,
+            2248628.9
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 240,
+        "note": "Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage."
+      }
+    ],
+    "gases": [
+      {
+        "id": "co2_gas",
+        "name": "Carbon dioxide (g)",
+        "formula": "CO2",
+        "lhs": [],
+        "rhs": [
+          {
+            "species": "CO2(aq)",
+            "coefficient": 1.0
+          }
+        ],
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            10.5624,
+            -0.023547,
+            -3972.8,
+            0.0,
+            587460.0,
+            0.000019194
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1204,
+        "note": "PHREEQC phreeqc.dat phase `CO2(g)` line 1204: CO2(g) = CO2(aq); Selected source -analytic expression [10.5624 -2.3547e-2 -3972.8 0 5.8746e5 1.9194e-5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated."
+      }
+    ],
+    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage.",
+    "note": "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume."
+  }
+}

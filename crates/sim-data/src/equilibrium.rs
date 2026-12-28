@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use sim_core::AccuracyLabel as CoreAccuracyLabel;
 use sim_core::equilibrium::{
     ActivityModel, AqueousModel, AqueousSpecies, DaviesActivity, EquilibriumInput,
-    GAS_CONSTANT_J_PER_MOL_K, Log10KModel, ReactionEquilibrium, SolidPhase,
+    GAS_CONSTANT_J_PER_MOL_K, GasSpecies, Log10KModel, ReactionEquilibrium, SolidPhase,
 };
 
 use crate::chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
@@ -17,11 +17,11 @@ use crate::models::{
     TransformationRecord,
 };
 use crate::schema::{
-    AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumLogKRecord, EquilibriumModel,
-    EquilibriumPhaseRecord, EquilibriumValue, Log10KModelRecord, Origin, PackMetadata, Phase,
-    REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord, ReferenceState,
-    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
-    Uncertainty, WaterActivityModelRecord,
+    AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumGasRecord, EquilibriumLogKRecord,
+    EquilibriumModel, EquilibriumPhaseRecord, EquilibriumValue, Log10KModelRecord, Origin,
+    PackMetadata, Phase, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord,
+    ReferenceState, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm,
+    TemperatureRange, Uncertainty, WaterActivityModelRecord,
 };
 use crate::units::Unit;
 use crate::validate::{validate_import_record, validate_pack};
@@ -84,7 +84,15 @@ pub fn build_aqueous_input(
     water_mass_kg: f64,
     additions: &[(String, f64)],
 ) -> Result<EquilibriumInput, String> {
-    build_aqueous_input_with_solids(temperature_k, pressure_pa, water_mass_kg, additions, &[])
+    build_aqueous_input_full(
+        temperature_k,
+        pressure_pa,
+        water_mass_kg,
+        additions,
+        &[],
+        0.0,
+        &[],
+    )
 }
 
 /// Convert neutral reagent additions and optional initial solid amounts into
@@ -95,6 +103,29 @@ pub fn build_aqueous_input_with_solids(
     water_mass_kg: f64,
     additions: &[(String, f64)],
     initial_solids: &[(String, f64)],
+) -> Result<EquilibriumInput, String> {
+    build_aqueous_input_full(
+        temperature_k,
+        pressure_pa,
+        water_mass_kg,
+        additions,
+        initial_solids,
+        0.0,
+        &[],
+    )
+}
+
+/// Convert neutral reagents, optional initial solids, and an optional
+/// fixed-volume gas phase into a solver input.
+#[allow(clippy::too_many_arguments)]
+pub fn build_aqueous_input_full(
+    temperature_k: f64,
+    pressure_pa: f64,
+    water_mass_kg: f64,
+    additions: &[(String, f64)],
+    initial_solids: &[(String, f64)],
+    gas_volume_m3: f64,
+    initial_gases: &[(String, f64)],
 ) -> Result<EquilibriumInput, String> {
     let mut added_elements_mol: BTreeMap<String, f64> = BTreeMap::new();
     for (index, (formula_text, amount_mol)) in additions.iter().enumerate() {
@@ -131,12 +162,26 @@ pub fn build_aqueous_input_with_solids(
         }
         *initial_solids_mol.entry(phase.clone()).or_insert(0.0) += *amount_mol;
     }
+    let mut initial_gases_mol = BTreeMap::new();
+    for (index, (gas, amount_mol)) in initial_gases.iter().enumerate() {
+        if gas.trim().is_empty() {
+            return Err(format!("initial gas {index} id must not be empty"));
+        }
+        if !amount_mol.is_finite() || *amount_mol < 0.0 {
+            return Err(format!(
+                "initial gas {index} amount must be finite and non-negative"
+            ));
+        }
+        *initial_gases_mol.entry(gas.clone()).or_insert(0.0) += *amount_mol;
+    }
     Ok(EquilibriumInput {
         temperature_k,
         pressure_pa,
         water_mass_kg,
         added_elements_mol,
         initial_solids_mol,
+        gas_volume_m3,
+        initial_gases_mol,
     })
 }
 
@@ -316,6 +361,63 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         });
     }
 
+    let mut gases = Vec::with_capacity(equilibrium.gases.len());
+    for gas in &equilibrium.gases {
+        let formula = Formula::parse(&gas.formula)
+            .map_err(|error| format!("gas `{}` formula error: {error}", gas.id))?;
+        let mut composition = BTreeMap::new();
+        for (number, count) in formula.iter() {
+            let symbol = element_symbol(number)
+                .ok_or_else(|| format!("invalid atomic number {number} in gas `{}`", gas.id))?;
+            composition.insert(symbol.to_owned(), count);
+        }
+        let log10_k = convert_log10_k_model(&gas.model);
+        let temperature_range = match gas.temperature_range {
+            TemperatureRange::Valid { min_k, max_k } => (min_k, max_k),
+            TemperatureRange::NotApplicable { .. } => {
+                return Err(format!(
+                    "gas `{}` requires a valid temperature range",
+                    gas.id
+                ));
+            }
+        };
+        let mut net: BTreeMap<usize, f64> = BTreeMap::new();
+        for term in &gas.lhs {
+            let index = *species_index.get(term.species.as_str()).ok_or_else(|| {
+                format!(
+                    "gas `{}` references unknown species `{}`",
+                    gas.id, term.species
+                )
+            })?;
+            *net.entry(index).or_insert(0.0) -= term.coefficient;
+        }
+        for term in &gas.rhs {
+            let index = *species_index.get(term.species.as_str()).ok_or_else(|| {
+                format!(
+                    "gas `{}` references unknown species `{}`",
+                    gas.id, term.species
+                )
+            })?;
+            *net.entry(index).or_insert(0.0) += term.coefficient;
+        }
+        let terms: Vec<(usize, f64)> = net
+            .into_iter()
+            .filter(|(_, coefficient)| coefficient.abs() > 1.0e-12)
+            .collect();
+        let accuracy = gas.accuracy.to_core();
+        model_accuracy = model_accuracy.weakest(accuracy);
+        gases.push(GasSpecies {
+            id: gas.id.clone(),
+            name: gas.name.clone(),
+            formula: gas.formula.clone(),
+            composition,
+            terms,
+            log10_k,
+            temperature_range,
+            accuracy,
+        });
+    }
+
     let mut basis_species = Vec::with_capacity(equilibrium.basis_species.len());
     for id in &equilibrium.basis_species {
         let index = *species_index
@@ -369,6 +471,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         species,
         reactions,
         phases,
+        gases,
         basis_species,
         solvent_index,
         solvent_molar_mass,
@@ -803,6 +906,7 @@ pub fn curate_m3_equilibrium_pack(
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
         phases: Vec::new(),
+        gases: Vec::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range."
             .to_owned(),
         note: Some(
@@ -1342,6 +1446,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
         phases: vec![phase],
+        gases: Vec::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage."
             .to_owned(),
         note: Some(
@@ -1398,6 +1503,371 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         Ok(pack)
     } else {
         Err(format!("curated M4 pack failed validation:\n{report}"))
+    }
+}
+
+/// Build the M4 CO2 gas-equilibrium model from the approved source-faithful
+/// `phreeqc.dat` pack.
+pub fn curate_m4_co2_gas_pack(source_pack: &DataPack) -> Result<DataPack, String> {
+    let report = validate_pack(source_pack);
+    if !report.is_ok() {
+        return Err(format!("source pack is invalid:\n{report}"));
+    }
+    if source_pack.pack.origin != Origin::Generated {
+        return Err("source pack must be a generated source-model pack".to_owned());
+    }
+    let water_record = find_phreeqc_species(source_pack, "H2O = OH- + H+")?;
+    let (phreeqc_source_id, water_line, _water_options) = match water_record {
+        SourceModelRecord::PhreeqcSpecies {
+            source,
+            source_line,
+            options,
+            ..
+        } => (source.clone(), *source_line, options),
+        _ => return Err("internal curation error: expected a PHREEQC species record".to_owned()),
+    };
+    let phreeqc_source = source_pack
+        .sources
+        .iter()
+        .find(|source| source.id == phreeqc_source_id)
+        .cloned()
+        .ok_or_else(|| format!("source `{phreeqc_source_id}` is missing from source pack"))?;
+    if phreeqc_source.origin != Origin::Imported {
+        return Err("selected PHREEQC source must be an imported source".to_owned());
+    }
+    let species_line = |reaction: &str| -> Result<u32, String> {
+        match find_phreeqc_species(source_pack, reaction)? {
+            SourceModelRecord::PhreeqcSpecies { source_line, .. } => Ok(*source_line),
+            _ => Err("internal curation error: expected a PHREEQC species record".to_owned()),
+        }
+    };
+    let bicarbonate_line = species_line("CO3-2 + H+ = HCO3-")?;
+    let co2_line = species_line("CO3-2 + 2 H+ = CO2 + H2O")?;
+    let (h_gfw, h_line) = find_master_gfw(source_pack, "H", "H+")?;
+    let (o_gfw, o_line) = find_master_gfw(source_pack, "O", "H2O")?;
+    let water_molar_mass_kg_per_mol = (2.0 * h_gfw + o_gfw) * 1.0e-3;
+
+    let assumptions_id = "damalab-m4-model-assumptions".to_owned();
+    let assumptions_source = Source {
+        id: assumptions_id.clone(),
+        title: "DamaLab M4 model assumptions (project specification, not an imported dataset)"
+            .to_owned(),
+        version: "m4-1".to_owned(),
+        licence: "GPL-3.0-or-later".to_owned(),
+        accessed: "2026-12-28".to_owned(),
+        origin: Origin::Generated,
+        reference: "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg), Equilibrium (ideal dilute standard state) and gas release."
+            .to_owned(),
+        attribution: "DamaLab project model assumptions; no third-party dataset values are contained in this source entry."
+            .to_owned(),
+        upstream_version: Some("m4-1".to_owned()),
+        dataset_id: None,
+        url: None,
+        notes: Some(
+            "Gas phase is treated as an ideal gas in a fixed-volume headspace with fugacity p/(1 bar); water vapour and Peng-Robinson nonideality are not included."
+                .to_owned(),
+        ),
+    };
+
+    let species = vec![
+        aqueous_species(
+            "H2O",
+            "Water",
+            "H2O",
+            0,
+            &format!(
+                "PHREEQC master species for O (line {o_line}) and solvent H2O (master H line {h_line})."
+            ),
+        ),
+        aqueous_species(
+            "H+",
+            "Hydrogen ion",
+            "H",
+            1,
+            &format!("PHREEQC master species H+ line {h_line}; pH = -log10(a_H+)."),
+        ),
+        aqueous_species(
+            "OH-",
+            "Hydroxide ion",
+            "OH",
+            -1,
+            &format!("PHREEQC water autoprotolysis product line {water_line}."),
+        ),
+        aqueous_species(
+            "CO2(aq)",
+            "Carbon dioxide (aqueous)",
+            "CO2",
+            0,
+            &format!("PHREEQC carbon species CO2 line {co2_line}."),
+        ),
+        aqueous_species(
+            "HCO3-",
+            "Bicarbonate ion",
+            "HCO3",
+            -1,
+            &format!("PHREEQC carbon species HCO3- line {bicarbonate_line}."),
+        ),
+        aqueous_species(
+            "CO3-2",
+            "Carbonate ion",
+            "CO3",
+            -2,
+            "PHREEQC master species CO3-2 for C(4); basis species for carbonate equilibria.",
+        ),
+    ];
+    let species_terms = |items: &[(&str, f64)]| -> Vec<StoichiometricTerm> {
+        items
+            .iter()
+            .map(|(id, coefficient)| StoichiometricTerm {
+                species: (*id).to_owned(),
+                coefficient: *coefficient,
+            })
+            .collect()
+    };
+
+    type ReactionSpec<'a> = (
+        &'a str,
+        &'a str,
+        &'a [(&'a str, f64)],
+        &'a [(&'a str, f64)],
+        &'a str,
+    );
+    let reaction_specs: [ReactionSpec<'_>; 3] = [
+        (
+            "water_autoprotolysis",
+            "Water autoprotolysis",
+            &[("H2O", 1.0)],
+            &[("H+", 1.0), ("OH-", 1.0)],
+            "H2O = OH- + H+",
+        ),
+        (
+            "bicarbonate_formation",
+            "Bicarbonate formation",
+            &[("CO3-2", 1.0), ("H+", 1.0)],
+            &[("HCO3-", 1.0)],
+            "CO3-2 + H+ = HCO3-",
+        ),
+        (
+            "co2_formation",
+            "Aqueous CO2 formation",
+            &[("CO3-2", 1.0), ("H+", 2.0)],
+            &[("CO2(aq)", 1.0), ("H2O", 1.0)],
+            "CO3-2 + 2 H+ = CO2 + H2O",
+        ),
+    ];
+    let mut reactions = Vec::with_capacity(reaction_specs.len());
+    let mut log_k_models = Vec::with_capacity(reaction_specs.len());
+    for (id, name, lhs, rhs, source_reaction) in reaction_specs {
+        let record = find_phreeqc_species(source_pack, source_reaction)?;
+        let (source, line, options) = match record {
+            SourceModelRecord::PhreeqcSpecies {
+                source,
+                source_line,
+                options,
+                ..
+            } => (source, *source_line, options),
+            _ => {
+                return Err("internal curation error: expected a PHREEQC species record".to_owned());
+            }
+        };
+        if source != &phreeqc_source_id {
+            return Err("selected PHREEQC records come from different sources".to_owned());
+        }
+        let selected = selected_log_k(options, source_reaction)?;
+        let note = format!(
+            "PHREEQC phreeqc.dat line {line}: {}; source reaction `{source_reaction}`.",
+            selected.note
+        );
+        reactions.push(ReactionRecord {
+            id: id.to_owned(),
+            name: Some(name.to_owned()),
+            lhs: species_terms(lhs),
+            rhs: species_terms(rhs),
+            source: phreeqc_source_id.clone(),
+            properties: BTreeMap::new(),
+            note: Some(note),
+        });
+        log_k_models.push(EquilibriumLogKRecord {
+            reaction: id.to_owned(),
+            model: selected.model,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::Valid {
+                min_k: REFERENCE_TEMPERATURE_K,
+                max_k: REFERENCE_TEMPERATURE_K,
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            source_line: Some(line),
+            note: Some(format!(
+                "{}; only 298.15 K validated in this M4 gas stage.",
+                selected.note
+            )),
+        });
+    }
+
+    let gas_record = {
+        let matches: Vec<&SourceModelRecord> = source_pack
+            .source_models
+            .iter()
+            .filter(|record| match record {
+                SourceModelRecord::PhreeqcPhase { name, reaction, .. } => {
+                    name == "CO2(g)" && reaction == "CO2 = CO2"
+                }
+                _ => false,
+            })
+            .collect();
+        match matches.as_slice() {
+            [single] => *single,
+            [] => return Err("source pack does not contain the CO2(g) phase".to_owned()),
+            _ => return Err("source pack contains multiple CO2(g) phases".to_owned()),
+        }
+    };
+    let (gas_name, gas_line, gas_options) = match gas_record {
+        SourceModelRecord::PhreeqcPhase {
+            name,
+            source_line,
+            options,
+            ..
+        } => (name.clone(), *source_line, options),
+        _ => return Err("internal curation error: expected a PHREEQC phase record".to_owned()),
+    };
+    let gas_log_k = selected_log_k(gas_options, "CO2(g) = CO2(aq)")?;
+    let gases = vec![EquilibriumGasRecord {
+        id: "co2_gas".to_owned(),
+        name: "Carbon dioxide (g)".to_owned(),
+        formula: "CO2".to_owned(),
+        lhs: Vec::new(),
+        rhs: species_terms(&[("CO2(aq)", 1.0)]),
+        model: gas_log_k.model,
+        uncertainty: Uncertainty::NotStated,
+        temperature_range: TemperatureRange::Valid {
+            min_k: REFERENCE_TEMPERATURE_K,
+            max_k: REFERENCE_TEMPERATURE_K,
+        },
+        source: phreeqc_source_id.clone(),
+        accuracy: AccuracyLabel::Unknown,
+        source_line: Some(gas_line),
+        note: Some(format!(
+            "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: CO2(g) = CO2(aq); {}. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+            gas_log_k.note
+        )),
+    }];
+
+    let equilibrium = EquilibriumModel {
+        id: "m4-co2-gas-davies-25c".to_owned(),
+        name: "M4 CO2 gas/aqueous model (Davies, ideal gas, 25 C)".to_owned(),
+        solvent_species: "H2O".to_owned(),
+        solvent_molar_mass: EquilibriumValue {
+            value: water_molar_mass_kg_per_mol,
+            unit: Unit::KilogramPerMole,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::NotApplicable {
+                reason: "Molar mass of H2O is treated as temperature independent for this calculation."
+                    .to_owned(),
+            },
+            source: phreeqc_source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some(format!(
+                "Computed as 2*H gfw + O gfw from phreeqc.dat master-species records H={h_gfw} g/mol (line {h_line}) and O={o_gfw} g/mol (line {o_line})."
+            )),
+        },
+        basis_species: vec!["H2O".to_owned(), "H+".to_owned(), "CO3-2".to_owned()],
+        activity_model: ActivityModelRecord::Davies {
+            debye_huckel_a: EquilibriumValue {
+                value: 0.509,
+                unit: Unit::Dimensionless,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::Valid {
+                    min_k: REFERENCE_TEMPERATURE_K,
+                    max_k: REFERENCE_TEMPERATURE_K,
+                },
+                source: assumptions_id.clone(),
+                accuracy: AccuracyLabel::Estimated,
+                note: Some(
+                    "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled."
+                        .to_owned(),
+                ),
+            },
+            ionic_strength_warning_threshold: EquilibriumValue {
+                value: 0.5,
+                unit: Unit::MolPerKilogram,
+                uncertainty: Uncertainty::NotStated,
+                temperature_range: TemperatureRange::NotApplicable {
+                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+                        .to_owned(),
+                },
+                source: assumptions_id.clone(),
+                accuracy: AccuracyLabel::Estimated,
+                note: Some(
+                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+                        .to_owned(),
+                ),
+            },
+            note: Some(
+                "Davies applied to all ions; source -gamma parameters not used in this curated pack."
+                    .to_owned(),
+            ),
+        },
+        water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
+        log_k_models,
+        phases: Vec::new(),
+        gases,
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage."
+            .to_owned(),
+        note: Some(
+            "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume."
+                .to_owned(),
+        ),
+    };
+
+    let transformation = source_pack
+        .transformations
+        .iter()
+        .find(|record| record.source == phreeqc_source_id)
+        .ok_or_else(|| {
+            "source pack has no transformation record for the PHREEQC source".to_owned()
+        })?
+        .clone();
+    let pack = DataPack {
+        schema_version: SUPPORTED_SCHEMA_VERSION,
+        pack: PackMetadata {
+            id: "damalab-m4-co2-gas-davies-25c".to_owned(),
+            name: "DamaLab M4 CO2 gas/aqueous model (25 C)".to_owned(),
+            version: "1".to_owned(),
+            licence: "GPL-3.0-or-later".to_owned(),
+            description: Some(
+                "Generated solver-ready CO2 gas/aqueous model selecting phreeqc.dat carbonate species and CO2(g) plus explicit ideal-gas and Davies assumptions. M4 gas stage only."
+                    .to_owned(),
+            ),
+            reference_state: ReferenceState {
+                temperature_k: REFERENCE_TEMPERATURE_K,
+                pressure_pa: REFERENCE_PRESSURE_PA,
+            },
+            origin: Origin::Generated,
+        },
+        sources: vec![phreeqc_source, assumptions_source],
+        elements: Vec::new(),
+        species,
+        reactions,
+        source_models: Vec::new(),
+        transformations: vec![TransformationRecord {
+            source: phreeqc_source_id,
+            input_file: transformation.input_file,
+            input_sha256: transformation.input_sha256,
+            method: "DamaLab M4 PHREEQC CO2 gas curation v1".to_owned(),
+            reason: "Select phreeqc.dat carbonate aqueous species and CO2(g) phase into a validated solver-ready fixed-volume gas-equilibrium model at 298.15 K; source values unchanged and source lines retained."
+                .to_owned(),
+            original_retained: true,
+        }],
+        equilibrium: Some(equilibrium),
+    };
+    let report = validate_pack(&pack);
+    if report.is_ok() {
+        Ok(pack)
+    } else {
+        Err(format!(
+            "curated M4 CO2 gas pack failed validation:\n{report}"
+        ))
     }
 }
 

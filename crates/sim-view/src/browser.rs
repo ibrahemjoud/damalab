@@ -159,6 +159,35 @@ impl DataBrowserState {
                             ),
                         ));
                     }
+                    for gas in &equilibrium.gases {
+                        let kind = "equilibrium_gas";
+                        *counts.entry(kind).or_insert(0) += 1;
+                        let model = match &gas.model {
+                            Log10KModelRecord::Constant { log10_k } => {
+                                format!("constant log10K = {log10_k}")
+                            }
+                            Log10KModelRecord::VanTHoff {
+                                log10_k_298,
+                                delta_h_j_per_mol,
+                            } => format!(
+                                "van't Hoff log10K(298.15 K) = {log10_k_298}, delta H = {delta_h_j_per_mol} J/mol"
+                            ),
+                            Log10KModelRecord::Analytical { coefficients } => format!(
+                                "PHREEQC analytical expression coefficients {:?}",
+                                coefficients
+                            ),
+                        };
+                        records.push((
+                            kind.to_owned(),
+                            format!("{} ({})", gas.id, gas.formula),
+                            format!(
+                                "gas + lhs = rhs | {model} | source {} line {:?} | accuracy {}",
+                                gas.source,
+                                gas.source_line,
+                                gas.accuracy.as_str()
+                            ),
+                        ));
+                    }
                     records.push((
                         "equilibrium_model".to_owned(),
                         equilibrium.name.clone(),
@@ -193,7 +222,7 @@ impl DataBrowserState {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.heading("Data Browser");
         ui.label(
-            "Embedded validated generated packs (schema v5) from the approved imported datasets.",
+            "Embedded validated generated packs (schema v6) from the approved imported datasets.",
         );
         ui.separator();
         let mut selected_label = EMBEDDED_PACKS[self.selected].label;

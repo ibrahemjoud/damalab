@@ -1,5 +1,5 @@
 {
-  "schema_version": 5,
+  "schema_version": 6,
   "pack": {
     "id": "damalab-m4-agcl-davies-25c",
     "name": "DamaLab M4 Ag/AgCl precipitation model (25 C)",

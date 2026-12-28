@@ -4,9 +4,7 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use sim_core::equilibrium::{EquilibriumSolution, solve_equilibrium};
-use sim_data::{
-    ActivityModelRecord, DataPack, build_aqueous_input_with_solids, prepare_equilibrium_pack,
-};
+use sim_data::{ActivityModelRecord, DataPack, build_aqueous_input_full, prepare_equilibrium_pack};
 
 /// Equilibrium scenario schema version.
 pub const EQUILIBRIUM_SCENARIO_SCHEMA_VERSION: u32 = 1;
@@ -29,6 +27,30 @@ pub struct EquilibriumScenario {
     /// Optional initial solid-phase amounts (may dissolve or precipitate).
     #[serde(default)]
     pub initial_solids: Vec<InitialSolid>,
+    /// Optional fixed-volume ideal-gas headspace.
+    #[serde(default)]
+    pub gas_phase: Option<GasPhaseScenario>,
+}
+
+/// Fixed-volume gas phase specification.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GasPhaseScenario {
+    /// Headspace volume in cubic metres.
+    pub volume_m3: f64,
+    /// Initial gas component amounts in moles.
+    #[serde(default)]
+    pub initial: Vec<InitialGas>,
+}
+
+/// One initial gas component amount.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InitialGas {
+    /// Gas component identifier from the curated data pack.
+    pub gas: String,
+    /// Initial amount in moles.
+    pub amount_mol: f64,
 }
 
 /// One neutral reagent addition.
@@ -101,12 +123,28 @@ pub fn run_equilibrium_scenario(
     let prepared = prepare_equilibrium_pack(pack)?;
     let additions = scenario_additions(scenario)?;
     let initial_solids = scenario_initial_solids(scenario)?;
-    let input = build_aqueous_input_with_solids(
+    let (gas_volume_m3, initial_gases) = if let Some(gas) = &scenario.gas_phase {
+        let mut gases = Vec::with_capacity(gas.initial.len());
+        for (index, entry) in gas.initial.iter().enumerate() {
+            if !entry.amount_mol.is_finite() || entry.amount_mol < 0.0 {
+                return Err(format!(
+                    "gas_phase.initial[{index}].amount_mol must be finite and non-negative"
+                ));
+            }
+            gases.push((entry.gas.clone(), entry.amount_mol));
+        }
+        (gas.volume_m3, gases)
+    } else {
+        (0.0, Vec::new())
+    };
+    let input = build_aqueous_input_full(
         scenario.temperature_k,
         scenario.pressure_pa,
         scenario.water_mass_kg,
         &additions,
         &initial_solids,
+        gas_volume_m3,
+        &initial_gases,
     )?;
     solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input)
         .map_err(|error| format!("equilibrium calculation failed: {error}"))
@@ -160,7 +198,7 @@ pub fn format_equilibrium_report(
     let _ = writeln!(out, "standard state: {}", solution.standard_state_note);
     let _ = writeln!(
         out,
-        "assumptions: ideal mole-fraction water activity; declared pure solid phases use unit activity; gases, redox, heat and kinetics are not included in this stage"
+        "assumptions: ideal mole-fraction water activity; pure solid phases use unit activity; ideal gas in a fixed-volume headspace with f = p/(1 bar), no Peng-Robinson nonideality and no water vapour; redox, heat and kinetics are not included in this stage"
     );
     let _ = writeln!(
         out,
@@ -193,6 +231,16 @@ pub fn format_equilibrium_report(
             );
         }
     }
+    if let Some(gas) = &scenario.gas_phase {
+        let _ = writeln!(out, "  gas headspace volume = {} m3", gas.volume_m3);
+        for component in &gas.initial {
+            let _ = writeln!(
+                out,
+                "  initial gas: {} = {} mol",
+                component.gas, component.amount_mol
+            );
+        }
+    }
 
     let _ = writeln!(out, "convergence:");
     let _ = writeln!(
@@ -214,6 +262,11 @@ pub fn format_equilibrium_report(
         out,
         "  max present-phase residual = {:.3e} log10",
         solution.residuals.max_phase_equilibrium_log10_residual
+    );
+    let _ = writeln!(
+        out,
+        "  max gas residual = {:.3e} log10",
+        solution.residuals.max_gas_equilibrium_log10_residual
     );
     let _ = writeln!(
         out,
@@ -289,6 +342,30 @@ pub fn format_equilibrium_report(
             "excluded species (zero element total in input): {}",
             solution.excluded_species.join(", ")
         );
+    }
+
+    if let Some(gas_phase) = &solution.gas_phase {
+        let _ = writeln!(
+            out,
+            "gas phase: volume {} m3 | total pressure {:.6e} Pa",
+            gas_phase.volume_m3, gas_phase.total_pressure_pa
+        );
+        let _ = writeln!(
+            out,
+            "  {:<12} {:>12} {:>12} {:>14} {:>12}",
+            "id", "initial/mol", "final/mol", "partial/Pa", "f/1bar"
+        );
+        for component in &gas_phase.components {
+            let _ = writeln!(
+                out,
+                "  {:<12} {:>12.6e} {:>12.6e} {:>14.6e} {:>12.6e}",
+                component.id,
+                component.initial_amount_mol,
+                component.final_amount_mol,
+                component.partial_pressure_pa,
+                component.fugacity_bar
+            );
+        }
     }
 
     if !solution.phases.is_empty() {
@@ -459,6 +536,7 @@ mod tests {
                 },
                 water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
                 phases: Vec::new(),
+                gases: Vec::new(),
                 log_k_models: vec![
                     log_k("water_autoprotolysis", -14.0),
                     log_k("weak_acid_dissociation", -5.0),
@@ -479,6 +557,7 @@ mod tests {
             pressure_pa: 100_000.0,
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
+            gas_phase: None,
             additions: vec![ReagentAddition {
                 formula: "CH2O2".to_owned(),
                 amount_mol: 0.01,
@@ -526,6 +605,7 @@ mod tests {
                 pressure_pa: 100_000.0,
                 water_mass_kg: 1.0,
                 initial_solids: Vec::new(),
+                gas_phase: None,
                 additions: if amount > 0.0 {
                     vec![ReagentAddition {
                         formula: "HCl".to_owned(),
@@ -569,6 +649,7 @@ mod tests {
             pressure_pa: 100_000.0,
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
+            gas_phase: None,
             additions: vec![ReagentAddition {
                 formula: "HCl".to_owned(),
                 amount_mol: 0.6,
@@ -597,6 +678,7 @@ mod tests {
             pressure_pa: 100_000.0,
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
+            gas_phase: None,
             additions: vec![
                 ReagentAddition {
                     formula: "HCl".to_owned(),
@@ -634,6 +716,7 @@ mod tests {
             pressure_pa: 100_000.0,
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
+            gas_phase: None,
             additions: vec![ReagentAddition {
                 formula: "NaOH".to_owned(),
                 amount_mol: 0.001,
@@ -660,6 +743,7 @@ mod tests {
             pressure_pa: 100_000.0,
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
+            gas_phase: None,
             additions: vec![ReagentAddition {
                 formula: "CH3COOH".to_owned(),
                 amount_mol: 0.1,

@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 5;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 6;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -722,7 +722,44 @@ pub struct EquilibriumPhaseRecord {
     pub note: Option<String>,
 }
 
-/// Solver-ready aqueous equilibrium block in a schema v5 data pack.
+/// Pure ideal-gas phase component record.
+///
+/// The reaction convention is `gas + lhs = rhs`: the gas formula is a pure
+/// ideal-gas component with fugacity `f = p/(1 bar)`, `lhs`/`rhs` reference
+/// only aqueous species, and `K` is the gas-to-aqueous dissolution constant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EquilibriumGasRecord {
+    /// Stable gas-component identifier used by solver inputs and reports.
+    pub id: String,
+    /// Human-readable gas name.
+    pub name: String,
+    /// Neutral gas formula (for example `CO2`).
+    pub formula: String,
+    /// Aqueous reactants on the same side as the gas.
+    #[serde(default)]
+    pub lhs: Vec<StoichiometricTerm>,
+    /// Aqueous dissolution products.
+    pub rhs: Vec<StoichiometricTerm>,
+    /// Temperature model for the gas dissolution `log10 K`.
+    pub model: Log10KModelRecord,
+    /// Uncertainty of the logK model, or `not_stated`.
+    pub uncertainty: Uncertainty,
+    /// Valid temperature range for the gas equilibrium.
+    pub temperature_range: TemperatureRange,
+    /// Declared source identifier.
+    pub source: String,
+    /// Accuracy label (may be `unknown` for source-faithful curated data).
+    pub accuracy: AccuracyLabel,
+    /// Optional one-based source line number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_line: Option<u32>,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Solver-ready aqueous equilibrium block in a schema v6 data pack.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EquilibriumModel {
@@ -745,6 +782,9 @@ pub struct EquilibriumModel {
     /// Pure solid phases allowed to appear/disappear at equilibrium.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub phases: Vec<EquilibriumPhaseRecord>,
+    /// Pure ideal-gas components allowed in a fixed-volume gas phase.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gases: Vec<EquilibriumGasRecord>,
     /// Standard-state and convention note shown in reports.
     pub standard_state_note: String,
     /// Optional explanatory note.

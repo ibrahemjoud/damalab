@@ -23,6 +23,7 @@ Usage:
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
   damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <chnosz-import-record> <chnosz-root-dir> <output.json>
   damalab-cli curate m4-agcl <wateq4f-source-pack.json> <output.json>
+  damalab-cli curate m4-co2-gas <phreeqc-source-pack.json> <output.json>
   damalab-cli schema
   damalab-cli schema import-record
   damalab-cli help
@@ -84,6 +85,12 @@ fn main() -> ExitCode {
             output_path,
         ] => curate_equilibrium_m3(source_path, chnosz_record, chnosz_root, output_path),
         ["curate", "m4-agcl", source_path, output_path] => curate_m4_agcl(source_path, output_path),
+        ["curate", "m4-co2-gas", source_path, output_path] => curate_simple(
+            source_path,
+            output_path,
+            "m4-co2-gas",
+            sim_data::curate_m4_co2_gas_pack,
+        ),
         _ => {
             eprint!("{USAGE}");
             ExitCode::from(2)
@@ -319,6 +326,59 @@ fn curate_equilibrium_m3(
         Ok(pack) => pack,
         Err(error) => {
             eprintln!("curation failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let text = match pack_to_json(&pack) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let output_path = Path::new(output);
+    if let Some(parent) = output_path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!(
+            "cannot create output directory `{}`: {error}",
+            parent.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    if let Err(error) = std::fs::write(output_path, text) {
+        eprintln!("cannot write `{output}`: {error}");
+        return ExitCode::FAILURE;
+    }
+    println!("wrote: {output}");
+    ExitCode::SUCCESS
+}
+
+fn curate_simple(
+    source_path: &str,
+    output: &str,
+    label: &str,
+    builder: fn(&sim_data::DataPack) -> Result<sim_data::DataPack, String>,
+) -> ExitCode {
+    let source_text = match std::fs::read_to_string(source_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{source_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let source_pack = match sim_data::load_json(&source_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("source pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match builder(&source_pack) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("{label} curation failed: {error}");
             return ExitCode::FAILURE;
         }
     };

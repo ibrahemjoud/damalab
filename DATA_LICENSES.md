@@ -210,7 +210,7 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v5 packs under `data/generated/`. They
+These are DamaLab-generated schema v6 packs under `data/generated/`. They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -233,8 +233,22 @@ approved `wateq4f.dat` file:
   Cl-`, log_k -9.75, line 3046), retaining the USGS source/licence and original
   `wateq4f.dat` hash. Source `-gamma` parameters are retained in raw data but
   not used; DamaLab applies Davies to all ions. PHREEQC-derived records retain
-  `accuracy = unknown`; only 298.15 K and 1 bar are enabled. Gases, redox and
-  heat are not in this stage. No new third-party data was added.
+  `accuracy = unknown`; only 298.15 K and 1 bar are enabled. Redox and heat
+  are not in this stage. No new third-party data was added.
+
+M4 adds one curated fixed-volume gas-stage generated pack derived from the
+approved `phreeqc.dat` file:
+
+- `data/generated/damalab-m4-co2-gas-davies-25c/pack.json` — selects
+  `phreeqc.dat` water autoprotolysis (line 212), carbonate species HCO3- and
+  CO2(aq) (lines 233 and 240) and the `CO2(g)` gas component (`CO2(g) = CO2`,
+  line 1204, analytical logK retained), with H+/OH-/CO3-2 basis records and
+  H2O molar mass from PHREEQC gfw lines 13/17. Source Peng-Robinson parameters
+  (t_c, p_c, omega) are retained in raw data but not used: the curated model
+  treats CO2(g) as an ideal gas in a fixed-volume headspace with f = p/(1 bar)
+  and applies Davies to all ions. Source `accuracy = unknown`; only 298.15 K
+  and 1 bar are enabled. Redox and heat are not in this stage. No new
+  third-party data was added.
 
 M3 adds one curated generated pack derived from the approved PHREEQC and
 CHNOSZ files and explicit project model assumptions:
@@ -258,7 +272,7 @@ The six source-converted packs preserve source-faithful model records (PHREEQC s
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
 and transport records; IAEA ground-state nuclide records with half-lives,
 decay modes/percentages and Q-values), not all solver-curated scalar
-quantities. All eight generated packs are embedded in the GUI for offline
+quantities. All nine generated packs are embedded in the GUI for offline
 browsing; the IAEA pack powers the Decay Lab and the curated M3 pack powers
 the Equilibrium Lab. Original licence/notice files remain in
 `data/imported/` for distribution. They inherit

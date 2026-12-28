@@ -255,6 +255,87 @@
         "name"
       ]
     },
+    "EquilibriumGasRecord": {
+      "description": "Pure ideal-gas phase component record.\n\nThe reaction convention is `gas + lhs = rhs`: the gas formula is a pure\nideal-gas component with fugacity `f = p/(1 bar)`, `lhs`/`rhs` reference\nonly aqueous species, and `K` is the gas-to-aqueous dissolution constant.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label (may be `unknown` for source-faithful curated data).",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "formula": {
+          "description": "Neutral gas formula (for example `CO2`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable gas-component identifier used by solver inputs and reports.",
+          "type": "string"
+        },
+        "lhs": {
+          "description": "Aqueous reactants on the same side as the gas.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/StoichiometricTerm"
+          }
+        },
+        "model": {
+          "description": "Temperature model for the gas dissolution `log10 K`.",
+          "$ref": "#/$defs/Log10KModelRecord"
+        },
+        "name": {
+          "description": "Human-readable gas name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rhs": {
+          "description": "Aqueous dissolution products.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoichiometricTerm"
+          }
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line number.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the gas equilibrium.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the logK model, or `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "formula",
+        "rhs",
+        "model",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
     "EquilibriumLogKRecord": {
       "description": "Curated `log10 K(T)` model for one reaction.",
       "type": "object",
@@ -311,7 +392,7 @@
       ]
     },
     "EquilibriumModel": {
-      "description": "Solver-ready aqueous equilibrium block in a schema v5 data pack.",
+      "description": "Solver-ready aqueous equilibrium block in a schema v6 data pack.",
       "type": "object",
       "properties": {
         "activity_model": {
@@ -323,6 +404,13 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "gases": {
+          "description": "Pure ideal-gas components allowed in a fixed-volume gas phase.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EquilibriumGasRecord"
           }
         },
         "id": {

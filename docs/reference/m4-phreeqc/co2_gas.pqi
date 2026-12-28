@@ -1,0 +1,21 @@
+SELECTED_OUTPUT 1
+    -file co2_gas.tsv
+    -reset false
+    -high_precision true
+    -pH true
+    -ionic_strength true
+    -water true
+    -totals C
+    -gases CO2(g)
+SOLUTION 1
+    units mol/kgw
+    temp 25
+    C(4) 0.01
+    pH 7 charge
+    water 1
+GAS_PHASE 1
+    -fixed_volume
+    -volume 1
+    -temperature 25
+    CO2(g) 0.0
+END

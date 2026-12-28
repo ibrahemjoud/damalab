@@ -10,9 +10,10 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
-offline import verification), source-model dataset conversion (schema v5),
-**M2** (decay engine and CLI), and **M3** (aqueous acid/base equilibrium
-engine, curated data, CLI, and GUI tab). The owner-approved USGS PHREEQC
+offline import verification), source-model dataset conversion (schema v6),
+**M2** (decay engine and CLI), **M3** (aqueous acid/base equilibrium engine,
+curated data, CLI, and GUI tab), and **M4 in progress** (AgCl precipitation
+and fixed-volume CO2 gas stages; redox and heat pending). The owner-approved USGS PHREEQC
 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
 (extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
 stored unmodified under `data/imported/` with completed, owner-approved import
@@ -29,12 +30,12 @@ approvals are recorded in `DATA_LICENSES.md`.
 
 | Crate | Purpose |
 | --- | --- |
-| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3/M4 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait, pure solid phase precip/dissolution). No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v5 (`DataPack`, source-model records, transformations, equilibrium model including pure solid phases), PHREEQC/CHNOSZ curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
+| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, and the M3/M4 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait, pure solid phase precip/dissolution, fixed-volume ideal-gas components and gas mass action). No graphics, file, or network dependencies; builds for native and WebAssembly. |
+| `sim-data` | Data-pack schema v6 (`DataPack`, source-model records, transformations, equilibrium model including pure solid phases and ideal-gas components, gas curation), PHREEQC/CHNOSZ curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
 | `sim-view` | egui UI: M3 Equilibrium Lab, M2 Decay Lab, and Data Browser over embedded validated generated packs; future bench/panels. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
-| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3 equilibrium curation/scenario runner, decay scenario runner, schema printer. |
+| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3/M4 equilibrium curation and scenario runner, decay scenario runner, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
 [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) ·
@@ -148,7 +149,7 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v5):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v6):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
@@ -209,7 +210,7 @@ local Android debug keystore; no release keystore is committed.
   - `sim-view` adds an **Equilibrium Lab** tab for pure water, HCl, NaOH and
     acetic-acid presets plus free reagent/amount input at 25 °C, showing pH,
     species, residuals, warnings, and provenance. The Data Browser shows all
-    seven embedded packs.
+    nine embedded packs, including M4 phases and gas components.
   - **PHREEQC reference comparison:** PHREEQC 3.8.6-17100 was built from the
     USGS source archive and run as a local test tool against the approved
     `phreeqc.dat` (plus an input-only custom acetate species pair using the
@@ -224,17 +225,22 @@ local Android debug keystore; no release keystore is committed.
   - The chemist-facing review packet (models, assumptions, ranges, gaps,
     validation evidence and questions) is
     [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md).
-- **M4 (in progress — precipitation stage):**
-  - Schema v5 adds optional pure solid phase records (`equilibrium.phases`:
-    formula, aqueous `lhs`/`rhs` dissolution reaction, `log10 K(T)` model,
-    source/uncertainty/accuracy). All generated packs were regenerated at v5.
+- **M4 (in progress — precipitation and gas stages):**
+  - Schema v6 adds optional pure solid phase records (`equilibrium.phases`) and
+    pure ideal-gas component records (`equilibrium.gases`). All generated
+    packs were regenerated at v6.
   - `sim-core::equilibrium` adds active-set solid phase equilibrium:
     appearance when `log10(IAP/K) > 1e-8` log units, removal when a present
     phase falls below `1e-12` mol, solid mass balances, saturation indices,
     phase-equilibrium residuals, and relative Gibbs energy including solids.
-    Initial solids may dissolve. Element/charge conservation and active-set
-    convergence are reported. Existing M3 tests remain green.
-  - Curated M4 pack: `data/generated/damalab-m4-agcl-davies-25c/pack.json`
+    Initial solids may dissolve. It also adds fixed-volume ideal-gas
+    components with fugacity `f = p/(1 bar)`, gas mass-action rows
+    `sum nu ln a_i - ln f_g - log10 K = 0`, gas element balances, gas residual
+    reporting, and gas Gibbs contribution. Gas–aqueous equilibrium is solved
+    simultaneously with aqueous and solid phases. Peng-Robinson nonideality,
+    water vapour, and pressure dependence are not included.
+  - Curated precipitation pack:
+    `data/generated/damalab-m4-agcl-davies-25c/pack.json`
     (`damalab-cli curate m4-agcl` from the approved `wateq4f.dat` source
     pack): aqueous H+/OH-, Ag+, Na+, Cl-, NO3-, AgCl(aq), AgCl2-, AgCl3-2,
     AgCl4-3, AgNO3, AgOH, Ag(OH)2-, plus the Cerargyrite (AgCl) phase
@@ -242,22 +248,40 @@ local Android debug keystore; no release keystore is committed.
     Source `-gamma` parameters are not used; Davies is applied to all ions
     (documented; PHREEQC cross-check uses stock extended Debye-Huckel for
     inorganic ions).
-  - **AgNO3 + NaCl check passes:** mixing 0.001 mol/kgw each of AgNO3 and NaCl
-    gives **9.858434e-4 mol** AgCl precipitated vs PHREEQC 3.8.6-17100
+  - **AgCl check passes:** mixing 0.001 mol/kgw each of AgNO3 and NaCl gives
+    **9.858434e-4 mol** AgCl precipitated vs PHREEQC 3.8.6-17100
     **9.858414e-4 mol** (difference ~0.0002%, acceptance tolerance 2% on
     amount). PHREEQC reference input/output are stored under
     `docs/reference/m4-phreeqc/`; test in `crates/sim-cli/tests/m4_reference.rs`.
     Initial-solid dissolution, undersaturated complete dissolution, pure-water
     absence, and element/charge conservation tests pass.
-  - Remaining M4 work (not yet implemented): gases, redox with disabled-couple
-    metadata, heat/enthalpy, gas/redox/heat PHREEQC comparisons, and expanded
-    GUI support for phase results.
+  - Curated gas pack:
+    `data/generated/damalab-m4-co2-gas-davies-25c/pack.json`
+    (`damalab-cli curate m4-co2-gas` from the approved `phreeqc.dat` source
+    pack): H2O/H+/OH-, CO2(aq), HCO3-, CO3-2, and the `CO2(g)` ideal-gas
+    component (`CO2(g) = CO2(aq)`, `phreeqc.dat` line 1204, analytical logK
+    retained; source Peng-Robinson parameters not used).
+    `damalab-cli equilibrium` scenarios accept `[gas_phase] volume_m3` and
+    `[[gas_phase.initial]]`; the report prints gas amounts, partial pressures,
+    fugacity, total pressure, and gas residual.
+  - **CO2 gas check passes:** 0.01 mol CO2 with a 1 L fixed headspace at 25 °C
+    gives DamaLab pH 4.3467, gas CO2 5.399760e-3 mol, dissolved C
+    4.600240e-3 mol, and total pressure 13385.77 Pa vs PHREEQC 3.8.6-17100 pH
+    4.3484, gas CO2 5.435531e-3 mol, dissolved C 4.564469e-3 mol, and
+    13464.91 Pa (differences 0.0017 pH, 0.66% gas, 0.78% dissolved C, 0.59%
+    pressure; test tolerances 0.01 pH / 2%). The main differences are
+    DamaLab's ideal gas at 1 bar vs PHREEQC Peng-Robinson at 1 atm standard
+    pressure and Davies vs stock extended Debye-Huckel activity. Initial-gas
+    equilibration and carbon conservation tests are included.
+  - Remaining M4 work (not yet implemented): redox with disabled-couple
+    metadata, heat/enthalpy and heat-loss model, their PHREEQC comparisons,
+    and expanded GUI support for M4 phase/gas results beyond the Data Browser.
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
 - **Not yet implemented:** temperature-dependent Davies `A` and validated
-  >25 °C ranges; Pitzer activity; M4 gases, redox and heat; kinetics (M5);
+  >25 °C ranges; Pitzer activity; M4 redox and heat; kinetics (M5);
   full 2D bench (M6); data packs/scripting (M7). M3/M4 output accuracy is
   `unknown` because upstream PHREEQC and CHNOSZ records carry no per-record
   accuracy labels.

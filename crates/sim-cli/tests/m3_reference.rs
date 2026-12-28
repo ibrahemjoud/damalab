@@ -92,6 +92,7 @@ fn m3_matches_recorded_phreeqc_reference_ph_and_ionic_strength() {
             pressure_pa: 100_000.0,
             water_mass_kg: 1.0,
             initial_solids: Vec::new(),
+            gas_phase: None,
             additions,
         };
         let solution = run_equilibrium_scenario(&scenario, &pack).unwrap();

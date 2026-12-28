@@ -252,11 +252,11 @@ fn schema_commands_print_expected_schemas() {
 }
 
 #[test]
-fn validate_accepts_v5_pack_and_rejects_v1() {
+fn validate_accepts_v6_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 5
+schema_version = 6
 
 [pack]
 id = "synthetic-cli-pack"
@@ -290,7 +290,7 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 5", "schema_version = 1"),
+        pack.replace("schema_version = 6", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
@@ -641,4 +641,72 @@ amount_mol = 0.001
     assert!(stdout.contains("solid phases:"), "{stdout}");
     assert!(stdout.contains("cerargyrite"), "{stdout}");
     assert!(stdout.contains("active-set changes = 1"), "{stdout}");
+}
+
+#[test]
+fn curate_m4_co2_gas_command_reproduces_committed_pack() {
+    let dir = TempDir::new("curate-m4-co2-gas");
+    let output_path = dir.path().join("pack.json");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("curate")
+        .arg("m4-co2-gas")
+        .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg(&output_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reproduced = fs::read_to_string(&output_path).unwrap();
+    let committed = fs::read_to_string(
+        repo_root.join("data/generated/damalab-m4-co2-gas-davies-25c/pack.json"),
+    )
+    .unwrap();
+    assert_eq!(reproduced, committed);
+}
+
+#[test]
+fn equilibrium_command_reports_fixed_volume_gas_phase() {
+    let dir = TempDir::new("eq-co2-gas");
+    let scenario = dir.path().join("co2_gas.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "CO2"
+amount_mol = 0.01
+
+[gas_phase]
+volume_m3 = 0.001
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m4-co2-gas-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("converged = true"), "{stdout}");
+    assert!(stdout.contains("gas phase: volume 0.001 m3"), "{stdout}");
+    assert!(stdout.contains("co2_gas"), "{stdout}");
+    assert!(stdout.contains("max gas residual ="), "{stdout}");
+    assert!(
+        stdout.contains("ideal gas in a fixed-volume headspace"),
+        "{stdout}"
+    );
+    let ph = extract_ph_report(&stdout);
+    assert!((ph - 4.35).abs() <= 0.01, "CO2 gas pH = {ph}\n{stdout}");
 }

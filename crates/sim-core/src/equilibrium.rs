@@ -188,6 +188,31 @@ pub struct SolidPhase {
     pub accuracy: AccuracyLabel,
 }
 
+/// One pure ideal-gas component in a fixed-volume gas phase.
+///
+/// The reaction convention is `gas + reactants = products`: `terms` stores
+/// the net aqueous stoichiometry (products positive, reactants negative).
+/// The gas fugacity is `f = p/(1 bar)` for ideal gas at fixed volume.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GasSpecies {
+    /// Stable gas-component identifier.
+    pub id: String,
+    /// Human-readable gas name.
+    pub name: String,
+    /// Gas formula (for example `CO2`).
+    pub formula: String,
+    /// Element counts per gas formula unit.
+    pub composition: BTreeMap<String, u32>,
+    /// Net aqueous stoichiometry of dissolution (products positive, reactants negative).
+    pub terms: Vec<(usize, f64)>,
+    /// Temperature-dependent `log10 K` model for the dissolution reaction.
+    pub log10_k: Log10KModel,
+    /// Inclusive valid temperature range in kelvin.
+    pub temperature_range: (f64, f64),
+    /// Weakest accuracy label among the gas data inputs.
+    pub accuracy: AccuracyLabel,
+}
+
 /// Validated aqueous equilibrium model independent of any data-pack format.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AqueousModel {
@@ -201,6 +226,8 @@ pub struct AqueousModel {
     pub reactions: Vec<ReactionEquilibrium>,
     /// Pure solid phases allowed to appear or disappear.
     pub phases: Vec<SolidPhase>,
+    /// Pure ideal-gas components allowed in a fixed-volume gas phase.
+    pub gases: Vec<GasSpecies>,
     /// Basis species indices used to define the standard-state potential gauge.
     pub basis_species: Vec<usize>,
     /// Index of the solvent species.
@@ -222,6 +249,7 @@ impl AqueousModel {
         species: Vec<AqueousSpecies>,
         reactions: Vec<ReactionEquilibrium>,
         phases: Vec<SolidPhase>,
+        gases: Vec<GasSpecies>,
         basis_species: Vec<usize>,
         solvent_index: usize,
         solvent_molar_mass_kg_per_mol: f64,
@@ -484,12 +512,102 @@ impl AqueousModel {
             }
         }
 
+        let mut gas_ids = BTreeSet::new();
+        for gas in &gases {
+            if gas.id.trim().is_empty() {
+                return Err(EquilibriumError::InvalidModel(
+                    "gas id must not be empty".to_owned(),
+                ));
+            }
+            if !gas_ids.insert(gas.id.as_str()) {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "duplicate gas id `{}`",
+                    gas.id
+                )));
+            }
+            if gas.name.trim().is_empty() || gas.formula.trim().is_empty() {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "gas `{}` must have a non-empty name and formula",
+                    gas.id
+                )));
+            }
+            if gas.composition.is_empty()
+                || gas
+                    .composition
+                    .iter()
+                    .any(|(element, count)| element.trim().is_empty() || *count == 0)
+            {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "gas `{}` must have a non-empty composition with positive counts",
+                    gas.id
+                )));
+            }
+            if gas.terms.is_empty() {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "gas `{}` has no aqueous dissolution terms",
+                    gas.id
+                )));
+            }
+            gas.log10_k.validate()?;
+            let (min_k, max_k) = gas.temperature_range;
+            if !min_k.is_finite() || !max_k.is_finite() || min_k <= 0.0 || max_k < min_k {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "gas `{}` has an invalid temperature range [{min_k}, {max_k}] K",
+                    gas.id
+                )));
+            }
+            let mut seen = BTreeSet::new();
+            let mut charge_balance = 0.0;
+            let mut element_balance: BTreeMap<&str, f64> = BTreeMap::new();
+            for &(species_index, coefficient) in &gas.terms {
+                if species_index >= species.len() {
+                    return Err(EquilibriumError::InvalidModel(format!(
+                        "gas `{}` references species index {species_index} out of range",
+                        gas.id
+                    )));
+                }
+                if !coefficient.is_finite() || coefficient == 0.0 {
+                    return Err(EquilibriumError::InvalidModel(format!(
+                        "gas `{}` has a non-finite or zero coefficient",
+                        gas.id
+                    )));
+                }
+                if !seen.insert(species_index) {
+                    return Err(EquilibriumError::InvalidModel(format!(
+                        "gas `{}` repeats species index {species_index}",
+                        gas.id
+                    )));
+                }
+                let item = &species[species_index];
+                charge_balance += f64::from(item.charge) * coefficient;
+                for (element, count) in &item.composition {
+                    *element_balance.entry(element.as_str()).or_insert(0.0) +=
+                        f64::from(*count) * coefficient;
+                }
+            }
+            for (element, count) in &gas.composition {
+                *element_balance.entry(element.as_str()).or_insert(0.0) -= f64::from(*count);
+            }
+            let tolerance = 1.0e-8;
+            if charge_balance.abs() > tolerance
+                || element_balance
+                    .values()
+                    .any(|value| value.abs() > tolerance)
+            {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "gas `{}` dissolution reaction is not balanced with its formula and charge",
+                    gas.id
+                )));
+            }
+        }
+
         let model = Self {
             id,
             name,
             species,
             reactions,
             phases,
+            gases,
             basis_species,
             solvent_index,
             solvent_molar_mass_kg_per_mol,
@@ -499,6 +617,7 @@ impl AqueousModel {
         // Verify that the standard-state potential equations are solvable.
         let potentials = model.standard_potentials(STANDARD_TEMPERATURE_K)?;
         let _ = model.phase_standard_potentials(STANDARD_TEMPERATURE_K, &potentials)?;
+        let _ = model.gas_standard_potentials(STANDARD_TEMPERATURE_K, &potentials)?;
         Ok(model)
     }
 
@@ -566,6 +685,36 @@ impl AqueousModel {
                 return Err(EquilibriumError::Numerical(format!(
                     "non-finite standard potential for phase `{}`",
                     phase.id
+                )));
+            }
+            values.push(value);
+        }
+        Ok(values)
+    }
+
+    /// Compute dimensionless standard molar Gibbs energies of ideal gases in
+    /// the same aqueous standard-state gauge.
+    fn gas_standard_potentials(
+        &self,
+        temperature_k: f64,
+        aqueous_potentials: &[f64],
+    ) -> Result<Vec<f64>, EquilibriumError> {
+        let mut values = Vec::with_capacity(self.gases.len());
+        for gas in &self.gases {
+            let mut value = LN_10 * gas.log10_k.log10_k(temperature_k)?;
+            for &(species_index, coefficient) in &gas.terms {
+                let potential = aqueous_potentials.get(species_index).ok_or_else(|| {
+                    EquilibriumError::InvalidModel(format!(
+                        "gas `{}` references a species outside standard-potential data",
+                        gas.id
+                    ))
+                })?;
+                value += coefficient * potential;
+            }
+            if !value.is_finite() {
+                return Err(EquilibriumError::Numerical(format!(
+                    "non-finite standard potential for gas `{}`",
+                    gas.id
                 )));
             }
             values.push(value);
@@ -780,6 +929,10 @@ pub struct EquilibriumInput {
     pub added_elements_mol: BTreeMap<String, f64>,
     /// Initial amounts of solid phases in moles (may dissolve or grow).
     pub initial_solids_mol: BTreeMap<String, f64>,
+    /// Fixed headspace volume in cubic metres; zero means no gas phase.
+    pub gas_volume_m3: f64,
+    /// Initial amounts of gas components in the headspace, in moles.
+    pub initial_gases_mol: BTreeMap<String, f64>,
 }
 
 impl EquilibriumInput {
@@ -792,6 +945,8 @@ impl EquilibriumInput {
             water_mass_kg: 1.0,
             added_elements_mol: BTreeMap::new(),
             initial_solids_mol: BTreeMap::new(),
+            gas_volume_m3: 0.0,
+            initial_gases_mol: BTreeMap::new(),
         }
     }
 }
@@ -836,6 +991,36 @@ pub struct PhaseResult {
     pub saturation_index: Option<f64>,
 }
 
+/// One gas component result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GasResult {
+    /// Gas identifier.
+    pub id: String,
+    /// Gas name.
+    pub name: String,
+    /// Gas formula.
+    pub formula: String,
+    /// Initial gas amount in moles.
+    pub initial_amount_mol: f64,
+    /// Equilibrium gas amount in moles.
+    pub final_amount_mol: f64,
+    /// Equilibrium partial pressure in pascal.
+    pub partial_pressure_pa: f64,
+    /// Equilibrium fugacity divided by 1 bar (dimensionless).
+    pub fugacity_bar: f64,
+}
+
+/// Fixed-volume ideal-gas phase result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GasPhaseResult {
+    /// Headspace volume in cubic metres.
+    pub volume_m3: f64,
+    /// Sum of partial pressures in pascal.
+    pub total_pressure_pa: f64,
+    /// All modelled gas components (unavailable components reported with zero amounts).
+    pub components: Vec<GasResult>,
+}
+
 /// Element or charge balance comparison.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BalanceResidual {
@@ -862,6 +1047,9 @@ pub struct ResidualReport {
     /// Maximum absolute mass-action residual in log10 units among present
     /// solid-phase equilibrium constraints.
     pub max_phase_equilibrium_log10_residual: f64,
+    /// Maximum absolute mass-action residual in log10 units among gas-phase
+    /// equilibrium constraints.
+    pub max_gas_equilibrium_log10_residual: f64,
     /// Maximum relative element-balance residual.
     pub max_element_relative_residual: f64,
     /// Net charge in moles of elementary charge.
@@ -893,6 +1081,8 @@ pub struct EquilibriumSolution {
     pub species: Vec<SpeciesResult>,
     /// All declared solid phases and their final state.
     pub phases: Vec<PhaseResult>,
+    /// Fixed-volume gas phase result, when a gas phase is present.
+    pub gas_phase: Option<GasPhaseResult>,
     /// Species excluded because an element they contain has zero input total.
     pub excluded_species: Vec<String>,
     /// Relative Gibbs energy `G/(RT)` in the chosen standard-state gauge.
@@ -1007,6 +1197,7 @@ struct ActiveSystem {
     constraint_rows: Vec<Vec<f64>>,
     constraint_totals: Vec<f64>,
     constraint_phase_coeffs: Vec<Vec<f64>>,
+    constraint_gas_coeffs: Vec<Vec<f64>>,
     reaction_rows: Vec<Vec<f64>>,
     element_totals: BTreeMap<String, f64>,
 }
@@ -1024,6 +1215,7 @@ struct EvalState {
     ln_gammas: Vec<f64>,
     ln_water_activity: f64,
     phase_amounts: Vec<f64>,
+    gas_amounts: Vec<f64>,
     residual: Vec<f64>,
     jacobian: Vec<Vec<f64>>,
 }
@@ -1059,6 +1251,12 @@ pub fn solve_equilibrium(
                 .iter()
                 .flat_map(|phase| phase.composition.keys().cloned()),
         )
+        .chain(
+            model
+                .gases
+                .iter()
+                .flat_map(|gas| gas.composition.keys().cloned()),
+        )
         .collect();
     for (element, amount) in &input.added_elements_mol {
         if !amount.is_finite() || *amount < 0.0 {
@@ -1093,12 +1291,35 @@ pub fn solve_equilibrium(
         }
     }
 
+    for (gas_id, amount) in &input.initial_gases_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        let gas = model
+            .gases
+            .iter()
+            .find(|gas| gas.id == *gas_id)
+            .ok_or_else(|| {
+                EquilibriumError::InvalidInput(format!(
+                    "initial gas `{gas_id}` is not present in the equilibrium model"
+                ))
+            })?;
+        for (element, count) in &gas.composition {
+            *element_totals.entry(element.clone()).or_insert(0.0) += f64::from(*count) * *amount;
+        }
+    }
+
     let system = build_active_system(model, &element_totals)?;
     let aqueous_reaction_k = evaluate_reaction_constants(model, &system, input.temperature_k)?;
     let phase_log10_k: Vec<f64> = model
         .phases
         .iter()
         .map(|phase| phase.log10_k.log10_k(input.temperature_k))
+        .collect::<Result<_, _>>()?;
+    let gas_log10_k: Vec<f64> = model
+        .gases
+        .iter()
+        .map(|gas| gas.log10_k.log10_k(input.temperature_k))
         .collect::<Result<_, _>>()?;
 
     let positive_elements: BTreeSet<&str> = element_totals
@@ -1118,6 +1339,21 @@ pub fn solve_equilibrium(
         })
         .map(|(index, _)| index)
         .collect();
+    let active_gases: Vec<usize> = if input.gas_volume_m3 > 0.0 {
+        model
+            .gases
+            .iter()
+            .enumerate()
+            .filter(|(_, gas)| {
+                gas.composition
+                    .keys()
+                    .all(|element| positive_elements.contains(element.as_str()))
+            })
+            .map(|(index, _)| index)
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let mut active_phases: Vec<usize> = Vec::new();
     let mut total_iterations = 0usize;
@@ -1127,6 +1363,17 @@ pub fn solve_equilibrium(
             .iter()
             .map(|&phase_index| {
                 phase_amount_guess(&model.phases[phase_index], &element_totals).ln()
+            })
+            .collect();
+        let gas_guesses: Vec<f64> = active_gases
+            .iter()
+            .map(|&gas_index| {
+                gas_amount_guess(
+                    &model.gases[gas_index],
+                    &element_totals,
+                    &input.initial_gases_mol,
+                )
+                .ln()
             })
             .collect();
         let base_guesses = initial_guesses(
@@ -1140,6 +1387,7 @@ pub fn solve_equilibrium(
         let mut solved: Option<EquilibriumSolution> = None;
         for mut guess in base_guesses {
             guess.extend_from_slice(&phase_guesses);
+            guess.extend_from_slice(&gas_guesses);
             match attempt_solve(
                 model,
                 activity,
@@ -1148,6 +1396,8 @@ pub fn solve_equilibrium(
                 &aqueous_reaction_k,
                 &active_phases,
                 &phase_log10_k,
+                &active_gases,
+                &gas_log10_k,
                 guess,
             ) {
                 Ok(solution) => {
@@ -1256,6 +1506,30 @@ fn phase_amount_guess(phase: &SolidPhase, element_totals: &BTreeMap<String, f64>
     }
 }
 
+fn gas_amount_guess(
+    gas: &GasSpecies,
+    element_totals: &BTreeMap<String, f64>,
+    initial_gases: &BTreeMap<String, f64>,
+) -> f64 {
+    if let Some(initial) = initial_gases.get(&gas.id)
+        && *initial > 0.0
+    {
+        return *initial;
+    }
+    let limiting = gas
+        .composition
+        .iter()
+        .map(|(element, count)| {
+            element_totals.get(element).copied().unwrap_or(0.0) / f64::from(*count)
+        })
+        .fold(f64::INFINITY, f64::min);
+    if limiting.is_finite() && limiting > 0.0 {
+        (0.1 * limiting).max(1.0e-12)
+    } else {
+        1.0e-12
+    }
+}
+
 fn validate_input(
     model: &AqueousModel,
     activity: &dyn ActivityModel,
@@ -1321,6 +1595,40 @@ fn validate_input(
         if !model.phases.iter().any(|phase| phase.id == *phase_id) {
             return Err(EquilibriumError::InvalidInput(format!(
                 "unknown initial solid phase `{phase_id}`"
+            )));
+        }
+    }
+    if !input.gas_volume_m3.is_finite() || input.gas_volume_m3 < 0.0 {
+        return Err(EquilibriumError::InvalidInput(format!(
+            "gas volume must be finite and non-negative, got {} m3",
+            input.gas_volume_m3
+        )));
+    }
+    if input.gas_volume_m3 == 0.0 && input.initial_gases_mol.values().any(|amount| *amount > 0.0) {
+        return Err(EquilibriumError::InvalidInput(
+            "initial gas amounts require a positive gas volume".to_owned(),
+        ));
+    }
+    for gas in &model.gases {
+        let (min_k, max_k) = gas.temperature_range;
+        if !temperature_in_range(input.temperature_k, min_k, max_k) {
+            return Err(EquilibriumError::TemperatureOutOfRange {
+                component: format!("gas `{}`", gas.id),
+                temperature_k: input.temperature_k,
+                min_k,
+                max_k,
+            });
+        }
+    }
+    for (gas_id, amount) in &input.initial_gases_mol {
+        if !amount.is_finite() || *amount < 0.0 {
+            return Err(EquilibriumError::InvalidInput(format!(
+                "initial gas amount for `{gas_id}` must be finite and non-negative"
+            )));
+        }
+        if !model.gases.iter().any(|gas| gas.id == *gas_id) {
+            return Err(EquilibriumError::InvalidInput(format!(
+                "unknown initial gas `{gas_id}`"
             )));
         }
     }
@@ -1448,6 +1756,7 @@ fn build_active_system(
     let mut constraint_rows = Vec::with_capacity(selected.len());
     let mut constraint_totals = Vec::with_capacity(selected.len());
     let mut constraint_phase_coeffs = Vec::with_capacity(selected.len());
+    let mut constraint_gas_coeffs = Vec::with_capacity(selected.len());
     for &row_index in &selected {
         constraint_rows.push(matrix[row_index].clone());
         constraint_totals.push(all_constraint_rows[row_index].2);
@@ -1459,6 +1768,18 @@ fn build_active_system(
                 .map(|phase| match kind {
                     ConstraintKind::Element(element) => {
                         f64::from(phase.composition.get(element).copied().unwrap_or(0))
+                    }
+                    ConstraintKind::Charge => 0.0,
+                })
+                .collect(),
+        );
+        constraint_gas_coeffs.push(
+            model
+                .gases
+                .iter()
+                .map(|gas| match kind {
+                    ConstraintKind::Element(element) => {
+                        f64::from(gas.composition.get(element).copied().unwrap_or(0))
                     }
                     ConstraintKind::Charge => 0.0,
                 })
@@ -1522,6 +1843,7 @@ fn build_active_system(
         constraint_rows,
         constraint_totals,
         constraint_phase_coeffs,
+        constraint_gas_coeffs,
         reaction_rows: reaction_residual_rows,
         element_totals: element_totals.clone(),
     })
@@ -1596,9 +1918,11 @@ fn attempt_solve(
     reaction_k: &[f64],
     active_phases: &[usize],
     phase_log10_k: &[f64],
+    active_gases: &[usize],
+    gas_log10_k: &[f64],
     mut x: Vec<f64>,
 ) -> Result<EquilibriumSolution, EquilibriumError> {
-    let variable_count = system.solute_local.len() + 1 + active_phases.len();
+    let variable_count = system.solute_local.len() + 1 + active_phases.len() + active_gases.len();
     if x.len() != variable_count {
         return Err(EquilibriumError::Numerical(
             "initial guess has the wrong length".to_owned(),
@@ -1616,6 +1940,8 @@ fn attempt_solve(
             reaction_k,
             active_phases,
             phase_log10_k,
+            active_gases,
+            gas_log10_k,
             &x,
             true,
         )?;
@@ -1627,6 +1953,8 @@ fn attempt_solve(
             reaction_k,
             active_phases,
             phase_log10_k,
+            active_gases,
+            gas_log10_k,
             &x,
         )? {
             converged = true;
@@ -1664,6 +1992,8 @@ fn attempt_solve(
                 reaction_k,
                 active_phases,
                 phase_log10_k,
+                active_gases,
+                gas_log10_k,
                 &candidate,
                 false,
             );
@@ -1688,6 +2018,8 @@ fn attempt_solve(
                 reaction_k,
                 active_phases,
                 phase_log10_k,
+                active_gases,
+                gas_log10_k,
                 &x,
             )?;
             return Err(EquilibriumError::NonConvergence {
@@ -1711,6 +2043,8 @@ fn attempt_solve(
             reaction_k,
             active_phases,
             phase_log10_k,
+            active_gases,
+            gas_log10_k,
             &x,
         )?;
         return Err(EquilibriumError::NonConvergence {
@@ -1731,6 +2065,8 @@ fn attempt_solve(
         reaction_k,
         active_phases,
         phase_log10_k,
+        active_gases,
+        gas_log10_k,
         &x,
         iterations,
     )
@@ -1761,13 +2097,16 @@ fn evaluate_state(
     reaction_log10_k: &[f64],
     active_phases: &[usize],
     phase_log10_k: &[f64],
+    active_gases: &[usize],
+    gas_log10_k: &[f64],
     x: &[f64],
     with_jacobian: bool,
 ) -> Result<EvalState, EquilibriumError> {
     let ns = system.solute_local.len();
     let active_count = system.active_species.len();
     let phase_count = active_phases.len();
-    if x.len() != ns + 1 + phase_count {
+    let gas_count = active_gases.len();
+    if x.len() != ns + 1 + phase_count + gas_count {
         return Err(EquilibriumError::Numerical(
             "solver variable vector has the wrong length".to_owned(),
         ));
@@ -1799,6 +2138,16 @@ fn evaluate_state(
             ));
         }
         phase_amounts.push(value);
+    }
+    let mut gas_amounts = Vec::with_capacity(gas_count);
+    for position in 0..gas_count {
+        let value = x[ns + 1 + phase_count + position].exp();
+        if !value.is_finite() || value <= 0.0 {
+            return Err(EquilibriumError::Numerical(
+                "gas phase amount overflowed or is non-positive".to_owned(),
+            ));
+        }
+        gas_amounts.push(value);
     }
 
     let mut ionic_strength = 0.0;
@@ -1836,14 +2185,22 @@ fn evaluate_state(
         }
         phase_sums[row_index] = sum;
     }
+    let mut gas_sums = vec![0.0; system.constraint_rows.len()];
+    for (row_index, coefficients) in system.constraint_gas_coeffs.iter().enumerate() {
+        let mut sum = 0.0;
+        for (position, &gas_index) in active_gases.iter().enumerate() {
+            sum += coefficients[gas_index] * gas_amounts[position];
+        }
+        gas_sums[row_index] = sum;
+    }
 
-    let mut residual = Vec::with_capacity(active_count + phase_count);
+    let mut residual = Vec::with_capacity(active_count + phase_count + gas_count);
     for (row_index, row) in system.constraint_rows.iter().enumerate() {
         let mut lhs = row[system.solvent_local];
         for &local in &system.solute_local {
             lhs += row[local] * molalities[local] * mw;
         }
-        lhs += phase_sums[row_index] / solvent_moles;
+        lhs += (phase_sums[row_index] + gas_sums[row_index]) / solvent_moles;
         lhs -= system.constraint_totals[row_index] / solvent_moles;
         residual.push(lhs);
     }
@@ -1864,7 +2221,7 @@ fn evaluate_state(
     }
 
     let mut phase_rows = Vec::with_capacity(phase_count);
-    for (position, &phase_index) in active_phases.iter().enumerate() {
+    for &phase_index in active_phases {
         let phase = &model.phases[phase_index];
         let mut row = vec![0.0; active_count];
         for &(species_index, coefficient) in &phase.terms {
@@ -1885,24 +2242,67 @@ fn evaluate_state(
         })?;
         residual.push(mass_action_value(&row, log10_k));
         phase_rows.push(row);
-        let _ = position;
+    }
+
+    let gas_volume = input.gas_volume_m3;
+    if gas_count > 0 && (!gas_volume.is_finite() || gas_volume <= 0.0) {
+        return Err(EquilibriumError::InvalidInput(
+            "active gas components require a positive gas volume".to_owned(),
+        ));
+    }
+    let gas_fugacity_factor = if gas_count > 0 {
+        (GAS_CONSTANT_J_PER_MOL_K * input.temperature_k / (gas_volume * STANDARD_PRESSURE_PA)).ln()
+    } else {
+        0.0
+    };
+    let mut gas_rows = Vec::with_capacity(gas_count);
+    for (position, &gas_index) in active_gases.iter().enumerate() {
+        let gas = &model.gases[gas_index];
+        let mut row = vec![0.0; active_count];
+        for &(species_index, coefficient) in &gas.terms {
+            let local = system
+                .active_species
+                .iter()
+                .position(|candidate| *candidate == species_index)
+                .ok_or_else(|| {
+                    EquilibriumError::InvalidModel(format!(
+                        "gas `{}` references an inactive aqueous species",
+                        gas.id
+                    ))
+                })?;
+            row[local] += coefficient;
+        }
+        let log10_k = gas_log10_k.get(gas_index).copied().ok_or_else(|| {
+            EquilibriumError::Numerical(format!("missing logK for gas `{}`", gas.id))
+        })?;
+        let ln_amount = ns + 1 + phase_count + position;
+        let ln_fugacity = x[ln_amount] + gas_fugacity_factor;
+        residual.push(mass_action_value(&row, log10_k) - ln_fugacity);
+        gas_rows.push(row);
     }
 
     let mut jacobian = Vec::new();
     if with_jacobian {
-        let columns = ns + 1 + phase_count;
-        let mut matrix = vec![vec![0.0; columns]; active_count + phase_count];
+        let columns = ns + 1 + phase_count + gas_count;
+        let rows = active_count + phase_count + gas_count;
+        let mut matrix = vec![vec![0.0; columns]; rows];
         for (row_index, row) in system.constraint_rows.iter().enumerate() {
             for (position, &local) in system.solute_local.iter().enumerate() {
                 matrix[row_index][position] = row[local] * molalities[local] * mw;
             }
             matrix[row_index][ns] =
-                (system.constraint_totals[row_index] - phase_sums[row_index]) / solvent_moles;
+                (system.constraint_totals[row_index] - phase_sums[row_index] - gas_sums[row_index])
+                    / solvent_moles;
             for (position, &phase_index) in active_phases.iter().enumerate() {
                 matrix[row_index][ns + 1 + position] = system.constraint_phase_coeffs[row_index]
                     [phase_index]
                     * phase_amounts[position]
                     / solvent_moles;
+            }
+            for (position, &gas_index) in active_gases.iter().enumerate() {
+                matrix[row_index][ns + 1 + phase_count + position] =
+                    system.constraint_gas_coeffs[row_index][gas_index] * gas_amounts[position]
+                        / solvent_moles;
             }
         }
         let reaction_derivative = |row: &[f64], local: usize| -> f64 {
@@ -1930,11 +2330,20 @@ fn evaluate_state(
                 matrix[out_row][position] = reaction_derivative(row, local);
             }
         }
+        let phase_row_start = constraint_count + system.reaction_rows.len();
         for (position, row) in phase_rows.iter().enumerate() {
-            let out_row = constraint_count + system.reaction_rows.len() + position;
+            let out_row = phase_row_start + position;
             for (solute_position, &local) in system.solute_local.iter().enumerate() {
                 matrix[out_row][solute_position] = reaction_derivative(row, local);
             }
+        }
+        let gas_row_start = phase_row_start + phase_rows.len();
+        for (position, row) in gas_rows.iter().enumerate() {
+            let out_row = gas_row_start + position;
+            for (solute_position, &local) in system.solute_local.iter().enumerate() {
+                matrix[out_row][solute_position] = reaction_derivative(row, local);
+            }
+            matrix[out_row][ns + 1 + phase_count + position] = -1.0;
         }
         jacobian = matrix;
     }
@@ -1946,6 +2355,7 @@ fn evaluate_state(
         ln_gammas,
         ln_water_activity,
         phase_amounts,
+        gas_amounts,
         residual,
         jacobian,
     })
@@ -1960,6 +2370,8 @@ fn is_converged(
     reaction_log10_k: &[f64],
     active_phases: &[usize],
     phase_log10_k: &[f64],
+    active_gases: &[usize],
+    gas_log10_k: &[f64],
     x: &[f64],
 ) -> Result<bool, EquilibriumError> {
     let diagnostics = diagnostics(
@@ -1970,6 +2382,8 @@ fn is_converged(
         reaction_log10_k,
         active_phases,
         phase_log10_k,
+        active_gases,
+        gas_log10_k,
         x,
     )?;
     Ok(diagnostics.converged)
@@ -1984,6 +2398,8 @@ fn diagnostics(
     reaction_log10_k: &[f64],
     active_phases: &[usize],
     phase_log10_k: &[f64],
+    active_gases: &[usize],
+    gas_log10_k: &[f64],
     x: &[f64],
 ) -> Result<ResidualReport, EquilibriumError> {
     let state = evaluate_state(
@@ -1994,6 +2410,8 @@ fn diagnostics(
         reaction_log10_k,
         active_phases,
         phase_log10_k,
+        active_gases,
+        gas_log10_k,
         x,
         false,
     )?;
@@ -2023,6 +2441,14 @@ fn diagnostics(
                 .copied()
                 .unwrap_or(0);
             calculated += f64::from(count) * state.phase_amounts[position];
+        }
+        for (position, &gas_index) in active_gases.iter().enumerate() {
+            let count = model.gases[gas_index]
+                .composition
+                .get(element)
+                .copied()
+                .unwrap_or(0);
+            calculated += f64::from(count) * state.gas_amounts[position];
         }
         let residual = calculated - total;
         let scale = total.abs().max(calculated.abs());
@@ -2087,9 +2513,19 @@ fn diagnostics(
         max_mass_action = max_mass_action.max(residual_log10);
     }
     let phase_row_start = system.constraint_rows.len() + system.reaction_rows.len();
+    let phase_row_end = phase_row_start + active_phases.len();
     let mut max_phase_equilibrium = 0.0_f64;
-    for value in state.residual.iter().skip(phase_row_start) {
+    for value in state
+        .residual
+        .iter()
+        .take(phase_row_end)
+        .skip(phase_row_start)
+    {
         max_phase_equilibrium = max_phase_equilibrium.max((value / LN_10).abs());
+    }
+    let mut max_gas_equilibrium = 0.0_f64;
+    for value in state.residual.iter().skip(phase_row_end) {
+        max_gas_equilibrium = max_gas_equilibrium.max((value / LN_10).abs());
     }
     // A redundant row (for example charge in a pure-water system) can have a
     // residual limited by double-precision rounding of the large water
@@ -2106,12 +2542,14 @@ fn diagnostics(
     let converged = max_element <= BALANCE_RELATIVE_TOLERANCE
         && charge_converged
         && max_mass_action <= MASS_ACTION_LOG10_TOLERANCE
-        && max_phase_equilibrium <= MASS_ACTION_LOG10_TOLERANCE;
+        && max_phase_equilibrium <= MASS_ACTION_LOG10_TOLERANCE
+        && max_gas_equilibrium <= MASS_ACTION_LOG10_TOLERANCE;
     let _ = input;
     Ok(ResidualReport {
         converged,
         max_mass_action_log10_residual: max_mass_action,
         max_phase_equilibrium_log10_residual: max_phase_equilibrium,
+        max_gas_equilibrium_log10_residual: max_gas_equilibrium,
         max_element_relative_residual: max_element,
         charge_balance_mol: charge_calculated,
         charge_relative_residual: charge_relative,
@@ -2129,6 +2567,8 @@ fn finalize_solution(
     reaction_log10_k: &[f64],
     active_phases: &[usize],
     phase_log10_k: &[f64],
+    active_gases: &[usize],
+    gas_log10_k: &[f64],
     x: &[f64],
     iterations: usize,
 ) -> Result<EquilibriumSolution, EquilibriumError> {
@@ -2140,6 +2580,8 @@ fn finalize_solution(
         reaction_log10_k,
         active_phases,
         phase_log10_k,
+        active_gases,
+        gas_log10_k,
         x,
         false,
     )?;
@@ -2151,6 +2593,8 @@ fn finalize_solution(
         reaction_log10_k,
         active_phases,
         phase_log10_k,
+        active_gases,
+        gas_log10_k,
         x,
     )?;
     if !residuals.converged {
@@ -2237,6 +2681,17 @@ fn finalize_solution(
     for (position, &phase_index) in active_phases.iter().enumerate() {
         gibbs_energy_over_rt += state.phase_amounts[position] * phase_potentials[phase_index];
     }
+    let gas_potentials = model.gas_standard_potentials(input.temperature_k, &potentials)?;
+    for (position, &gas_index) in active_gases.iter().enumerate() {
+        let gas = &model.gases[gas_index];
+        let ln_fugacity = state.gas_amounts[position].ln()
+            + (GAS_CONSTANT_J_PER_MOL_K * input.temperature_k
+                / (input.gas_volume_m3 * STANDARD_PRESSURE_PA))
+                .ln();
+        gibbs_energy_over_rt +=
+            state.gas_amounts[position] * (gas_potentials[gas_index] + ln_fugacity);
+        let _ = gas;
+    }
 
     let mut phase_results = Vec::with_capacity(model.phases.len());
     for (phase_index, phase) in model.phases.iter().enumerate() {
@@ -2281,6 +2736,39 @@ fn finalize_solution(
         });
     }
 
+    let gas_phase = if input.gas_volume_m3 > 0.0 && !model.gases.is_empty() {
+        let mut components = Vec::with_capacity(model.gases.len());
+        let mut total_pressure_pa = 0.0_f64;
+        for (gas_index, gas) in model.gases.iter().enumerate() {
+            let active_position = active_gases
+                .iter()
+                .position(|candidate| *candidate == gas_index);
+            let final_amount = active_position
+                .map(|position| state.gas_amounts[position])
+                .unwrap_or(0.0);
+            let partial_pressure_pa =
+                final_amount * GAS_CONSTANT_J_PER_MOL_K * input.temperature_k / input.gas_volume_m3;
+            let fugacity_bar = partial_pressure_pa / STANDARD_PRESSURE_PA;
+            total_pressure_pa += partial_pressure_pa;
+            components.push(GasResult {
+                id: gas.id.clone(),
+                name: gas.name.clone(),
+                formula: gas.formula.clone(),
+                initial_amount_mol: input.initial_gases_mol.get(&gas.id).copied().unwrap_or(0.0),
+                final_amount_mol: final_amount,
+                partial_pressure_pa,
+                fugacity_bar,
+            });
+        }
+        Some(GasPhaseResult {
+            volume_m3: input.gas_volume_m3,
+            total_pressure_pa,
+            components,
+        })
+    } else {
+        None
+    };
+
     let mut accuracy = model.accuracy.weakest(activity.accuracy());
     let mut warnings = Vec::new();
     if let Some(threshold) = activity.ionic_strength_warning_threshold()
@@ -2310,6 +2798,7 @@ fn finalize_solution(
         solvent_amount_mol: solvent_moles,
         species: species_results,
         phases: phase_results,
+        gas_phase,
         excluded_species,
         gibbs_energy_over_rt,
         iterations,
@@ -2521,6 +3010,7 @@ mod tests {
             "Synthetic water fixture".to_owned(),
             species,
             reactions,
+            Vec::new(),
             Vec::new(),
             basis,
             0,
