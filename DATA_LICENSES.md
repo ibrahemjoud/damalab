@@ -6,14 +6,16 @@ M1.5 data-foundation implementation authorized: 2026-12-28
 
 **Status: Approved raw datasets imported.** This repository contains the
 owner-approved, unmodified USGS PHREEQC 3.8.6-17100 files (`phreeqc.dat`,
-`wateq4f.dat`, `pitzer.dat`, `NOTICE`) and NASA CEA v3.3.4 files
-(`thermo.inp`, `trans.inp`, `LICENSE.txt`, `NOTICE.txt`) under
-`data/imported/`, each with a completed, owner-approved `import-record.toml`.
-DamaLab-generated source-model packs derived from those files are stored
-separately under `data/generated/` with transformation records. No other
-third-party scientific data is bundled. COD is deferred; IAEA
-remains on hold; not-approved sources are not present. Any additional dataset
-requires a completed dataset check approved by the owner before import.
+`wateq4f.dat`, `pitzer.dat`, `NOTICE`), NASA CEA v3.3.4 files (`thermo.inp`,
+`trans.inp`, `LICENSE.txt`, `NOTICE.txt`), and the IAEA LiveChart
+`ground_states` snapshot (`ground_states.csv`, `IAEA-TERMS-OF-USE.html`,
+`IAEA-LiveChart-API-guide.html`) under `data/imported/`, each with a completed,
+owner-approved `import-record.toml`. DamaLab-generated source-model packs
+derived from those files are stored separately under `data/generated/` with
+transformation records. No other third-party scientific data is bundled. COD
+is deferred; other IAEA datasets remain on hold pending dataset-specific
+review; not-approved sources are not present. Any additional dataset requires
+a completed dataset check approved by the owner before import.
 
 The audit is based on each source's own published terms; secondary summaries
 were not used as the basis for a decision.
@@ -39,10 +41,15 @@ were not used as the basis for a decision.
 - NIST Chemistry WebBook
 - CODATA datasets without explicit redistribution permission
 
-### On hold
+### IAEA update (2026-12-28)
 
-- **IAEA nuclear datasets** remain on hold pending dataset-specific licensing
-  review.
+- **IAEA nuclear datasets**: the owner approved IAEA data and instructed
+  acquisition and use. A dataset-specific review was completed for the
+  LiveChart `ground_states` API snapshot (retrieved 2026-12-28,
+  extraction_date 2023-10-18), which is imported and used for M2. Other IAEA
+  datasets (levels, gammas, decay_rads, beta spectra, fission yields, etc.)
+  remain on hold and require their own dataset-specific review and owner
+  approval before import.
 
 ## Mandatory requirements
 
@@ -108,8 +115,8 @@ status (`none` or documented records with original/derived values, method,
 reason), explicit imported origin, reviewer/date, and owner approval fields.
 `damalab-cli verify-import <record> --root <dir>` validates the record and
 verifies every listed file's existence, path containment, and SHA-256 digest
-offline and read-only. Two completed, owner-approved import records exist
-under `data/imported/`; both pass `verify-import`.
+offline and read-only. Three completed, owner-approved import records exist
+under `data/imported/`; all pass `verify-import`.
 
 ## Imported datasets (completed checks, owner-approved 2026-12-28)
 
@@ -144,6 +151,24 @@ under `data/imported/`; both pass `verify-import`.
 | `LICENSE.txt` | `a60026be9384468d074c19425e552f1bb4a6f507f805e55a96fad586716168ed` | licence |
 | `NOTICE.txt` | `03b64364559d540d97615c31675a69e8eb1965e30de8859a2f8c5c9a38ecb55e` | notice |
 
+### `iaea-livechart-ground-states-2023-10-18`
+
+- Upstream: `https://nds.iaea.org/relnsd/v1/data?fields=ground_states&nuclides=all`
+- Upstream version: IAEA LiveChart Data Download API (v1), extraction_date 2023-10-18, retrieved 2026-12-28.
+- Licence: IAEA Terms of Use (NUCLEUS); terms stored verbatim as
+  `IAEA-TERMS-OF-USE.html`; API guide stored as `IAEA-LiveChart-API-guide.html`.
+- Attribution: IAEA Nuclear Data Section, LiveChart of Nuclides; no IAEA
+  endorsement implied. API guide lists third-party/source data (ENSDF April
+  2022 snapshot, NUBASE2020, AME2020, RIPL, Betashape 2.2, JEFF 3.1.1).
+- Modifications: none (unmodified CSV snapshot; 3,386 nuclide rows, 55 columns).
+- Import record: `data/imported/iaea-livechart-ground-states-2023-10-18/import-record.toml`
+
+| File | SHA-256 | Role |
+| --- | --- | --- |
+| `ground_states.csv` | `8aee5dc431af1e35fcb49746387b83e927b3c300e7787defbda621a08212c795` | data |
+| `IAEA-TERMS-OF-USE.html` | `448b68d527e601ce8933724d81b4b027b7994300e55faa72accede86d9d3fac1` | licence |
+| `IAEA-LiveChart-API-guide.html` | `06ee6d272445353816ff112845d348382fd8a9566db2fd82abe1e2bb020a46c6` | reference |
+
 ### Generated source-model packs (derived, 2026-12-28)
 
 These are DamaLab-generated schema v3 packs under `data/generated/`. They
@@ -158,10 +183,13 @@ raw file.
 - `data/generated/usgs-phreeqc-3.8.6-17100-pitzer-dat/pack.json`
 - `data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json`
 - `data/generated/nasa-cea-v3.3.4-trans-inp/pack.json`
+- `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
 
 The generated packs are source-faithful model records (PHREEQC species,
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
-and transport records), not yet solver-curated scalar quantities. They inherit
+and transport records; IAEA ground-state nuclide records with half-lives,
+decay modes/percentages and Q-values), not all solver-curated scalar
+quantities. They inherit
 no new third-party rights; the underlying imported files remain under their
 original licences. Values are unchanged from the source text (for example,
 NASA's unusual non-monotonic thermo interval bounds are preserved, and the
@@ -192,7 +220,7 @@ is `unknown` because the source files do not state per-record accuracy labels.
 
 | Source | Owner decision | Effect |
 | --- | --- | --- |
-| IAEA nuclear datasets | On hold | Must not be imported until dataset-specific licensing review is completed and recorded |
+| IAEA nuclear datasets | LiveChart `ground_states` snapshot approved and imported 2026-12-28; other IAEA datasets on hold | Only the checked `ground_states` endpoint snapshot may be used; other IAEA datasets require dataset-specific review and owner approval |
 
 ## Separation of imported and generated data
 
@@ -201,7 +229,7 @@ is `unknown` because the source files do not state per-record accuracy labels.
   licence/notice, references, and import record (including SHA-256 hashes and
   upstream version). Imported files are treated as read-only source records.
   `.gitattributes` marks the area `-text` so exact bytes and hashes remain
-  stable across platforms. Only the two owner-approved imported datasets
+  stable across platforms. Only the three owner-approved imported datasets
   listed above are present; generated source-model packs derived from them
   are kept separately under `data/generated/` with transformation records.
 - DamaLab-generated or calculated results are stored separately
@@ -322,7 +350,7 @@ The rest of the PHREEQC `database/` collection is not approved:
 - Decision: **PubChem bulk datasets are not approved.** Do not import or
   bundle PubChem bulk data.
 
-### 5. IAEA Nuclear Data Section / LiveChart — on hold
+### 5. IAEA Nuclear Data Section / LiveChart — approved for imported `ground_states` snapshot
 
 - IAEA NUCLEUS Terms of Use (linked from NDS/LiveChart):
   <https://nucleus.iaea.org/Pages/Others/Terms-Of-Use.aspx>.
@@ -340,10 +368,16 @@ The rest of the PHREEQC `database/` collection is not approved:
   responsible for copyright infringement.
 - LiveChart API documentation:
   <https://www-nds.iaea.org/relnsd/vcharthtml/api_v0_guide.html>.
-- Decision: **on hold.** Do not import any IAEA dataset until a
-  dataset-specific licensing review is completed. If approved later, record
-  exact datasets/API endpoints, attribution, any dataset-specific notices,
-  and ensure no implication of IAEA endorsement.
+- Decision: originally **on hold**. On 2026-12-28 the owner approved IAEA data
+  and instructed acquisition and use. Dataset-specific check completed for the
+  exact `fields=ground_states&nuclides=all` CSV snapshot (extraction_date
+  2023-10-18, retrieved 2026-12-28; URL, hashes, terms, API guide, references,
+  and attribution recorded in its `ImportRecord`). The terms require
+  acknowledgement of the IAEA and prohibit stating or implying IAEA
+  endorsement; the API guide notes ENSDF/NUBASE/AME/RIPL/Betashape/JEFF data
+  sources and IAEA terms note databases may contain third-party data. Only
+  this ground-state snapshot is approved/imported; other IAEA datasets remain
+  on hold pending their own review.
 
 ### 6. ENSDF / NNDC — not approved
 
@@ -395,27 +429,29 @@ relabelled as GPL-licensed DamaLab-generated data.
 
 ## Open items
 
-1. The raw USGS and NASA datasets are imported and hash-verified, and
-   source-faithful generated packs now exist under `data/generated/` with
-   transformation records and tests. Before solver use, curate them into
-   scalar `Quantity`/property models with explicit units, uncertainty,
-   temperature ranges, accuracy labels, and documented transformations
-   (especially temperature-dependent PHREEQC log K models and NASA polynomial
-   records). Any additional dataset (including COD or other PHREEQC/NASA
-   files) requires a completed `ImportRecord` approved by the owner before
-   import.
+1. The raw USGS, NASA and IAEA `ground_states` datasets are imported and
+   hash-verified, and source-faithful generated packs now exist under
+   `data/generated/` with transformation records and tests. The IAEA
+   ground-state pack is used by the M2 decay engine/CLI. Before broader
+   solver use, curate PHREEQC/NASA records into scalar `Quantity`/property
+   models with explicit units, uncertainty, temperature ranges, accuracy
+   labels, and documented transformations (especially temperature-dependent
+   PHREEQC log K models and NASA polynomial records). Any additional dataset
+   (including COD, other IAEA endpoints, or other PHREEQC/NASA files) requires
+   a completed `ImportRecord` approved by the owner before import.
 2. Confirm the final attribution text shown in the app's About/Data browser
-   screens for USGS PHREEQC, NASA CEA, and (if used) COD; attribution wording
-   in the two current import records is provisional.
+   screens for USGS PHREEQC, NASA CEA, IAEA LiveChart, and (if used) COD;
+   attribution wording in the current import records is provisional.
 3. Crystallography Open Database: approved in principle (CC0-1.0), but not
    needed for v1 water-chemistry/decay acceptance tests; defer its dataset
    check until crystallographic data is required, unless the owner directs
    otherwise.
-4. IAEA nuclear datasets remain on hold; identify exact datasets/API
-   endpoints if dataset-specific licensing review is wanted. ENSDF/NNDC is not
-   approved. M2 production nuclear data is blocked; M2 may use clearly marked
-   synthetic fixtures only unless an exact nuclear dataset is reviewed and
-   approved.
+4. The IAEA LiveChart `ground_states` snapshot is imported and used by M2;
+   it contains ground states only (no isomers/excited levels), and other IAEA
+   endpoints (levels, gammas, decay_rads, beta spectra, fission yields) remain
+   on hold. Direct ENSDF/NNDC acquisition is still not approved. Additional
+   IAEA datasets require exact endpoint, version, hashes, terms review, and
+   owner approval.
 5. Reconcile the untracked `AGENTS.md`/agent-pack status wording with this
    recorded decision (owner approval required before editing/committing them).
 

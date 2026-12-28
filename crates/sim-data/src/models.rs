@@ -278,6 +278,7 @@ pub struct NasaTransportEntry {
 /// A source-faithful converted record with explicit provenance.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[allow(clippy::large_enum_variant)]
 pub enum SourceModelRecord {
     /// PHREEQC master species entry.
     PhreeqcMasterSpecies {
@@ -462,6 +463,95 @@ pub enum SourceModelRecord {
         /// Interval entries in source order.
         entries: Vec<NasaTransportEntry>,
     },
+    /// One IAEA LiveChart `ground_states` CSV row.
+    IaeaGroundState {
+        /// Declared source id.
+        source: String,
+        /// One-based CSV line number (header is line 1).
+        source_line: u32,
+        /// Accuracy label.
+        accuracy: AccuracyLabel,
+        /// Proton number Z.
+        z: u16,
+        /// Neutron number N.
+        n: u16,
+        /// Mass number A = Z + N.
+        mass_number: u16,
+        /// Element/isotope symbol as written (for example `Co`, `n`).
+        symbol: String,
+        /// Ground-state energy field in keV, when given.
+        #[serde(default)]
+        energy_kev: Option<f64>,
+        /// Spin/parity string as written, when given.
+        #[serde(default)]
+        spin_parity: Option<String>,
+        /// Half-life text as written (including `STABLE` when present).
+        #[serde(default)]
+        half_life_text: Option<String>,
+        /// Half-life operator (`LT`, `GT`, `GE`, `AP`) when present.
+        #[serde(default)]
+        half_life_operator: Option<String>,
+        /// Half-life uncertainty text in ENSDF notation when present.
+        #[serde(default)]
+        half_life_uncertainty_text: Option<String>,
+        /// Half-life unit string as written when present.
+        #[serde(default)]
+        half_life_unit: Option<String>,
+        /// Half-life in seconds from the source `half_life_sec` column.
+        #[serde(default)]
+        half_life_seconds: Option<f64>,
+        /// Half-life uncertainty in seconds from `unc_hls`.
+        #[serde(default)]
+        half_life_seconds_uncertainty: Option<f64>,
+        /// True when the source half-life text is `STABLE`.
+        stable: bool,
+        /// Up to three decay-mode entries from the source columns.
+        decay_modes: Vec<IaeaDecayMode>,
+        /// Beta-minus Q value in keV (`qbm`).
+        #[serde(default)]
+        q_beta_minus_kev: Option<f64>,
+        /// Beta-minus Q uncertainty in keV (`unc_qb`).
+        #[serde(default)]
+        q_beta_minus_uncertainty_kev: Option<f64>,
+        /// Beta-delayed-neutron Q value in keV (`qbm_n`).
+        #[serde(default)]
+        q_beta_minus_neutron_kev: Option<f64>,
+        /// Beta-delayed-neutron Q uncertainty in keV (`unc_qbmn`).
+        #[serde(default)]
+        q_beta_minus_neutron_uncertainty_kev: Option<f64>,
+        /// Alpha Q value in keV (`qa`).
+        #[serde(default)]
+        q_alpha_kev: Option<f64>,
+        /// Alpha Q uncertainty in keV (`unc_qa`).
+        #[serde(default)]
+        q_alpha_uncertainty_kev: Option<f64>,
+        /// Electron-capture Q value in keV (`qec`).
+        #[serde(default)]
+        q_ec_kev: Option<f64>,
+        /// Electron-capture Q uncertainty in keV (`unc_qec`).
+        #[serde(default)]
+        q_ec_uncertainty_kev: Option<f64>,
+        /// ENSDF publication cut-off date as written.
+        ensdf_publication_cutoff: String,
+        /// ENSDF evaluator authors as written.
+        ensdf_authors: String,
+        /// IAEA extraction date as written (`YYYY-MM-DD`).
+        extraction_date: String,
+    },
+}
+
+/// One decay-mode entry from an IAEA LiveChart ground-state row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IaeaDecayMode {
+    /// Decay mode string as written (for example `B-`, `A`, `EC+B+`).
+    pub mode: String,
+    /// Branching percentage when given.
+    #[serde(default)]
+    pub branch_percent: Option<f64>,
+    /// Branching uncertainty text as written, when given.
+    #[serde(default)]
+    pub uncertainty: Option<String>,
 }
 
 /// Record of a conversion from an unmodified imported file to a generated

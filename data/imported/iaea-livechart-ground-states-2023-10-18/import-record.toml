@@ -1,0 +1,44 @@
+schema_version = 1
+dataset_id = "iaea-livechart-ground-states-2023-10-18"
+maintainer = "International Atomic Energy Agency (IAEA), Nuclear Data Section"
+upstream_location = "https://nds.iaea.org/relnsd/v1/data?fields=ground_states&nuclides=all"
+upstream_version = "IAEA LiveChart Data Download API (v1), fields=ground_states&nuclides=all; extraction_date 2023-10-18; retrieved 2026-12-28"
+accessed = "2026-12-28"
+licence = "IAEA Terms of Use (NUCLEUS)"
+origin = "imported"
+attribution = "Data source: International Atomic Energy Agency (IAEA), Nuclear Data Section, LiveChart of Nuclides (fields=ground_states, nuclides=all). The IAEA's endorsement of DamaLab is not stated or implied. See IAEA Terms of Use."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "International Atomic Energy Agency (IAEA), Nuclear Data Section, LiveChart of Nuclides Data Download API guide (fields and data sources; extraction_date 2023-10-18)."
+url = "https://www-nds.iaea.org/relnsd/vcharthtml/api_v0_guide.html"
+
+[[references]]
+citation = "IAEA Terms and Conditions of Use of the IAEA's Websites (NUCLEUS Terms of Use)."
+url = "https://nucleus.iaea.org/Pages/Others/Terms-Of-Use.aspx"
+
+[[references]]
+citation = "Data sources listed by the IAEA LiveChart API guide: ENSDF (April 2022 snapshot), NUBASE2020, AME2020, RIPL levels segment, Atomic Mass data (Angeli and Marinova, ADNDT 99 (2013), DOI:10.1016/j.adt.2011.12.006), Betashape 2.2, and JEFF 3.1.1."
+
+[[files]]
+path = "ground_states.csv"
+sha256 = "8aee5dc431af1e35fcb49746387b83e927b3c300e7787defbda621a08212c795"
+role = "data"
+
+[[files]]
+path = "IAEA-TERMS-OF-USE.html"
+sha256 = "448b68d527e601ce8933724d81b4b027b7994300e55faa72accede86d9d3fac1"
+role = "licence"
+
+[[files]]
+path = "IAEA-LiveChart-API-guide.html"
+sha256 = "06ee6d272445353816ff112845d348382fd8a9566db2fd82abe1e2bb020a46c6"
+role = "reference"
+
+[check]
+completed_by = "DamaLab IAEA dataset check (owner-authorized)"
+completed_date = "2026-12-28"
+owner_approved = true
+owner_approval_date = "2026-12-28"
+owner_approval_reference = "Owner instructed 'IAEA data is approved, get it and use it' in chat on 2026-12-28; dataset-specific check completed for this exact endpoint and snapshot"
+notes = "Unmodified IAEA LiveChart ground_states CSV snapshot containing 3386 nuclide rows (55 columns) with extraction_date 2023-10-18. Stored IAEA Terms of Use and API guide verbatim. IAEA terms require attribution and prohibit implied endorsement; the API guide lists third-party/source data (ENSDF April 2022 snapshot, NUBASE2020, AME2020, RIPL, Betashape 2.2, JEFF 3.1.1). Only this ground_states endpoint is imported; other IAEA datasets remain outside this check."

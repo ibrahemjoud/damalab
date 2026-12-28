@@ -7,6 +7,7 @@
 
 pub mod digest;
 pub mod formula;
+pub mod iaea;
 pub mod import;
 pub mod models;
 pub mod nasa;
@@ -17,14 +18,15 @@ pub mod validate;
 
 pub use digest::{is_sha256_hex, sha256_hex};
 pub use formula::{Formula, FormulaError, atomic_number, element_symbol};
+pub use iaea::parse_iaea_ground_states;
 pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
 };
 pub use models::{
-    ModelParseError, NasaElement, NasaSection, NasaThermoInterval, NasaTransportEntry,
-    NasaTransportProperty, PhreeqcComponent, PhreeqcMasterSection, PhreeqcOption,
-    PhreeqcSpeciesSection, SourceModelRecord, TransformationRecord,
+    IaeaDecayMode, ModelParseError, NasaElement, NasaSection, NasaThermoInterval,
+    NasaTransportEntry, NasaTransportProperty, PhreeqcComponent, PhreeqcMasterSection,
+    PhreeqcOption, PhreeqcSpeciesSection, SourceModelRecord, TransformationRecord,
 };
 pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
 pub use phreeqc::parse_phreeqc;

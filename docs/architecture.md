@@ -1,4 +1,4 @@
-# DamaLab Architecture (M0–M1.5 and dataset conversion)
+# DamaLab Architecture (M0–M2: data foundation and decay engine)
 
 ## Crate boundaries
 
@@ -10,13 +10,13 @@
                            |
                  +---------v--------+
                  |     sim-data     |  schema v3, formulas, validator, units,
-                 |  (no fs/network) |  source parsers, SHA-256, import records
+                 |  (no fs/network) |  PHREEQC/NASA/IAEA parsers, SHA-256, import records
                  +----+--------+----+
                       |        |
         +-------------+        +--------------+
         v                                       v
   +-----------+                           +----------+
-  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / convert / schema
+  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / convert / decay / schema
   +-----------+                           +----------+
 
   +-----------+     +------------------+     +------------------+
@@ -159,6 +159,12 @@ data that is not yet converted into solver-curated scalar quantities:
   field), and `nasa_transport_species` (name, optional second name, reference,
   declared viscosity/conductivity interval counts, and property intervals with
   four source coefficients and source line).
+- IAEA LiveChart: `iaea_ground_state` records (Z, N, mass number, symbol,
+  energy/spin, half-life text/operator/uncertainty/unit/seconds/uncertainty,
+  stable flag, up to three decay modes with branch percent/uncertainty, Q
+  values with uncertainties, ENSDF publication cut-off/authors, extraction
+  date, source line). Values are parsed from the `ground_states` CSV without
+  normalization; `mass_number` is checked as Z+N.
 
 Conversion rules:
 
@@ -172,13 +178,18 @@ Conversion rules:
 - Source anomalies are preserved rather than "fixed": NASA thermo contains 11
   intervals with low bound >= high bound (e.g. `Br2(cr)` 300.0 to 265.9),
   reactant-only entries, and duplicate transport species names (all entries
-  kept in order). Validation checks finiteness/non-negativity but does not
+  kept in order). IAEA `ground_states` contains only ground states (no isomers
+  or excited levels) and some unstable nuclides lack half-life/mode data; these
+  are preserved and the decay adapter reports/errors rather than inventing
+  missing values. Validation checks finiteness/non-negativity but does not
   reorder or rewrite source bounds.
 - `phreeqc.dat`, `wateq4f.dat`, and `pitzer.dat` convert to separate packs
-  with exact source counts; `thermo.inp` and `trans.inp` convert similarly.
-  Generated packs remain source-faithful records; scalar solver models
-  (temperature-dependent property representations and unit conversions) are
-  a later curation step.
+  with exact source counts; `thermo.inp` and `trans.inp` convert similarly;
+  the IAEA `ground_states.csv` snapshot converts to a 3,386-record pack.
+  Generated packs remain source-faithful records; scalar solver models for
+  PHREEQC/NASA (temperature-dependent property representations and unit
+  conversions) are a later curation step. The IAEA pack is consumed by the M2
+  decay adapter.
 
 ### Quantity, accuracy, and derivation
 
@@ -288,10 +299,10 @@ dataset-check template in `DATA_LICENSES.md`. Fields:
   absent when not), optional `notes`.
 
 Validator (`validate_import_record`) enforces field presence, calendar-valid
-dates, id/path/hash formats, required roles, and approval consistency. Two
+dates, id/path/hash formats, required roles, and approval consistency. Three
 completed, owner-approved import records exist under `data/imported/`
-(`usgs-phreeqc-3.8.6-17100` and `nasa-cea-v3.3.4`); both pass
-`verify-import`.
+(`usgs-phreeqc-3.8.6-17100`, `nasa-cea-v3.3.4`, and
+`iaea-livechart-ground-states-2023-10-18`); all pass `verify-import`.
 
 ## Hashing and CLI
 
@@ -304,11 +315,18 @@ completed, owner-approved import records exist under `data/imported/`
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
   compares its SHA-256 with the recorded hash. It is read-only and offline.
-- `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport> <import-record>
-  <root-dir> <file-name> <output.json>` requires a valid owner-approved import
-  record, verifies the imported files and hashes, parses one data file, builds
-  a generated schema v3 pack with transformation provenance, validates it, and
-  writes pretty JSON.
+- `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states>
+  <import-record> <root-dir> <file-name> <output.json>` requires a valid
+  owner-approved import record, verifies the imported files and hashes, parses
+  one data file, builds a generated schema v3 pack with transformation
+  provenance, validates it, and writes pretty JSON.
+- `damalab-cli decay <scenario.toml|scenario.json> --database <pack.json>`
+  runs a decay scenario against the IAEA ground-state generated pack and
+  prints a report (model, assumptions, source/licence metadata, warnings,
+  atom inventories, activities, tracked/sink totals). Scenario schema version
+  1 contains `initial` entries (`nuclide` as `Symbol-MassNumber`, `atoms`) and
+  `times` entries (`value`, `unit` time Unit symbol such as `s`, `min`, `h`,
+  `d`, `yr`).
 
 ## Data layout and separation
 
@@ -323,49 +341,85 @@ completed, owner-approved import records exist under `data/imported/`
     `pitzer.dat`, `NOTICE`, `import-record.toml`.
   - `data/imported/nasa-cea-v3.3.4/`: `thermo.inp`, `trans.inp`,
     `LICENSE.txt`, `NOTICE.txt`, `import-record.toml`.
+  - `data/imported/iaea-livechart-ground-states-2023-10-18/`:
+    `ground_states.csv`, `IAEA-TERMS-OF-USE.html`,
+    `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
 - Currently generated (validated schema v3 source-model packs):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
-- The generated packs are not yet consumed by solvers.
+  - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
+- The IAEA ground-state pack is consumed by M2 decay scenarios; PHREEQC/NASA
+  packs are not yet consumed by solvers.
 
-## Testing in M0–M1.5
+## Decay engine (M2, `sim-core::decay`)
 
-- `sim-core`: typed quantities/conversions and accuracy-label weakest
-  propagation.
+- `NuclideId { protons, neutrons }`, `DecayBranch { daughter: Option<...>,
+  fraction, mode }`, `Nuclide`, `DecayNetwork`, `DecayState`, and
+  `daughter_from_mode(z, n, mode)` mapping supported modes to daughters.
+- `DecayNetwork::solve` exposes only the reachable sub-network from the
+  initial nuclides, builds the column-substochastic decay generator, and
+  evaluates its matrix exponential by uniformization (Poisson series) plus
+  scaling and squaring, using double-double arithmetic internally. This keeps
+  slow-parent decay accurate even when a reachable daughter has a half-life
+  many orders of magnitude shorter, handles branching and near-equal
+  half-lives, and avoids the cancellation of naive Bateman formulas.
+- Branch fractions from the IAEA adapter are `source branch_percent /
+  sum(branch_percent)` per nuclide (documented in each report); branches with
+  no tracked single daughter (SF, cluster emission, unsupported modes) are
+  explicit sink branches and are reported as warnings. Missing half-life or
+  branching data on a reachable nuclide is an error, never guessed.
+- `sim-cli`'s decay scenario runner and report formatter print source/licence
+  metadata, model assumptions, accuracy (`unknown`, inherited from source
+  model records), warnings, initial inventory, per-time atom/activity tables,
+  tracked totals, and sink accounting.
+
+## Testing in M0–M2
+
+- `sim-core`: typed quantities/conversions, accuracy-label weakest
+  propagation, analytic decay tests (one half-life 50%, two-step near-equal
+  half-lives, multiscale parent/daughter, branching/sink, stable/zero time,
+  mode mapping).
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
   answers/format, schema v3 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
-  validation, JSON/TOML round trips, schema generation, synthetic PHREEQC/NASA
-  parser tests, and integration tests against the approved imported files and
-  generated packs (counts, representative values, source anomalies, hashes).
+  validation, JSON/TOML round trips, schema generation, synthetic
+  PHREEQC/NASA/IAEA parser tests, and integration tests against the approved
+  imported files and generated packs (counts, representative values, source
+  anomalies, hashes).
 - `sim-cli`: schema command output, v3 validation/v1 rejection, offline file
   verification success/tamper/missing/path traversal/symlink escape/missing
-  licence role, dataset conversion to a valid pack, using temporary synthetic
-  fixtures plus one integration conversion of the approved raw PHREEQC file.
+  licence role, dataset conversion to a valid pack, real IAEA Co-60 and U-238
+  decay scenarios, and CLI `decay` output using temporary fixtures plus the
+  approved imported files.
 - Data-source audit, approval status, and mandatory requirements are in
   `DATA_LICENSES.md`.
 
 ## Known gaps / deferred
 
-- Raw USGS PHREEQC 3.8.6-17100 and NASA CEA v3.3.4 files are imported and
-  converted into source-faithful generated packs, but no solver consumes them
-  yet. COD and IAEA data are not imported.
+- Raw USGS PHREEQC 3.8.6-17100, NASA CEA v3.3.4, and IAEA LiveChart
+  `ground_states` files are imported and converted into source-faithful
+  generated packs. The IAEA pack is consumed by M2; no equilibrium chemistry
+  solver consumes the PHREEQC/NASA packs yet. COD remains deferred; other IAEA
+  endpoints remain on hold.
 - Deferred to later curation/solver milestones: scalar
-  `Quantity`/temperature-dependent property models (PHREEQC log K expressions,
-  NASA polynomial/transport evaluation), pressure applicability and
-  source-native reference-state conversion records; Pitzer/activity solver
-  parameters; crystallographic records/units; source data anomalies noted
-  above need scientific review before use (not silently corrected).
+  `Quantity`/temperature-dependent property models for PHREEQC/NASA
+  (PHREEQC log K expressions, NASA polynomial/transport evaluation),
+  pressure applicability and source-native reference-state conversion
+  records; Pitzer/activity solver parameters; crystallographic records/units;
+  source data anomalies noted above need scientific review before use (not
+  silently corrected).
 - PHREEQC non-UTF-8 comment bytes and NASA fixed-width parsing quirks are
   handled in the parsers, but the generated model records are an intermediate
   source-faithful layer, not a validated thermodynamic model.
-- Decay engine (M2), equilibrium (M3), precipitation/gases/redox/heat (M4),
-  kinetics (M5), full 2D bench (M6), and data packs/scripting (M7) are not
-  implemented. M2 production nuclear data is blocked (IAEA on hold,
-  ENSDF/NNDC not approved); M2 may use clearly marked synthetic fixtures only
-  unless an exact nuclear dataset is reviewed and approved.
+- M2 decay limitations: IAEA `ground_states` contains ground states only (no
+  isomers/excited levels or radiation spectra), branch percentages are
+  normalized per nuclide by the decay adapter, unsupported/cluster/SF modes
+  are explicit sink branches reported as warnings, and decay heat/radiation
+  transport are not implemented yet.
+- Equilibrium (M3), precipitation/gases/redox/heat (M4), kinetics (M5), full
+  2D bench (M6), and data packs/scripting (M7) are not implemented.
 - `sim-core` quantity newtypes still derive `Default`/manual defaults that can
   bypass constructor invariants (e.g. `Temperature::default()` is 0 K);
   revisit when state types are designed.

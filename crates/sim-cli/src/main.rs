@@ -3,7 +3,10 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use sim_cli::{ConversionKind, convert_imported_file, pack_to_json, verify_import_files};
+use sim_cli::{
+    ConversionKind, convert_imported_file, format_decay_report, pack_to_json, parse_scenario_json,
+    parse_scenario_toml, run_decay_scenario, verify_import_files,
+};
 use sim_data::ImportRecord;
 
 const USAGE: &str = "\
@@ -13,7 +16,8 @@ Usage:
   damalab-cli --version
   damalab-cli validate <data-pack.toml|data-pack.json>
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
-  damalab-cli convert <phreeqc|nasa-thermo|nasa-transport> <import-record> <root-dir> <file-name> <output.json>
+  damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
+  damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
   damalab-cli schema
   damalab-cli schema import-record
   damalab-cli help
@@ -59,6 +63,9 @@ fn main() -> ExitCode {
         ["verify-import", path, "--root", root] => verify_import_file(path, root),
         ["convert", kind, record_path, root, file_name, output] => {
             convert_file(kind, record_path, root, file_name, output)
+        }
+        ["decay", scenario_path, "--database", database_path] => {
+            run_decay_file(scenario_path, database_path)
         }
         _ => {
             eprint!("{USAGE}");
@@ -139,6 +146,54 @@ fn verify_import_file(record_path: &str, root: &str) -> ExitCode {
         eprintln!("{report}");
         ExitCode::FAILURE
     }
+}
+
+fn run_decay_file(scenario_path: &str, database_path: &str) -> ExitCode {
+    let scenario_text = match std::fs::read_to_string(scenario_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{scenario_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scenario = if scenario_path.ends_with(".json") {
+        parse_scenario_json(&scenario_text)
+    } else {
+        parse_scenario_toml(&scenario_text)
+    };
+    let scenario = match scenario {
+        Ok(scenario) => scenario,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack_text = match std::fs::read_to_string(database_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{database_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::load_json(&pack_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("database pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let run = match run_decay_scenario(&scenario, &pack) {
+        Ok(run) => run,
+        Err(error) => {
+            eprintln!("decay scenario failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!(
+        "{}",
+        format_decay_report(&pack, scenario_path, &scenario, &run)
+    );
+    ExitCode::SUCCESS
 }
 
 fn convert_file(

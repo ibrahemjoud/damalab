@@ -209,6 +209,37 @@
         "name"
       ]
     },
+    "IaeaDecayMode": {
+      "description": "One decay-mode entry from an IAEA LiveChart ground-state row.",
+      "type": "object",
+      "properties": {
+        "branch_percent": {
+          "description": "Branching percentage when given.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "mode": {
+          "description": "Decay mode string as written (for example `B-`, `A`, `EC+B+`).",
+          "type": "string"
+        },
+        "uncertainty": {
+          "description": "Branching uncertainty text as written, when given.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ]
+    },
     "NasaElement": {
       "description": "One element/electron count from a NASA CEA thermo species header.",
       "type": "object",
@@ -1370,6 +1401,232 @@
             "viscosity_interval_count",
             "conductivity_interval_count",
             "entries"
+          ]
+        },
+        {
+          "description": "One IAEA LiveChart `ground_states` CSV row.",
+          "type": "object",
+          "properties": {
+            "accuracy": {
+              "description": "Accuracy label.",
+              "$ref": "#/$defs/AccuracyLabel"
+            },
+            "decay_modes": {
+              "description": "Up to three decay-mode entries from the source columns.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/IaeaDecayMode"
+              }
+            },
+            "energy_kev": {
+              "description": "Ground-state energy field in keV, when given.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "ensdf_authors": {
+              "description": "ENSDF evaluator authors as written.",
+              "type": "string"
+            },
+            "ensdf_publication_cutoff": {
+              "description": "ENSDF publication cut-off date as written.",
+              "type": "string"
+            },
+            "extraction_date": {
+              "description": "IAEA extraction date as written (`YYYY-MM-DD`).",
+              "type": "string"
+            },
+            "half_life_operator": {
+              "description": "Half-life operator (`LT`, `GT`, `GE`, `AP`) when present.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "half_life_seconds": {
+              "description": "Half-life in seconds from the source `half_life_sec` column.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "half_life_seconds_uncertainty": {
+              "description": "Half-life uncertainty in seconds from `unc_hls`.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "half_life_text": {
+              "description": "Half-life text as written (including `STABLE` when present).",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "half_life_uncertainty_text": {
+              "description": "Half-life uncertainty text in ENSDF notation when present.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "half_life_unit": {
+              "description": "Half-life unit string as written when present.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "kind": {
+              "type": "string",
+              "const": "iaea_ground_state"
+            },
+            "mass_number": {
+              "description": "Mass number A = Z + N.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "n": {
+              "description": "Neutron number N.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "q_alpha_kev": {
+              "description": "Alpha Q value in keV (`qa`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_alpha_uncertainty_kev": {
+              "description": "Alpha Q uncertainty in keV (`unc_qa`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_beta_minus_kev": {
+              "description": "Beta-minus Q value in keV (`qbm`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_beta_minus_neutron_kev": {
+              "description": "Beta-delayed-neutron Q value in keV (`qbm_n`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_beta_minus_neutron_uncertainty_kev": {
+              "description": "Beta-delayed-neutron Q uncertainty in keV (`unc_qbmn`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_beta_minus_uncertainty_kev": {
+              "description": "Beta-minus Q uncertainty in keV (`unc_qb`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_ec_kev": {
+              "description": "Electron-capture Q value in keV (`qec`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "q_ec_uncertainty_kev": {
+              "description": "Electron-capture Q uncertainty in keV (`unc_qec`).",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double",
+              "default": null
+            },
+            "source": {
+              "description": "Declared source id.",
+              "type": "string"
+            },
+            "source_line": {
+              "description": "One-based CSV line number (header is line 1).",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "spin_parity": {
+              "description": "Spin/parity string as written, when given.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "stable": {
+              "description": "True when the source half-life text is `STABLE`.",
+              "type": "boolean"
+            },
+            "symbol": {
+              "description": "Element/isotope symbol as written (for example `Co`, `n`).",
+              "type": "string"
+            },
+            "z": {
+              "description": "Proton number Z.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "source_line",
+            "accuracy",
+            "z",
+            "n",
+            "mass_number",
+            "symbol",
+            "stable",
+            "decay_modes",
+            "ensdf_publication_cutoff",
+            "ensdf_authors",
+            "extraction_date"
           ]
         }
       ]

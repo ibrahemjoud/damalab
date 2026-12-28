@@ -1,13 +1,20 @@
 //! Headless verification helpers for the DamaLab CLI.
 
+pub mod decay_scenario;
+
 use std::fmt;
 use std::path::{Component, Path};
 
 use sim_data::{
     DataPack, FileRole, ImportRecord, Origin, PackMetadata, REFERENCE_PRESSURE_PA,
     REFERENCE_TEMPERATURE_K, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
-    TransformationRecord, parse_nasa_thermo, parse_nasa_transport, parse_phreeqc, sha256_hex,
-    validate_import_record, validate_pack,
+    TransformationRecord, parse_iaea_ground_states, parse_nasa_thermo, parse_nasa_transport,
+    parse_phreeqc, sha256_hex, validate_import_record, validate_pack,
+};
+
+pub use decay_scenario::{
+    DecayRun, DecayScenario, InitialNuclide, ScenarioTime, TimeResult, format_decay_report,
+    parse_scenario_json, parse_scenario_toml, run_decay_scenario,
 };
 
 /// Supported raw dataset conversion kinds.
@@ -19,6 +26,8 @@ pub enum ConversionKind {
     NasaThermo,
     /// NASA CEA `trans.inp`.
     NasaTransport,
+    /// IAEA LiveChart ground-state CSV.
+    IaeaGroundStates,
 }
 
 impl ConversionKind {
@@ -28,6 +37,7 @@ impl ConversionKind {
             "phreeqc" => Some(Self::Phreeqc),
             "nasa-thermo" => Some(Self::NasaThermo),
             "nasa-transport" => Some(Self::NasaTransport),
+            "iaea-ground-states" => Some(Self::IaeaGroundStates),
             _ => None,
         }
     }
@@ -37,6 +47,7 @@ impl ConversionKind {
             Self::Phreeqc => "DamaLab sim-data PHREEQC database parser v1",
             Self::NasaThermo => "DamaLab sim-data NASA CEA thermo.inp fixed-width parser v1",
             Self::NasaTransport => "DamaLab sim-data NASA CEA trans.inp fixed-width parser v1",
+            Self::IaeaGroundStates => "DamaLab sim-data IAEA LiveChart ground_states CSV parser v1",
         }
     }
 }
@@ -75,6 +86,9 @@ pub fn convert_imported_file(
         ConversionKind::Phreeqc => parse_phreeqc(&bytes, &import_record.dataset_id),
         ConversionKind::NasaThermo => parse_nasa_thermo(&bytes, &import_record.dataset_id),
         ConversionKind::NasaTransport => parse_nasa_transport(&bytes, &import_record.dataset_id),
+        ConversionKind::IaeaGroundStates => {
+            parse_iaea_ground_states(&bytes, &import_record.dataset_id)
+        }
     }
     .map_err(|error| format!("parse error in `{file_name}`: {error}"))?;
 

@@ -419,6 +419,11 @@ impl Validator {
                     source,
                     source_line,
                     ..
+                }
+                | SourceModelRecord::IaeaGroundState {
+                    source,
+                    source_line,
+                    ..
                 } => (source, source_line),
             };
             self.check_source(format!("{path}.source"), source, sources);
@@ -817,6 +822,157 @@ impl Validator {
                         "transport interval counts do not match header counts",
                     );
                 }
+            }
+            SourceModelRecord::IaeaGroundState {
+                z,
+                n,
+                mass_number,
+                symbol,
+                energy_kev,
+                spin_parity,
+                half_life_text,
+                half_life_operator,
+                half_life_uncertainty_text,
+                half_life_unit,
+                half_life_seconds,
+                half_life_seconds_uncertainty,
+                stable,
+                decay_modes,
+                q_beta_minus_kev,
+                q_beta_minus_uncertainty_kev,
+                q_beta_minus_neutron_kev,
+                q_beta_minus_neutron_uncertainty_kev,
+                q_alpha_kev,
+                q_alpha_uncertainty_kev,
+                q_ec_kev,
+                q_ec_uncertainty_kev,
+                ensdf_publication_cutoff,
+                ensdf_authors,
+                extraction_date,
+                ..
+            } => {
+                if u32::from(*z) + u32::from(*n) != u32::from(*mass_number) {
+                    self.report.push(
+                        format!("{path}.mass_number"),
+                        "mass_number must equal z + n",
+                    );
+                }
+                require_non_empty(&mut self.report, format!("{path}.symbol"), symbol);
+                if let Some(value) = energy_kev
+                    && !value.is_finite()
+                {
+                    self.report
+                        .push(format!("{path}.energy_kev"), "energy must be finite");
+                }
+                for (field, value) in [
+                    ("spin_parity", spin_parity),
+                    ("half_life_text", half_life_text),
+                    ("half_life_operator", half_life_operator),
+                    ("half_life_uncertainty_text", half_life_uncertainty_text),
+                    ("half_life_unit", half_life_unit),
+                ] {
+                    if let Some(value) = value
+                        && value.trim().is_empty()
+                    {
+                        self.report
+                            .push(format!("{path}.{field}"), "must not be empty when present");
+                    }
+                }
+                if let Some(value) = half_life_seconds
+                    && (!value.is_finite() || *value <= 0.0)
+                {
+                    self.report.push(
+                        format!("{path}.half_life_seconds"),
+                        "half-life in seconds must be finite and positive",
+                    );
+                }
+                if let Some(value) = half_life_seconds_uncertainty
+                    && (!value.is_finite() || *value < 0.0)
+                {
+                    self.report.push(
+                        format!("{path}.half_life_seconds_uncertainty"),
+                        "half-life uncertainty must be finite and non-negative",
+                    );
+                }
+                let text_stable = half_life_text.as_deref() == Some("STABLE");
+                if *stable != text_stable {
+                    self.report.push(
+                        format!("{path}.stable"),
+                        "stable flag must match half_life_text == STABLE",
+                    );
+                }
+                if *stable && half_life_seconds.is_some() {
+                    self.report.push(
+                        format!("{path}.half_life_seconds"),
+                        "stable nuclide must not carry a half-life in seconds",
+                    );
+                }
+                for (mode_index, mode) in decay_modes.iter().enumerate() {
+                    let mode_path = format!("{path}.decay_modes[{mode_index}]");
+                    require_non_empty(&mut self.report, format!("{mode_path}.mode"), &mode.mode);
+                    if let Some(percent) = mode.branch_percent
+                        && (!percent.is_finite() || !(0.0..=100.0).contains(&percent))
+                    {
+                        self.report.push(
+                            format!("{mode_path}.branch_percent"),
+                            "branch percent must be finite and between 0 and 100",
+                        );
+                    }
+                    if let Some(uncertainty) = &mode.uncertainty
+                        && uncertainty.trim().is_empty()
+                    {
+                        self.report.push(
+                            format!("{mode_path}.uncertainty"),
+                            "uncertainty must not be empty when present",
+                        );
+                    }
+                }
+                for (field, value) in [
+                    ("q_beta_minus_kev", q_beta_minus_kev),
+                    ("q_beta_minus_neutron_kev", q_beta_minus_neutron_kev),
+                    ("q_alpha_kev", q_alpha_kev),
+                    ("q_ec_kev", q_ec_kev),
+                ] {
+                    if let Some(value) = value
+                        && !value.is_finite()
+                    {
+                        self.report
+                            .push(format!("{path}.{field}"), "Q value must be finite");
+                    }
+                }
+                for (field, value) in [
+                    ("q_beta_minus_uncertainty_kev", q_beta_minus_uncertainty_kev),
+                    (
+                        "q_beta_minus_neutron_uncertainty_kev",
+                        q_beta_minus_neutron_uncertainty_kev,
+                    ),
+                    ("q_alpha_uncertainty_kev", q_alpha_uncertainty_kev),
+                    ("q_ec_uncertainty_kev", q_ec_uncertainty_kev),
+                ] {
+                    if let Some(value) = value
+                        && (!value.is_finite() || *value < 0.0)
+                    {
+                        self.report.push(
+                            format!("{path}.{field}"),
+                            "Q uncertainty must be finite and non-negative",
+                        );
+                    }
+                }
+                require_non_empty(
+                    &mut self.report,
+                    format!("{path}.ensdf_publication_cutoff"),
+                    ensdf_publication_cutoff,
+                );
+                require_non_empty(
+                    &mut self.report,
+                    format!("{path}.ensdf_authors"),
+                    ensdf_authors,
+                );
+                validate_accessed(
+                    &mut self.report,
+                    format!("{path}.extraction_date"),
+                    extraction_date,
+                );
             }
         }
     }

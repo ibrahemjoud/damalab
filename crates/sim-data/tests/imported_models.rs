@@ -11,8 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use sim_data::{
-    AccuracyLabel, NasaSection, NasaTransportProperty, SourceModelRecord, parse_nasa_thermo,
-    parse_nasa_transport, parse_phreeqc, sha256_hex, validate_pack,
+    AccuracyLabel, NasaSection, NasaTransportProperty, SourceModelRecord, parse_iaea_ground_states,
+    parse_nasa_thermo, parse_nasa_transport, parse_phreeqc, sha256_hex, validate_pack,
 };
 
 fn repo_path(relative: &str) -> PathBuf {
@@ -322,6 +322,11 @@ fn generated_packs_validate_and_match_imported_hashes() {
             "data/imported/nasa-cea-v3.3.4/trans.inp",
             107,
         ),
+        (
+            "data/generated/iaea-livechart-ground-states-2023-10-18/pack.json",
+            "data/imported/iaea-livechart-ground-states-2023-10-18/ground_states.csv",
+            3386,
+        ),
     ];
     for (pack_path, raw_path, expected_models) in cases {
         let text = fs::read_to_string(repo_path(pack_path)).unwrap();
@@ -340,4 +345,93 @@ fn generated_packs_validate_and_match_imported_hashes() {
             "{pack_path}"
         );
     }
+}
+
+#[test]
+fn parses_imported_iaea_ground_states() {
+    let bytes = fs::read(repo_path(
+        "data/imported/iaea-livechart-ground-states-2023-10-18/ground_states.csv",
+    ))
+    .unwrap();
+    let records =
+        parse_iaea_ground_states(&bytes, "iaea-livechart-ground-states-2023-10-18").unwrap();
+    assert_eq!(records.len(), 3386);
+    let mut stable = 0usize;
+    for record in &records {
+        if let SourceModelRecord::IaeaGroundState {
+            z,
+            n,
+            mass_number,
+            symbol,
+            stable: is_stable,
+            decay_modes,
+            extraction_date,
+            ..
+        } = record
+        {
+            assert_eq!(u32::from(*z) + u32::from(*n), u32::from(*mass_number));
+            assert!(!symbol.is_empty());
+            let _ = decay_modes;
+            if *is_stable {
+                stable += 1;
+            }
+            assert_eq!(extraction_date, "2023-10-18");
+        } else {
+            panic!("unexpected non-IAEA record");
+        }
+    }
+    assert_eq!(stable, 244);
+
+    let cobalt = records
+        .iter()
+        .find_map(|record| match record {
+            SourceModelRecord::IaeaGroundState {
+                z,
+                n,
+                symbol,
+                half_life_text,
+                half_life_seconds,
+                half_life_unit,
+                decay_modes,
+                q_beta_minus_kev,
+                ..
+            } if *z == 27 && *n == 33 => Some((
+                symbol,
+                half_life_text,
+                half_life_seconds,
+                half_life_unit,
+                decay_modes,
+                q_beta_minus_kev,
+            )),
+            _ => None,
+        })
+        .expect("Co-60 must exist");
+    assert_eq!(cobalt.0, "Co");
+    assert_eq!(cobalt.1.as_deref(), Some("1925.28"));
+    assert_eq!(cobalt.2, &Some(166_344_192.0));
+    assert_eq!(cobalt.3.as_deref(), Some("d"));
+    assert_eq!(cobalt.4.len(), 1);
+    assert_eq!(cobalt.4[0].mode, "B-");
+    assert_eq!(cobalt.4[0].branch_percent, Some(100.0));
+    assert_eq!(cobalt.5, &Some(2822.8058));
+
+    let uranium = records
+        .iter()
+        .find_map(|record| match record {
+            SourceModelRecord::IaeaGroundState {
+                z,
+                n,
+                decay_modes,
+                half_life_seconds,
+                ..
+            } if *z == 92 && *n == 146 => Some((decay_modes, half_life_seconds)),
+            _ => None,
+        })
+        .expect("U-238 must exist");
+    assert_eq!(uranium.0.len(), 2);
+    assert_eq!(uranium.0[0].mode, "A");
+    assert_eq!(uranium.0[0].branch_percent, Some(100.0));
+    assert_eq!(uranium.0[1].mode, "SF");
+    assert_eq!(uranium.0[1].branch_percent, Some(0.0000545));
+    assert_eq!(uranium.1, &Some(1.409_963_452_544_770_6e17));
 }

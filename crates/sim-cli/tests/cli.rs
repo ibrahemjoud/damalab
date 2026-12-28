@@ -329,3 +329,42 @@ fn convert_command_builds_valid_pack_from_imported_phreeqc() {
         String::from_utf8_lossy(&validation.stderr)
     );
 }
+
+#[test]
+fn decay_command_runs_real_iaea_co60_scenario() {
+    let dir = TempDir::new("decay-co60");
+    let scenario_path = dir.path().join("co60.toml");
+    fs::write(
+        &scenario_path,
+        r#"
+schema_version = 1
+
+[[initial]]
+nuclide = "Co-60"
+atoms = 1.0e6
+
+[[times]]
+value = 1925.28
+unit = "d"
+"#,
+    )
+    .unwrap();
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("decay")
+        .arg(&scenario_path)
+        .arg("--database")
+        .arg("data/generated/iaea-livechart-ground-states-2023-10-18/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("DamaLab decay report"), "{stdout}");
+    assert!(stdout.contains("Co-60"), "{stdout}");
+    assert!(stdout.contains("Ni-60"), "{stdout}");
+}
