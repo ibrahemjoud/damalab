@@ -4,7 +4,9 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use sim_core::equilibrium::{EquilibriumSolution, HeatMode, solve_equilibrium};
-use sim_data::{ActivityModelRecord, DataPack, build_aqueous_input_full, prepare_equilibrium_pack};
+use sim_data::{
+    ActivityModelRecord, DataPack, build_aqueous_input_for_pack, prepare_equilibrium_pack,
+};
 
 /// Equilibrium scenario schema version.
 pub const EQUILIBRIUM_SCENARIO_SCHEMA_VERSION: u32 = 1;
@@ -224,7 +226,8 @@ pub fn run_equilibrium_scenario(
     } else {
         (0.0, Vec::new())
     };
-    let mut input = build_aqueous_input_full(
+    let mut input = build_aqueous_input_for_pack(
+        pack,
         scenario.temperature_k,
         scenario.pressure_pa,
         scenario.water_mass_kg,
@@ -267,20 +270,32 @@ pub fn format_equilibrium_report(
     let _ = writeln!(out, "method: {}", solution.method);
     let _ = writeln!(out, "activity model: {}", solution.activity_model);
     if let Some(equilibrium) = &pack.equilibrium {
-        let ActivityModelRecord::Davies {
-            debye_huckel_a,
-            ionic_strength_warning_threshold,
-            ..
-        } = &equilibrium.activity_model;
-        {
-            let _ = writeln!(
-                out,
-                "  Davies A = {} {} | warning threshold = {} {}",
-                debye_huckel_a.value,
-                debye_huckel_a.unit.symbol(),
-                ionic_strength_warning_threshold.value,
-                ionic_strength_warning_threshold.unit.symbol()
-            );
+        match &equilibrium.activity_model {
+            ActivityModelRecord::Davies {
+                debye_huckel_a,
+                ionic_strength_warning_threshold,
+                ..
+            } => {
+                let _ = writeln!(
+                    out,
+                    "  Davies A = {} {} | warning threshold = {} {}",
+                    debye_huckel_a.value,
+                    debye_huckel_a.unit.symbol(),
+                    ionic_strength_warning_threshold.value,
+                    ionic_strength_warning_threshold.unit.symbol()
+                );
+            }
+            ActivityModelRecord::Pitzer { model } => {
+                let _ = writeln!(
+                    out,
+                    "  Pitzer A_phi = {} {} | b = {} {} | {} parameter records",
+                    model.a_phi.value,
+                    model.a_phi.unit.symbol(),
+                    model.b.value,
+                    model.b.unit.symbol(),
+                    model.parameters.len()
+                );
+            }
         }
     }
     let _ = writeln!(out, "standard state: {}", solution.standard_state_note);
@@ -725,6 +740,7 @@ mod tests {
                 gases: Vec::new(),
                 redox_couples: Vec::new(),
                 solvent_heat_capacity: None,
+                species_components: BTreeMap::new(),
                 log_k_models: vec![
                     log_k("water_autoprotolysis", -14.0),
                     log_k("weak_acid_dissociation", -5.0),
@@ -734,6 +750,8 @@ mod tests {
                 note: None,
             }),
             kinetics: None,
+            gas_equilibrium: None,
+            model_selection: None,
         }
     }
 

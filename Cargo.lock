@@ -2270,6 +2270,7 @@ name = "sim-view"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "serde_json",
  "sim-core",
  "sim-data",
 ]

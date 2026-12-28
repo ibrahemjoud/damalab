@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 10,
   "pack": {
     "id": "nasa-cea-v3.3.4-trans-inp",
     "name": "Converted trans.inp from nasa-cea-v3.3.4",

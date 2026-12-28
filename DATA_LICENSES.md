@@ -9,12 +9,15 @@ owner-approved, unmodified USGS PHREEQC 3.8.6-17100 files (`phreeqc.dat`,
 `wateq4f.dat`, `pitzer.dat`, `NOTICE`), NASA CEA v3.3.4 files (`thermo.inp`,
 `trans.inp`, `LICENSE.txt`, `NOTICE.txt`), the IAEA LiveChart
 `ground_states` snapshot (`ground_states.csv`, `IAEA-TERMS-OF-USE.html`,
-`IAEA-LiveChart-API-guide.html`), and CHNOSZ v2.3.0 OBIGT organic aqueous
-species (`organic_aq.csv`, `LICENSE`, `DESCRIPTION`) under `data/imported/`,
-each with a completed, owner-approved `import-record.toml`. DamaLab-generated
-source-model/curated packs derived from those files are stored separately
-under `data/generated/` with transformation records. No other third-party
-scientific data is bundled. COD
+`IAEA-LiveChart-API-guide.html`), CHNOSZ v2.3.0 OBIGT organic aqueous
+species (`organic_aq.csv`, `LICENSE`, `DESCRIPTION`), and the owner-directed
+MIT-licensed CalebBell/thermo Joback parameter table (`joback.py`,
+`LICENSE.txt`, `SOURCE.md`, used only for explicitly estimated structure-based
+predictions) under `data/imported/`, each with a completed, owner-approved
+`import-record.toml`. DamaLab-generated source-model/curated packs and
+per-source thermodynamic catalogs derived from those files are stored
+separately under `data/generated/` with transformation records. No other
+third-party scientific data is bundled. COD
 is deferred; other IAEA datasets remain on hold pending dataset-specific
 review; not-approved sources are not present. Any additional dataset requires
 a completed dataset check approved by the owner before import.
@@ -123,7 +126,7 @@ status (`none` or documented records with original/derived values, method,
 reason), explicit imported origin, reviewer/date, and owner approval fields.
 `damalab-cli verify-import <record> --root <dir>` validates the record and
 verifies every listed file's existence, path containment, and SHA-256 digest
-offline and read-only. Four completed, owner-approved import records exist
+offline and read-only. Five completed, owner-approved import records exist
 under `data/imported/`; all pass `verify-import`.
 
 ## Imported datasets (completed checks, owner-approved 2026-12-28)
@@ -210,7 +213,7 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v8 packs under `data/generated/`. They
+These are DamaLab-generated schema v10 packs under `data/generated/`. They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -295,16 +298,46 @@ CHNOSZ files and explicit project model assumptions:
   labels; only 298.15 K and 1 bar are enabled. The dataset includes no
   unapproved third-party data.
 
-M5 adds schema v8's optional kinetics block but no new generated or imported
+M5 added schema v9's optional kinetics block but no new generated or imported
 dataset. Approved PHREEQC `RATES` programs remain source-faithful Basic-script
 records; they were not reinterpreted as production rate laws, and M5 solver
 verification uses clearly marked synthetic fixtures only.
+
+### `calebbell-thermo-joback-2026-12-29` (owner-directed estimation parameters)
+
+- Upstream: `https://raw.githubusercontent.com/CalebBell/thermo/master/thermo/group_contribution/joback.py`, retrieved 2026-12-29 (master branch snapshot of the `JOBACK_GROUPS` table).
+- Licence: MIT (Caleb Bell); `LICENSE.txt` retained verbatim; see `SOURCE.md`.
+- Files: `joback.py` (SHA-256 `3e844f8bf69a324bfb49461575ce9c59393b2c746cd85ba98c794e0b1857089d`), `LICENSE.txt`, `SOURCE.md`.
+- Modifications to raw file: none. The 41 group parameter rows are mechanically extracted into `crates/sim-data/src/joback_data.rs` with attribution; values are used only for explicitly `estimated` Joback predictions, never presented as measured data. Underlying method: Joback & Reid (1987) doi:10.1080/00986448708960487.
+- Approval: owner message `4-ok` approving the universal-chemistry design including pure-Rust estimation using the MIT `thermo` parameter table (2026-12-29); import record completed and owner-approved 2026-12-29.
+
+M6 adds one combined generated lab pack derived solely from those approved
+curated packs:
+
+- `data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json` — merged M3
+  aqueous acid/base, M4 AgCl precipitation, M4 CO2 gas/heat and M4 Fe/O2
+  redox models for the free-form virtual bench, reproducible via
+  `damalab-cli curate m6-lab`. It adds conservation-component metadata
+  (`C_org` for acetic acid/acetate) so the disabled carbon redox couple stays
+  disabled while organic acid and inorganic carbon/CO2 coexist; all original
+  sources, licences, notices, transformation hashes and attributions are
+  retained. It also includes selected Ca/K/F species and calcite/fluorite
+  phases from the same approved `phreeqc.dat` source pack. No new
+  third-party data was added.
+
+The universal-chemistry layer adds five generated per-source catalogs under
+`data/generated/catalogs/` (full approved `phreeqc.dat`, `wateq4f.dat`,
+`pitzer.dat`, NASA CEA `thermo.inp`, and CHNOSZ OBIGT) plus schema v10
+generated model slices. These are mechanical conversions of the already
+approved imported datasets and retain all original sources, licences,
+attribution, line numbers and transformation records; no new third-party
+scientific dataset was added beyond the MIT Joback table documented above.
 
 The six source-converted packs preserve source-faithful model records (PHREEQC species,
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
 and transport records; IAEA ground-state nuclide records with half-lives,
 decay modes/percentages and Q-values), not all solver-curated scalar
-quantities. All ten generated packs are embedded in the GUI for offline
+quantities. All eleven generated packs are embedded in the GUI for offline
 browsing; the IAEA pack powers the Decay Lab and the curated M3 pack powers
 the Equilibrium Lab. Original licence/notice files remain in
 `data/imported/` for distribution. They inherit
@@ -552,10 +585,12 @@ relabelled as GPL-licensed DamaLab-generated data.
    hash-verified, and source-faithful generated packs now exist under
    `data/generated/` with transformation records and tests. The IAEA
    ground-state pack is used by the M2 decay engine/CLI. Before broader
-   solver use, curate PHREEQC/NASA records into scalar `Quantity`/property
-   models with explicit units, uncertainty, temperature ranges, accuracy
-   labels, and documented transformations (especially temperature-dependent
-   PHREEQC log K models and NASA polynomial records). Any additional dataset
+   solver use, full mechanical catalogs now convert approved PHREEQC/NASA/
+   CHNOSZ records into normalized solver records with explicit provenance,
+   and schema v10 supports NASA polynomial/Gibbs models and Pitzer parameters.
+   Unsupported records (pseudo-elements, unsupported hydrate formulas,
+   exchange/surface/RATES, charged CEA gas species in the neutral gas slice)
+   are documented in catalog exclusion reports. Any additional dataset
    (including COD, other IAEA endpoints, or other PHREEQC/NASA files) requires
    a completed `ImportRecord` approved by the owner before import.
 2. Confirm the final attribution text shown in the app's About/Data browser

@@ -33,7 +33,7 @@ The time-dependent species amounts are not assumed to remain in equilibrium.
 Equilibrium-only data packs still report timing `Unknown`; only scenarios
 using a kinetics model simulate time.
 
-## Data model (schema v8)
+## Data model (added in schema v8; current packs use schema v10)
 
 The optional top-level `kinetics` block contains:
 

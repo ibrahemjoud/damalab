@@ -1,22 +1,22 @@
-# DamaLab Architecture (M0–M5: data foundation, decay, equilibrium, kinetics)
+# DamaLab Architecture (M0–M6 + universal catalogs/automatic lab)
 
 ## Crate boundaries
 
 ```
                  +------------------+
-                 |     sim-core     |  typed SI units, accuracy labels, decay + equilibrium solvers
+                 |     sim-core     |  typed SI units, accuracy, decay + aqueous/gas equilibrium solvers
                  |  (no I/O, no UI) |
                  +---------+--------+
                            |
                  +---------v--------+
-                 |     sim-data     |  schema v8, formulas, validator, units,
+                 |     sim-data     |  schema v10, catalogs, auto model builder, molecule pipeline, coverage, validator, units,
                  |  (no fs/network) |  parsers/curation, SHA-256, import records, model adapter
                  +----+--------+----+
                       |        |
         +-------------+        +--------------+
         v                                       v
   +-----------+                           +----------+
-  | sim-addons| (placeholder)             | sim-cli  | validate / verify-import / convert / curate / equilibrium / decay / schema
+  | sim-addons| (placeholder)             | sim-cli  | validate / catalog / model / molecule / coverage / equilibrium / gas / decay / schema
   +-----------+                           +----------+
 
   +-----------+     +------------------+     +------------------+
@@ -29,10 +29,10 @@
   checked for `wasm32-unknown-unknown`. It contains typed SI quantities and
   the shared `AccuracyLabel` type.
 - `sim-data` depends on `sim-core`, `serde`, `serde_json`, `toml`, `schemars`,
-  `thiserror`, and `sha2` (pinned `=0.11.3`, MIT OR Apache-2.0). Hashing is a
+  `thiserror`, `sha2` and `schemars`/`serde_json` with `float_roundtrip` for exact f64 round trips. Hashing is a
   pure byte function; `sim-data` has no filesystem, network, or UI
   dependencies and is checked for `wasm32-unknown-unknown`.
-- `sim-view` depends on `egui`, `sim-core`, and `sim-data`; it embeds the ten validated generated packs at compile time and owns only presentation/interaction state.
+- `sim-view` depends on `egui`, `sim-core`, `sim-data` (and `serde_json` for embedded catalog parsing); it embeds eleven validated generated packs and five generated thermodynamic catalogs at compile time and owns only presentation/interaction state.
 - `sim-app` has a native/web binary target (`damalab`, sharing `src/app.rs`)
   and a separate `cdylib` library target for Android (`android_main`). The
   binary does not depend on the Android `cdylib`.
@@ -90,22 +90,27 @@ strings fail deserialization; known units with the wrong dimension fail
 validation. `Quantity::to_si()` returns the finite SI value (or `None` if
 conversion overflows).
 
-## Data-pack schema v8 (`sim-data::schema`)
+## Data-pack schema v10 (`sim-data::schema`)
 
-Schema version: `8`. Schema v1–v7 packs are rejected with an actionable
+Schema version: `10`. Schema v1–v9 packs are rejected with an actionable
 migration message because mandatory provenance/source-model/equilibrium
 fields cannot be invented silently. Schema v5 added the solver-ready
 `equilibrium` block (aqueous + pure solids); schema v6 added pure ideal-gas
 component records; schema v7 added redox-couple metadata, optional reaction
-enthalpies and optional solvent molar heat capacity; schema v8 adds an
-optional `kinetics` block for isothermal mass-action networks. Existing
-generated packs were regenerated at v8.
+enthalpies and optional solvent molar heat capacity; schema v9 added an
+optional `kinetics` block for isothermal mass-action networks; schema v10 adds:
+`activity_model.pitzer` (with `PitzerModelRecord` parameters),
+`Log10KModelRecord::NasaPolynomial` intervals, top-level optional
+`gas_equilibrium` (ideal gas + pure condensed species with NASA-9 Gibbs
+intervals), and optional `model_selection` provenance for automatically
+assembled model slices. Existing generated packs were regenerated at v10.
 
 A pack contains:
 
-- `schema_version`: must be `8`.
+- `schema_version`: must be `10`.
 - `pack`: id, name, version, licence, optional description, `reference_state`
-  (must be 298.15 K and 100 000 Pa), and `origin`.
+  (must be 298.15 K and 100 000 Pa), and `origin`. Schema v10 optional fields:
+  `gas_equilibrium` and `model_selection` are absent from legacy packs.
 - `sources`: each source has id, title, version, licence, accessed date
   (`YYYY-MM-DD`, calendar-validated), `origin`, `reference`, `attribution`,
   optional `upstream_version`, `dataset_id`, `url`, and `notes`.
@@ -131,7 +136,13 @@ A pack contains:
   optional reaction/dissolution enthalpy `EquilibriumValue`s on logK, phase
   and gas records; and optional solvent molar heat capacity. All top-level
   `species` remain aqueous; phases, gases and redox metadata are declared in
-  their own blocks.
+  their own blocks. `species_components` optionally maps an aqueous species id
+  to explicit conservation-component counts, overriding formula-derived
+  composition for balance bookkeeping; the combined M6 lab uses this to keep
+  organic carbon (`CH3COOH`/`CH3COO-`, component `C_org`) separate from
+  inorganic C(+4) while the carbon redox couple is disabled. Component names
+  are conservation identifiers, not new chemical elements; input builders map
+  neutral reagent formulas matching an overridden species to those components.
 
 ### Origin separation
 
@@ -297,7 +308,7 @@ Validation rules include:
 - Both are checked for drift in CI. The Rust validators are authoritative for
   semantic checks.
 
-### Equilibrium and kinetics model data (schema v8)
+### Equilibrium and kinetics model data (schema v9/v10)
 
 The optional `equilibrium` block is validated with the rest of the pack:
 
@@ -408,7 +419,7 @@ completed, owner-approved import records exist under `data/imported/`
   `sha2`; tests use published SHA-256 known-answer vectors.
 - `damalab-cli schema` / `schema import-record` print the JSON Schemas.
 - `damalab-cli validate <pack.toml|pack.json>` parses and validates a data
-  pack (schema v8).
+  pack (schema v10).
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
@@ -416,7 +427,7 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states>
   <import-record> <root-dir> <file-name> <output.json>` requires a valid
   owner-approved import record, verifies the imported files and hashes, parses
-  one data file, builds a generated schema v8 pack with transformation
+  one data file, builds a generated schema v10 pack with transformation
   provenance, validates it, and writes pretty JSON.
 - `damalab-cli decay <scenario.toml|scenario.json> --database <pack.json>`
   runs a decay scenario against the IAEA ground-state generated pack and
@@ -474,7 +485,7 @@ completed, owner-approved import records exist under `data/imported/`
     `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
   - `data/imported/chnosz-v2.3.0-obigt-organic-aq/`: `organic_aq.csv`,
     `LICENSE` (GPL-3), `DESCRIPTION`, `import-record.toml`.
-- Currently generated (validated schema v8 packs):
+- Currently generated (validated schema v10 packs):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
   - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
@@ -485,6 +496,16 @@ completed, owner-approved import records exist under `data/imported/`
     fixed-volume CO2 gas + enthalpy/heat-capacity stage)
   - `data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json` (curated M4
     Fe/O2 redox stage with disabled slow-couple metadata)
+  - `data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json` (combined M6
+    full virtual lab model from the four curated packs plus selected Ca/K/F
+    species and calcite/fluorite phases from the approved `phreeqc.dat` source
+    pack, with `C_org` organic carbon conservation and canonical phreeqc.dat
+    line 212 water autoprotolysis; reproducible via `damalab-cli curate
+    m6-lab`)
+  - `data/generated/catalogs/catalog-{phreeqc,wateq4f,pitzer,nasa-cea,chnosz}.json`
+    (schema v1 per-source thermodynamic catalogs built mechanically from the
+    raw approved datasets/source-faithful packs; reproducible with
+    `damalab-cli catalog build`; embedded in the GUI)
 - The IAEA pack is consumed by M2 decay; the curated aqueous acid/base pack
   is consumed by M3 equilibrium; the M4 Ag/AgCl pack is consumed by the
   precipitation, gas and redox CLI stages and tests; the M4 CO2 gas pack also
@@ -492,32 +513,155 @@ completed, owner-approved import records exist under `data/imported/`
   curation, not direct solver inputs. CHNOSZ raw data is parsed
   directly by M3 curation and retained under `data/imported/`.
 
+## Universal chemistry layer (schema v10)
+
+### Per-source catalogs (`sim-data::catalog`)
+
+`ThermoCatalog` schema version 1 is a separate generated artifact per source:
+`catalog-phreeqc.json`, `catalog-wateq4f.json`, `catalog-pitzer.json`,
+`catalog-nasa-cea.json`, `catalog-chnosz.json`. It stores normalized species,
+signed reaction terms, phase/gas dissolution records, Pitzer parameters,
+element/reference maps, NASA-9 intervals, full source/transformation
+provenance and a `CatalogConversionReport` with every exclusion and reason.
+Catalogs are built mechanically from the source-faithful packs by
+`damalab-cli catalog build phreeqc|nasa|chnosz`; no species list is curated by
+hand. PHREEQC pseudo-elements/redox-uncoupled gas markers (`Hdg`, `Oxg`,
+`Mtg`, `Ntg`, `Sg`, `E`, `Fulvate`, `Humate`), unsupported hydrate formula
+characters and exchange/surface/RATES programs are excluded from solver records
+with report entries (the raw source file and raw records remain untouched).
+NASA CEA charged species and reactant-only records are preserved/reported;
+the neutral gas solver slice currently excludes charged gas species.
+
+### Automatic model builder (`sim-data::model_builder`)
+
+`build_model_from_catalog(catalog, elements, options)` normalizes requested
+symbols against the periodic table and returns an explicit error listing
+available elements when a selection has no approved records. For aqueous
+catalogs it adds implicit H/O water, selects all catalog species whose
+composition is a subset of selected elements, chooses basis species from
+declared primary masters plus O2, filters reactions to the selected closure,
+eliminates electrons using the source O2/H2O reference reaction
+(`SourceFaithfulWithFallback`; `FrozenRedox` omits electron reactions and
+unreachable secondary species), and generates phases/gases whose dissolution
+terms are fully active. Source reactions retain their `log_k`/analytical models
+and source lines; combined electron-eliminated models become analytical logK
+polynomials. Generated packs carry `model_selection` provenance and default to
+Davies or Pitzer based on the catalog (Pitzer parameters filtered to active
+species). For NASA CEA catalogs it builds `gas_equilibrium` species from
+selected elements using the catalog NASA-9 intervals. Resulting packs are
+validated by the normal DataPack validator before return.
+
+### Solver extensions (`sim-core`)
+
+- `ActivityModel` now supports composition-aware `evaluate`, returning
+  `ln gamma_i`, the derivative matrix `d ln gamma_i / d m_j`, ionic strength,
+  and optional water activity/derivatives. Davies uses the existing
+  charge/ionic-strength formula; `PitzerActivity` implements the standard
+  Pitzer binary `B0/B1/B2/C0`, same-sign `theta`, triple `psi`, neutral
+  `lambda/zeta` equations with sourced 298.15 K parameters. Water activity is
+  derived from the Pitzer excess Gibbs function; `Etheta` unsymmetric mixing
+  is not implemented and is stated in the model note. Pitzer is restricted to
+  298.15 K in this release because the source does not state a validated
+  wider range.
+- `sim-core::gas_equilibrium` implements ideal-gas/pure-condensed equilibrium
+  at fixed T and P via element potentials, softmax gas mole fractions,
+  condensed active set and damped Newton; it includes optional charge
+  constraints in the solver API (currently neutral CEA slices are built by the
+  automatic builder). Standard Gibbs energies are evaluated from NASA-9
+  intervals within their stated temperature ranges. It reports residuals,
+  balance checks, iteration/active-set counts and timing Unknown.
+- `Log10KModel::NasaPolynomial` provides piecewise NASA-9 reaction logK
+  evaluation for data packs that need it.
+
+### Molecule pipeline (`sim-data::molecule`)
+
+`analyze_molecule`/`analyze_molecule_with_quantum` implement:
+1. database lookup across supplied catalogs (exact id/name, formula candidates
+   with match kind recorded);
+2. pure-Rust SMILES parser + Joback-Reid group estimation using the MIT
+   `thermo` JOBACK_GROUPS table (embedded in `joback_data.rs` with attribution);
+   outputs ideal-gas formation H/G, Cp polynomial and phase/critical estimates
+   labelled `estimated`, with explicit applicability/warnings that aqueous
+   solvation/pKa/redox/kinetics are not provided;
+3. optional native xTB adapter: probes `xtb` on PATH, and on explicit XYZ input
+   (`quantum`/`molecule --xyz`) runs GFN2-xTB single-point and reports raw
+   total energy only; unavailable in WASM and never run automatically;
+4. explicit `Unknown` with structured reasons when no tier applies.
+
+### Coverage (`sim-data::coverage`)
+
+`generate_coverage_report` emits schema-versioned JSON with per-catalog
+reconciliation/exclusions, all-118-element availability rows (aqueous/gas/
+condensed species counts, thermo-record presence, Joback atom-domain flags),
+selection species counts, optional molecule analysis, tier capability summary
+and caveats. CLI `coverage` and the Universal Lab panel expose it; reports are
+derived, never hand-written.
+
 ## GUI (`sim-view`)
 
 - `install_fonts` installs the bundled DejaVu Sans font.
-- `DamaLabShell` has three tabs: **Equilibrium Lab** (`equilibrium_lab.rs`),
-  **Decay Lab** (`decay_lab.rs`), and **Data Browser** (`browser.rs`). They use
-  embedded generated packs from `packs.rs` (`include_str!` of the committed
-  `data/generated/*/pack.json` files), so native, web, and Android builds need
-  no runtime filesystem or network access.
-- Equilibrium Lab prepares the embedded curated M3 model through
-  `sim_data::prepare_equilibrium_pack`, offers pure-water / 0.001 m HCl / 0.1 m
-  HCl presets and free reagent/amount/water-mass inputs at 25 °C and 1 bar,
-  calls `sim_core::equilibrium::solve_equilibrium`, and displays pH, accuracy,
-  convergence, ionic strength, water activity, species/activity table,
-  residuals, warnings, and model/source assumptions. It does not contain
-  chemistry formulas or constants; acetate is noted as unavailable.
-- Decay Lab builds an `IaeaGroundStateDataset` from the embedded IAEA pack
-  once, offers searchable nuclide selection (limited to 80 shown matches),
-  quick presets computed from the source half-life, atom/time inputs with
-  time-unit selection, and runs the shared `sim-core::decay` solver. Results
-  show a nuclide/atoms/activity table sorted by atom count, warnings, tracked
-  and unmodelled-sink totals, and model/assumption/accuracy details.
-- Data Browser selects any embedded pack, loads/validates it through
-  `sim_data::load_json`, shows pack/source/licence/attribution/transformation
-  metadata and per-kind record counts, and provides a searchable record list.
-- The GUI contains no scientific formulas or data constants; the IAEA adapter
-  (`sim_data::IaeaGroundStateDataset`) and `sim-core::decay` own the model.
+- `DamaLabShell` hosts the menu/tab navigation: **Universal Lab** (default),
+  **Lab / Bench**, **Equilibrium Lab**, **Decay Lab**, **Experiments**,
+  **Periodic table & isotopes**, **Data Browser**, **Add-ons**, **Settings**,
+  and **3D view (later)**. It embeds generated packs/catalogs from `packs.rs`
+  (`include_str!` of committed generated JSON files), so native/web/Android
+  builds need no runtime filesystem or network access.
+- **Universal Lab** (`universal.rs`) selects a per-source catalog and
+  elements, builds an automatic model, and renders **interactive 2D models
+  inline** using the shared `vessel.rs` renderers: aqueous models embed the
+  full Bench vessel controls/phase summary; NASA CEA models show a 2D
+  gas/condensed chamber with species-coloured animated particles, condensed
+  deposit layers, live T/P sliders and drag-to-heat. The 2D drawings are
+  schematic; values come only from the solvers.
+- **Bench** (`bench.rs`) is one persistent full virtual lab backed by the
+  combined embedded pack `damalab-m6-lab-aqueous-davies-25c` (M3 aqueous +
+  M4 AgCl + M4 CO2 gas/heat + M4 Fe/O2 redox + selected Ca/K/F species and
+  calcite/fluorite phases from approved `phreeqc.dat`; quick formulas include
+  Ca(OH)2, KOH and HF):
+  - free-form reagent dosing by amount (mol) or concentration (mol/L × dose
+    volume mL), arbitrary recipe combinations, water mass, gas headspace
+    volume, initial CO2/O2 gas amounts, heat mode, stirrer and heater/setpoint
+    controls; no experiment model switch is required;
+  - shared `vessel.rs` 2D drawing with four vessel styles (beaker,
+    Erlenmeyer flask, test tube, round-bottom flask), illustrative
+    pH-coloured liquid, computed solid layer/particles, computed headspace
+    gas/bubbles, stir bar/vortex animation and heater glow (all
+    schematic/illustrative, explicitly labelled); interactive stirrer RPM and
+    heater setpoint, solid-phase dosing and extra gas components;
+  - pH, thermometer, gas-pressure, solid and heat probe buttons; clicking
+    opens the shared **Accuracy inspector** (`inspector.rs`) showing label,
+    value, method, assumptions, sources and warnings;
+  - filterable species table (molality, gamma, activity, amount, residuals),
+    history graph (pH/estimated temperature/solid/gas vs observation step with
+    timing Unknown), and explicit heat-unavailable reasons where data are
+    incomplete.
+  - Automatically assembled Davies models allow heating over a declared
+    estimated 273.15–373.15 K range; legacy curated packs and Pitzer models
+    remain 298.15 K-only and return an explicit range error. Stirrer RPM is
+    display/record only (equilibrium assumes complete mixing); concentration
+    dosing does not add delivered solvent volume to water mass.
+  - Coverage is finite: `build_aqueous_input_for_pack` validates additions
+    against the pack's supported components and the approved carbon reagent
+    set, returning explicit errors for unsupported elements (e.g. S) or
+    carbon compounds (e.g. glucose) rather than inventing data or silently
+    mis-mapping oxidation pools. Arbitrary-formula input is not universal
+    substance availability.
+- **Experiments** (`experiments.rs`) loads optional guided recipes into the
+  same full lab (AgCl, acetic-acid/NaOH, CO2 gas+heat, Fe/O2 redox) and
+  provides a Co-60 Decay Lab shortcut; **Periodic table & isotopes** (`periodic_table.rs`)
+  draws a conventional periodic-table grid using symbols/layout and lists
+  ground-state isotopes from the embedded IAEA pack; Settings toggles
+  illustrative effects; Add-ons is an M7 placeholder and 3D view is marked
+  coming later.
+- **Equilibrium Lab** (`equilibrium_lab.rs`) keeps the M3 aqueous acid/base
+  presets and species/activity/residual display.
+- **Decay Lab** (`decay_lab.rs`) keeps the M2 Bateman solver UI and
+  adds a cached parent-nuclide atoms-vs-time graph computed once per run.
+- **Data Browser** (`browser.rs`) loads/validates any embedded pack and shows
+  pack/provenance metadata, counts and searchable records including phases,
+  gases, redox couples, heat capacity and kinetics records.
+- Headless egui rendering tests exercise the default Bench and every menu
+  view; native/web/Android code paths share the same `DamaLabShell`.
 
 ## Decay engine (M2, `sim-core::decay`)
 
@@ -657,7 +801,7 @@ completed, owner-approved import records exist under `data/imported/`
   charge balance (`<=1e-9 mol e` absolute) are checked; violations return a
   `Conservation` error. Every solution reports integration statistics,
   conservation residuals and propagated accuracy.
-- Kinetics data are provided by the schema v8 `kinetics` block via
+- Kinetics data are provided by the schema v9/v10 `kinetics` block via
   `sim_data::prepare_kinetics_pack`; no production kinetic dataset is
   imported yet. Approved PHREEQC `RATES` programs are executable Basic scripts
   and were not reinterpreted as structured rate laws. M5 verification uses
@@ -673,7 +817,7 @@ completed, owner-approved import records exist under `data/imported/`
   stiffness-limit error, conservation-check rejection, stable/zero time, mode
   mapping).
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
-  answers/format, schema v8 pack validation (provenance, origin separation,
+  answers/format, schema v10 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
@@ -713,11 +857,18 @@ completed, owner-approved import records exist under `data/imported/`
   the Bateman solution, charged-species conservation, invalid inputs and
   conservation failure detection. `sim-cli/tests/m5_reference.rs` repeats
   first-order, second-order, Arrhenius and stiff analytic checks through the
-  scenario layer; `sim-data/tests/kinetics.rs` covers schema v8 validation
+  scenario layer; `sim-data/tests/kinetics.rs` covers schema v10 validation
   and preparation (units, orders, sources, references, imports); `cli.rs`
   checks the `kinetics` command report and missing-model error.
-- `sim-view`: all ten embedded packs load/validate; embedded IAEA Decay Lab
-  Co-60 half-life and Equilibrium Lab pure-water/HCl/acetic-acid computation.
+- `sim-view`: all eleven embedded packs load/validate; embedded IAEA Decay Lab
+  Co-60 half-life and Equilibrium Lab pure-water/HCl/acetic-acid computation;
+  M6 full-lab recipe and mixed-chemistry snapshots (AgCl, titration, CO2
+  gas/heat, Fe/O2, Ca(OH)2/KOH/HF, calcite/fluorite, combined
+  organic/inorganic carbon + precipitation + gas), organic `C_org`
+  conservation, unsupported-formula rejection, concentration dose, heater
+  range error,
+  periodic-table/isotope extraction, combined-pack reproducibility, and
+  headless egui rendering of Bench plus all menu views.
 - `sim-cli`: schema command output, v7 validation/v1 rejection, offline file
   verification success/tamper/missing/path traversal/symlink escape/missing
   licence role, dataset conversion/curation reproducibility, real IAEA Co-60
@@ -782,10 +933,10 @@ completed, owner-approved import records exist under `data/imported/`
   298.15 K / 1 bar with the limits above; interactive M4 bench controls are
   part of the M6 UI. M5 schemas/solver/CLI are implemented with synthetic
   analytic verification only; production sourced kinetic rate data remain
-  gated and no PHREEQC RATES script was reinterpreted. The full 2D
-  bench/experiment UI (M6),
-  and data packs/scripting (M7) are not implemented. The current GUI is the
-  Equilibrium Lab, Decay Lab, and Data Browser only.
+  gated and no PHREEQC RATES script was reinterpreted. M6 2D bench, guided
+  experiments, periodic table/isotopes, panels and accuracy inspector are
+  implemented in the shared shell; add-ons/data packs/scripting (M7),
+  benchmarks/release (M8), a Kinetics Lab and 3D view remain future work.
 - `sim-core` quantity newtypes still derive `Default`/manual defaults that can
   bypass constructor invariants (e.g. `Temperature::default()` is 0 K);
   revisit when state types are designed.

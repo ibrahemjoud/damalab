@@ -23,11 +23,33 @@
         }
       ]
     },
+    "gas_equilibrium": {
+      "description": "Optional solver-ready ideal gas / pure condensed equilibrium model\n(schema v10, derived from NASA CEA or similar data).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GasEquilibriumModel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "kinetics": {
       "description": "Optional solver-ready kinetics model (schema v8).",
       "anyOf": [
         {
           "$ref": "#/$defs/KineticsModel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "model_selection": {
+      "description": "Optional provenance of an automatically generated model slice\n(schema v10).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ModelSelectionRecord"
         },
         {
           "type": "null"
@@ -152,6 +174,24 @@
             "kind",
             "debye_huckel_a",
             "ionic_strength_warning_threshold"
+          ]
+        },
+        {
+          "description": "Pitzer specific-ion-interaction model.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pitzer"
+            },
+            "model": {
+              "description": "Sourced Pitzer parameter set.",
+              "$ref": "#/$defs/PitzerModelRecord"
+            }
+          },
+          "required": [
+            "kind",
+            "model"
           ]
         }
       ]
@@ -501,6 +541,18 @@
           "description": "Solvent species identifier (must be an aqueous species in `species`).",
           "type": "string"
         },
+        "species_components": {
+          "description": "Optional component-count overrides keyed by aqueous species id.\n\nAn override replaces the formula-derived element composition for\nconservation/balance bookkeeping. It is used when distinct oxidation-\nstate pools (for example organic carbon versus inorganic carbon) must\nbe conserved separately because the corresponding redox couple is\ndisabled. Component names are conservation-component identifiers, not\nnew chemical elements.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          }
+        },
         "standard_state_note": {
           "description": "Standard-state and convention note shown in reports.",
           "type": "string"
@@ -717,6 +769,154 @@
         "temperature_range",
         "source",
         "accuracy"
+      ]
+    },
+    "GasCondensedSpeciesRecord": {
+      "description": "One ideal-gas or pure-condensed species in a gas equilibrium model.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "charge": {
+          "description": "Charge in elementary-charge units.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "composition": {
+          "description": "Element counts per formula unit.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "formula": {
+          "description": "Elemental formula without charge.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable species identifier.",
+          "type": "string"
+        },
+        "intervals": {
+          "description": "NASA-style standard Gibbs polynomial intervals.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GasThermoIntervalRecord"
+          }
+        },
+        "name": {
+          "description": "Human-readable name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "description": "Species phase (`gas`, `liquid` or `solid`).",
+          "$ref": "#/$defs/Phase"
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "formula",
+        "charge",
+        "phase",
+        "composition",
+        "intervals",
+        "source",
+        "accuracy"
+      ]
+    },
+    "GasEquilibriumModel": {
+      "description": "Solver-ready ideal-gas and pure-condensed equilibrium model (schema v10).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable model identifier.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "species": {
+          "description": "Gas and pure-condensed species.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GasCondensedSpeciesRecord"
+          }
+        },
+        "standard_state_note": {
+          "description": "Standard-state note.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "species",
+        "standard_state_note"
+      ]
+    },
+    "GasThermoIntervalRecord": {
+      "description": "One temperature interval for a NASA-style standard Gibbs polynomial.",
+      "type": "object",
+      "properties": {
+        "coefficients": {
+          "description": "Nine NASA coefficients (a1..a7, b1, b2).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "temperature_high_k": {
+          "description": "Inclusive upper temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_low_k": {
+          "description": "Inclusive lower temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "temperature_low_k",
+        "temperature_high_k",
+        "coefficients"
       ]
     },
     "IaeaDecayMode": {
@@ -1004,7 +1204,114 @@
             "kind",
             "coefficients"
           ]
+        },
+        {
+          "description": "NASA CEA / NASA-9 piecewise polynomial standard Gibbs function for a\nreaction. Each interval stores the net stoichiometric combination of\nthe nine NASA coefficients (product positive) and evaluates\n`log10 K = -Delta(G/RT)/ln(10)`.",
+          "type": "object",
+          "properties": {
+            "intervals": {
+              "description": "Temperature intervals in ascending order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Log10KNasaInterval"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "nasa_polynomial"
+            }
+          },
+          "required": [
+            "kind",
+            "intervals"
+          ]
         }
+      ]
+    },
+    "Log10KNasaInterval": {
+      "description": "One piecewise NASA-polynomial interval for a reaction logK model.",
+      "type": "object",
+      "properties": {
+        "coefficients": {
+          "description": "Net reaction NASA coefficients in source order (a1..a7, b1, b2).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "temperature_high_k": {
+          "description": "Inclusive upper valid temperature in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_low_k": {
+          "description": "Inclusive lower valid temperature in kelvin.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "temperature_low_k",
+        "temperature_high_k",
+        "coefficients"
+      ]
+    },
+    "ModelSelectionRecord": {
+      "description": "Model-generation provenance for an automatically assembled model slice.",
+      "type": "object",
+      "properties": {
+        "activity_model": {
+          "description": "Activity-model description.",
+          "type": "string"
+        },
+        "catalog_id": {
+          "description": "Source catalog identifier.",
+          "type": "string"
+        },
+        "catalog_version": {
+          "description": "Source catalog version.",
+          "type": "string"
+        },
+        "mode": {
+          "description": "Model mode (`aqueous` or `gas_condensed`).",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "omitted_records": {
+          "description": "Number of catalog records excluded with documented reasons.",
+          "type": "integer",
+          "format": "uint",
+          "default": 0,
+          "minimum": 0
+        },
+        "redox_policy": {
+          "description": "Redox policy description.",
+          "type": "string"
+        },
+        "selected_elements": {
+          "description": "Selected element symbols.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "catalog_id",
+        "catalog_version",
+        "selected_elements",
+        "mode",
+        "redox_policy",
+        "activity_model"
       ]
     },
     "NasaElement": {
@@ -1364,6 +1671,108 @@
           "type": "string",
           "const": "surface"
         }
+      ]
+    },
+    "PitzerModelRecord": {
+      "description": "Complete Pitzer activity-model parameter set.",
+      "type": "object",
+      "properties": {
+        "a_phi": {
+          "description": "Pitzer Debye-Huckel parameter `A_phi` with provenance.",
+          "$ref": "#/$defs/EquilibriumValue"
+        },
+        "b": {
+          "description": "Pitzer universal parameter `b` with provenance.",
+          "$ref": "#/$defs/EquilibriumValue"
+        },
+        "ionic_strength_warning_threshold": {
+          "description": "Ionic-strength warning threshold in mol/kg, when supplied.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "description": "Optional model note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parameters": {
+          "description": "Interaction parameter records.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PitzerParameterRecord"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "a_phi",
+        "b"
+      ]
+    },
+    "PitzerParameterRecord": {
+      "description": "One Pitzer specific-ion-interaction parameter record.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "components": {
+          "description": "Species identifiers in source order (two or three components).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "description": "Parameter kind (`b0`, `b1`, `b2`, `c0`, `theta`, `lambda`, `psi`, `zeta`).",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line number.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "values": {
+          "description": "Source parameter coefficients (temperature-dependence coefficients as\nsupplied; only the 298.15 K value is currently validated for use).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "components",
+        "values",
+        "source",
+        "accuracy"
       ]
     },
     "Quantity": {

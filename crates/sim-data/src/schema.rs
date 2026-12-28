@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 8;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 10;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -61,6 +61,14 @@ pub struct DataPack {
     /// Optional solver-ready kinetics model (schema v8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinetics: Option<KineticsModel>,
+    /// Optional solver-ready ideal gas / pure condensed equilibrium model
+    /// (schema v10, derived from NASA CEA or similar data).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gas_equilibrium: Option<GasEquilibriumModel>,
+    /// Optional provenance of an automatically generated model slice
+    /// (schema v10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_selection: Option<ModelSelectionRecord>,
 }
 
 /// Where the contents of a pack or source came from.
@@ -569,6 +577,26 @@ pub enum Log10KModelRecord {
         /// Coefficients `A1..An` in source order (1 to 6 values).
         coefficients: Vec<f64>,
     },
+    /// NASA CEA / NASA-9 piecewise polynomial standard Gibbs function for a
+    /// reaction. Each interval stores the net stoichiometric combination of
+    /// the nine NASA coefficients (product positive) and evaluates
+    /// `log10 K = -Delta(G/RT)/ln(10)`.
+    NasaPolynomial {
+        /// Temperature intervals in ascending order.
+        intervals: Vec<Log10KNasaInterval>,
+    },
+}
+
+/// One piecewise NASA-polynomial interval for a reaction logK model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Log10KNasaInterval {
+    /// Inclusive lower valid temperature in kelvin.
+    pub temperature_low_k: f64,
+    /// Inclusive upper valid temperature in kelvin.
+    pub temperature_high_k: f64,
+    /// Net reaction NASA coefficients in source order (a1..a7, b1, b2).
+    pub coefficients: Vec<f64>,
 }
 
 impl Log10KModelRecord {
@@ -604,6 +632,41 @@ impl Log10KModelRecord {
                 }
                 Ok(())
             }
+            Self::NasaPolynomial { intervals } => {
+                if intervals.is_empty() {
+                    return Err(
+                        "NASA polynomial log10 K model requires at least one interval".to_owned(),
+                    );
+                }
+                let mut previous_high: Option<f64> = None;
+                for (index, interval) in intervals.iter().enumerate() {
+                    if !interval.temperature_low_k.is_finite()
+                        || !interval.temperature_high_k.is_finite()
+                        || interval.temperature_low_k <= 0.0
+                        || interval.temperature_high_k < interval.temperature_low_k
+                    {
+                        return Err(format!(
+                            "NASA polynomial interval {index} has invalid temperature bounds"
+                        ));
+                    }
+                    if interval.coefficients.len() != 9
+                        || interval.coefficients.iter().any(|value| !value.is_finite())
+                    {
+                        return Err(format!(
+                            "NASA polynomial interval {index} requires nine finite coefficients"
+                        ));
+                    }
+                    if let Some(high) = previous_high
+                        && interval.temperature_low_k < high - 1.0e-9
+                    {
+                        return Err(format!(
+                            "NASA polynomial intervals overlap at interval {index}"
+                        ));
+                    }
+                    previous_high = Some(interval.temperature_high_k);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -632,6 +695,45 @@ impl Log10KModelRecord {
                     + c(3) * temperature_k.log10()
                     + c(4) / (temperature_k * temperature_k)
                     + c(5) * temperature_k * temperature_k
+            }
+            Self::NasaPolynomial { intervals } => {
+                let interval = intervals.iter().find(|interval| {
+                    temperature_k >= interval.temperature_low_k - 1.0e-9
+                        && temperature_k <= interval.temperature_high_k + 1.0e-9
+                })?;
+                let coefficients = &interval.coefficients;
+                if coefficients.len() != 9 {
+                    return None;
+                }
+                let (a1, a2, a3, a4, a5, a6, a7, b1, b2) = (
+                    coefficients[0],
+                    coefficients[1],
+                    coefficients[2],
+                    coefficients[3],
+                    coefficients[4],
+                    coefficients[5],
+                    coefficients[6],
+                    coefficients[7],
+                    coefficients[8],
+                );
+                let t = temperature_k;
+                let h_over_rt = -a1 / (t * t)
+                    + a2 * t.ln() / t
+                    + a3
+                    + a4 * t / 2.0
+                    + a5 * t * t / 3.0
+                    + a6 * t * t * t / 4.0
+                    + a7 * t * t * t * t / 5.0
+                    + b1 / t;
+                let s_over_r = -a1 / (2.0 * t * t) - a2 / t
+                    + a3 * t.ln()
+                    + a4 * t
+                    + a5 * t * t / 2.0
+                    + a6 * t * t * t / 3.0
+                    + a7 * t * t * t * t / 4.0
+                    + b2;
+                let g_over_rt = h_over_rt - s_over_r;
+                -g_over_rt / std::f64::consts::LN_10
             }
         };
         value.is_finite().then_some(value)
@@ -667,6 +769,48 @@ pub struct EquilibriumLogKRecord {
     pub reaction_enthalpy: Option<EquilibriumValue>,
 }
 
+/// One Pitzer specific-ion-interaction parameter record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PitzerParameterRecord {
+    /// Parameter kind (`b0`, `b1`, `b2`, `c0`, `theta`, `lambda`, `psi`, `zeta`).
+    pub kind: String,
+    /// Species identifiers in source order (two or three components).
+    pub components: Vec<String>,
+    /// Source parameter coefficients (temperature-dependence coefficients as
+    /// supplied; only the 298.15 K value is currently validated for use).
+    pub values: Vec<f64>,
+    /// Declared source identifier.
+    pub source: String,
+    /// Optional one-based source line number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_line: Option<u32>,
+    /// Accuracy label.
+    pub accuracy: AccuracyLabel,
+    /// Optional note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Complete Pitzer activity-model parameter set.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PitzerModelRecord {
+    /// Pitzer Debye-Huckel parameter `A_phi` with provenance.
+    pub a_phi: EquilibriumValue,
+    /// Pitzer universal parameter `b` with provenance.
+    pub b: EquilibriumValue,
+    /// Ionic-strength warning threshold in mol/kg, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ionic_strength_warning_threshold: Option<EquilibriumValue>,
+    /// Interaction parameter records.
+    #[serde(default)]
+    pub parameters: Vec<PitzerParameterRecord>,
+    /// Optional model note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// Aqueous activity-coefficient model and its sourced parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -681,6 +825,11 @@ pub enum ActivityModelRecord {
         /// Optional model note.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         note: Option<String>,
+    },
+    /// Pitzer specific-ion-interaction model.
+    Pitzer {
+        /// Sourced Pitzer parameter set.
+        model: PitzerModelRecord,
     },
 }
 
@@ -814,6 +963,89 @@ pub struct EquilibriumRedoxCoupleRecord {
     pub note: Option<String>,
 }
 
+/// Model-generation provenance for an automatically assembled model slice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelSelectionRecord {
+    /// Source catalog identifier.
+    pub catalog_id: String,
+    /// Source catalog version.
+    pub catalog_version: String,
+    /// Selected element symbols.
+    pub selected_elements: Vec<String>,
+    /// Model mode (`aqueous` or `gas_condensed`).
+    pub mode: String,
+    /// Redox policy description.
+    pub redox_policy: String,
+    /// Activity-model description.
+    pub activity_model: String,
+    /// Number of catalog records excluded with documented reasons.
+    #[serde(default)]
+    pub omitted_records: usize,
+    /// Optional note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// One temperature interval for a NASA-style standard Gibbs polynomial.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GasThermoIntervalRecord {
+    /// Inclusive lower temperature bound in kelvin.
+    pub temperature_low_k: f64,
+    /// Inclusive upper temperature bound in kelvin.
+    pub temperature_high_k: f64,
+    /// Nine NASA coefficients (a1..a7, b1, b2).
+    pub coefficients: Vec<f64>,
+}
+
+/// One ideal-gas or pure-condensed species in a gas equilibrium model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GasCondensedSpeciesRecord {
+    /// Stable species identifier.
+    pub id: String,
+    /// Human-readable name.
+    pub name: String,
+    /// Elemental formula without charge.
+    pub formula: String,
+    /// Charge in elementary-charge units.
+    pub charge: i32,
+    /// Species phase (`gas`, `liquid` or `solid`).
+    pub phase: Phase,
+    /// Element counts per formula unit.
+    pub composition: BTreeMap<String, u32>,
+    /// NASA-style standard Gibbs polynomial intervals.
+    pub intervals: Vec<GasThermoIntervalRecord>,
+    /// Declared source identifier.
+    pub source: String,
+    /// Optional one-based source line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_line: Option<u32>,
+    /// Accuracy label.
+    pub accuracy: AccuracyLabel,
+    /// Optional note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// Solver-ready ideal-gas and pure-condensed equilibrium model (schema v10).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GasEquilibriumModel {
+    /// Stable model identifier.
+    pub id: String,
+    /// Human-readable name.
+    pub name: String,
+    /// Gas and pure-condensed species.
+    pub species: Vec<GasCondensedSpeciesRecord>,
+    /// Standard-state note.
+    pub standard_state_note: String,
+    /// Optional explanatory note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// Solver-ready aqueous equilibrium block (schema v7 and later packs).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -847,6 +1079,16 @@ pub struct EquilibriumModel {
     /// provenance; used for heat-loss/adiabatic temperature estimates.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solvent_heat_capacity: Option<EquilibriumValue>,
+    /// Optional component-count overrides keyed by aqueous species id.
+    ///
+    /// An override replaces the formula-derived element composition for
+    /// conservation/balance bookkeeping. It is used when distinct oxidation-
+    /// state pools (for example organic carbon versus inorganic carbon) must
+    /// be conserved separately because the corresponding redox couple is
+    /// disabled. Component names are conservation-component identifiers, not
+    /// new chemical elements.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub species_components: BTreeMap<String, BTreeMap<String, u32>>,
     /// Standard-state and convention note shown in reports.
     pub standard_state_note: String,
     /// Optional explanatory note.

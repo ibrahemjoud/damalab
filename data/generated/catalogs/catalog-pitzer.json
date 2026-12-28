@@ -1,0 +1,7798 @@
+{
+  "schema_version": 1,
+  "catalog": {
+    "id": "catalog-usgs-phreeqc-3.8.6-17100-pitzer-dat",
+    "name": "PHREEQC catalog usgs-phreeqc-3.8.6-17100-pitzer-dat",
+    "version": "1",
+    "licence": "GPL-3.0-or-later",
+    "kind": "aqueous_phreeqc",
+    "source_pack_id": "usgs-phreeqc-3.8.6-17100-pitzer-dat",
+    "description": "Full mechanical conversion of approved PHREEQC solution species, phases, gases and Pitzer parameters. RATES/exchange/surface records are preserved in the raw source pack and excluded from solver records with reported reasons."
+  },
+  "sources": [
+    {
+      "id": "usgs-phreeqc-3.8.6-17100",
+      "title": "Imported dataset usgs-phreeqc-3.8.6-17100",
+      "version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "licence": "USGS User Rights Notice",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "Parkhurst, D.L., and Appelo, C.A.J., 2013, Description of input and examples for PHREEQC version 3--A computer program for speciation, batch-reaction, one-dimensional transport, and inverse geochemical calculations: U.S. Geological Survey Techniques and Methods, book 6, chap. A43, 497 p. | Appelo and Postma, 2005, Geochemistry, Groundwater and Pollution (cited in phreeqc.dat and wateq4f.dat file comments). | Archer and Nordstrom, 2002, revised arsenic data (cited in wateq4f.dat file header); further source-specific references are retained in the unmodified database file comments.",
+      "attribution": "Users must appropriately acknowledge the authors and the USGS in publications or products that include this software/data in whole or in part; retain the USGS User Rights Notice (NOTICE).",
+      "upstream_version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "dataset_id": "usgs-phreeqc-3.8.6-17100",
+      "url": "https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz",
+      "notes": "Import record: data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml"
+    }
+  ],
+  "transformations": [
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "pitzer.dat",
+      "input_sha256": "06ab2debc0cdb333598118df953165499c2f762a79de5f2df55dec6b78b02589",
+      "method": "DamaLab sim-data PHREEQC database parser v1",
+      "reason": "Convert approved raw imported file into validated source-faithful model records; numeric values are copied from source text and the raw file is retained for audit.",
+      "original_retained": true
+    }
+  ],
+  "species": [
+    {
+      "id": "B(OH)3",
+      "name": "B(OH)3",
+      "formula": "B(OH)3",
+      "charge": 0,
+      "phase": "aqueous",
+      "composition": {
+        "B": 1,
+        "H": 3,
+        "O": 3
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 7,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for B (source line 7)."
+    },
+    {
+      "id": "B(OH)4-",
+      "name": "B(OH)4-",
+      "formula": "B(OH)4",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "B": 1,
+        "H": 4,
+        "O": 4
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 162,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `B(OH)4-` defined at source line 162."
+    },
+    {
+      "id": "B3O3(OH)4-",
+      "name": "B3O3(OH)4-",
+      "formula": "B3O3(OH)4",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "B": 3,
+        "H": 4,
+        "O": 7
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 165,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `B3O3(OH)4-` defined at source line 165."
+    },
+    {
+      "id": "B4O5(OH)4-2",
+      "name": "B4O5(OH)4-2",
+      "formula": "B4O5(OH)4",
+      "charge": -2,
+      "phase": "aqueous",
+      "composition": {
+        "B": 4,
+        "H": 4,
+        "O": 9
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 168,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `B4O5(OH)4-2` defined at source line 168."
+    },
+    {
+      "id": "Ba+2",
+      "name": "Ba+2",
+      "formula": "Ba",
+      "charge": 2,
+      "phase": "aqueous",
+      "composition": {
+        "Ba": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 8,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Ba (source line 8)."
+    },
+    {
+      "id": "Br-",
+      "name": "Br-",
+      "formula": "Br",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "Br": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 9,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Br (source line 9)."
+    },
+    {
+      "id": "CO2",
+      "name": "CO2",
+      "formula": "CO2",
+      "charge": 0,
+      "phase": "aqueous",
+      "composition": {
+        "C": 1,
+        "O": 2
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 139,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `CO2` defined at source line 139."
+    },
+    {
+      "id": "CO3-2",
+      "name": "CO3-2",
+      "formula": "CO3",
+      "charge": -2,
+      "phase": "aqueous",
+      "composition": {
+        "C": 1,
+        "O": 3
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 11,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for C(4) (source line 11)."
+    },
+    {
+      "id": "Ca+2",
+      "name": "Ca+2",
+      "formula": "Ca",
+      "charge": 2,
+      "phase": "aqueous",
+      "composition": {
+        "Ca": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 12,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Ca (source line 12)."
+    },
+    {
+      "id": "CaB(OH)4+",
+      "name": "CaB(OH)4+",
+      "formula": "CaB(OH)4",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "B": 1,
+        "Ca": 1,
+        "H": 4,
+        "O": 4
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 171,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `CaB(OH)4+` defined at source line 171."
+    },
+    {
+      "id": "Cl-",
+      "name": "Cl-",
+      "formula": "Cl",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "Cl": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 13,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Cl (source line 13)."
+    },
+    {
+      "id": "Fe+2",
+      "name": "Fe+2",
+      "formula": "Fe",
+      "charge": 2,
+      "phase": "aqueous",
+      "composition": {
+        "Fe": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 15,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Fe (source line 15)."
+    },
+    {
+      "id": "H+",
+      "name": "H+",
+      "formula": "H",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "H": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 17,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for H(1) (source line 17)."
+    },
+    {
+      "id": "H2O",
+      "name": "H2O",
+      "formula": "H2O",
+      "charge": 0,
+      "phase": "aqueous",
+      "composition": {
+        "H": 2,
+        "O": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 24,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for O(-2) (source line 24)."
+    },
+    {
+      "id": "H2SiO4-2",
+      "name": "H2SiO4-2",
+      "formula": "H2SiO4",
+      "charge": -2,
+      "phase": "aqueous",
+      "composition": {
+        "H": 2,
+        "O": 4,
+        "Si": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 196,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `H2SiO4-2` defined at source line 196."
+    },
+    {
+      "id": "H3SiO4-",
+      "name": "H3SiO4-",
+      "formula": "H3SiO4",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "H": 3,
+        "O": 4,
+        "Si": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 192,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `H3SiO4-` defined at source line 192."
+    },
+    {
+      "id": "H4SiO4",
+      "name": "H4SiO4",
+      "formula": "H4SiO4",
+      "charge": 0,
+      "phase": "aqueous",
+      "composition": {
+        "H": 4,
+        "O": 4,
+        "Si": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 27,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Si (source line 27)."
+    },
+    {
+      "id": "HCO3-",
+      "name": "HCO3-",
+      "formula": "HCO3",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "C": 1,
+        "H": 1,
+        "O": 3
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 133,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `HCO3-` defined at source line 133."
+    },
+    {
+      "id": "HSO4-",
+      "name": "HSO4-",
+      "formula": "HSO4",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "H": 1,
+        "O": 4,
+        "S": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 146,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `HSO4-` defined at source line 146."
+    },
+    {
+      "id": "K+",
+      "name": "K+",
+      "formula": "K",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "K": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 18,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for K (source line 18)."
+    },
+    {
+      "id": "Li+",
+      "name": "Li+",
+      "formula": "Li",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "Li": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 19,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Li (source line 19)."
+    },
+    {
+      "id": "Mg+2",
+      "name": "Mg+2",
+      "formula": "Mg",
+      "charge": 2,
+      "phase": "aqueous",
+      "composition": {
+        "Mg": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 20,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Mg (source line 20)."
+    },
+    {
+      "id": "MgB(OH)4+",
+      "name": "MgB(OH)4+",
+      "formula": "MgB(OH)4",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "B": 1,
+        "H": 4,
+        "Mg": 1,
+        "O": 4
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 174,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `MgB(OH)4+` defined at source line 174."
+    },
+    {
+      "id": "MgCO3",
+      "name": "MgCO3",
+      "formula": "MgCO3",
+      "charge": 0,
+      "phase": "aqueous",
+      "composition": {
+        "C": 1,
+        "Mg": 1,
+        "O": 3
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 186,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `MgCO3` defined at source line 186."
+    },
+    {
+      "id": "MgOH+",
+      "name": "MgOH+",
+      "formula": "MgOH",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "H": 1,
+        "Mg": 1,
+        "O": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 183,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `MgOH+` defined at source line 183."
+    },
+    {
+      "id": "Mn+2",
+      "name": "Mn+2",
+      "formula": "Mn",
+      "charge": 2,
+      "phase": "aqueous",
+      "composition": {
+        "Mn": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 21,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Mn (source line 21)."
+    },
+    {
+      "id": "Na+",
+      "name": "Na+",
+      "formula": "Na",
+      "charge": 1,
+      "phase": "aqueous",
+      "composition": {
+        "Na": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 22,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Na (source line 22)."
+    },
+    {
+      "id": "OH-",
+      "name": "OH-",
+      "formula": "OH",
+      "charge": -1,
+      "phase": "aqueous",
+      "composition": {
+        "H": 1,
+        "O": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 128,
+      "accuracy": "unknown",
+      "note": "PHREEQC solution species `OH-` defined at source line 128."
+    },
+    {
+      "id": "SO4-2",
+      "name": "SO4-2",
+      "formula": "SO4",
+      "charge": -2,
+      "phase": "aqueous",
+      "composition": {
+        "O": 4,
+        "S": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 26,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for S(6) (source line 26)."
+    },
+    {
+      "id": "Sr+2",
+      "name": "Sr+2",
+      "formula": "Sr",
+      "charge": 2,
+      "phase": "aqueous",
+      "composition": {
+        "Sr": 1
+      },
+      "is_electron": false,
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 28,
+      "accuracy": "unknown",
+      "note": "PHREEQC master species for Sr (source line 28)."
+    }
+  ],
+  "reactions": [
+    {
+      "id": "phreeqc_rxn_128",
+      "name": "OH-",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": -1.0
+        },
+        {
+          "species": "OH-",
+          "coefficient": 1.0
+        }
+      ],
+      "defined_species": "OH-",
+      "log_k": {
+        "reaction": "phreeqc_rxn_128",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            293.29227,
+            0.1360833,
+            -10576.913,
+            -123.73158,
+            0.0,
+            -0.00006996455
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 128,
+        "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 56358.927339,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 128 via delta H = R T^2 ln(10) d(log10 K)/dT for `H2O = OH- + H+`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 56358.927339,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 128 via delta H = R T^2 ln(10) d(log10 K)/dT for `H2O = OH- + H+`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 128,
+      "accuracy": "unknown",
+      "note": "Source reaction: `H2O = OH- + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_133",
+      "name": "HCO3-",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": -1.0
+        },
+        {
+          "species": "HCO3-",
+          "coefficient": 1.0
+        }
+      ],
+      "defined_species": "HCO3-",
+      "log_k": {
+        "reaction": "phreeqc_rxn_133",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            107.8975,
+            0.03252849,
+            -5151.79,
+            -38.92561,
+            563713.9
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 133,
+        "note": "Selected source -analytic expression [107.8975 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -3.561,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 133: -delta_h -3.561 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + H+ = HCO3-`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -3.561,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 133: -delta_h -3.561 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + H+ = HCO3-`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 133,
+      "accuracy": "unknown",
+      "note": "Source reaction: `CO3-2 + H+ = HCO3-`"
+    },
+    {
+      "id": "phreeqc_rxn_139",
+      "name": "CO2",
+      "terms": [
+        {
+          "species": "CO2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "CO3-2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": -2.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "defined_species": "CO2",
+      "log_k": {
+        "reaction": "phreeqc_rxn_139",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            464.1965,
+            0.09344813,
+            -26986.16,
+            -165.75951,
+            2248628.9
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 139,
+        "note": "Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -5.738,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 139: -delta_h -5.738 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + 2 H+ = CO2 + H2O`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -5.738,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 139: -delta_h -5.738 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + 2 H+ = CO2 + H2O`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 139,
+      "accuracy": "unknown",
+      "note": "Source reaction: `CO3-2 + 2 H+ = CO2 + H2O`"
+    },
+    {
+      "id": "phreeqc_rxn_146",
+      "name": "HSO4-",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": -1.0
+        },
+        {
+          "species": "HSO4-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": -1.0
+        }
+      ],
+      "defined_species": "HSO4-",
+      "log_k": {
+        "reaction": "phreeqc_rxn_146",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -56.889,
+            0.006473,
+            2307.9,
+            19.8858
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 146,
+        "note": "Selected source -analytic expression [-56.889 0.006473 2307.9 19.8858] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 3.85,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 146: -delta_h 3.85 kcal retained as reaction enthalpy at 298.15 K for `SO4-2 + H+ = HSO4-`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 3.85,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 146: -delta_h 3.85 kcal retained as reaction enthalpy at 298.15 K for `SO4-2 + H+ = HSO4-`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 146,
+      "accuracy": "unknown",
+      "note": "Source reaction: `SO4-2 + H+ = HSO4-`"
+    },
+    {
+      "id": "phreeqc_rxn_162",
+      "name": "B(OH)4-",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": -1.0
+        },
+        {
+          "species": "B(OH)4-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": -1.0
+        }
+      ],
+      "defined_species": "B(OH)4-",
+      "log_k": {
+        "reaction": "phreeqc_rxn_162",
+        "model": {
+          "kind": "constant",
+          "log10_k": -9.239
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 162,
+        "note": "Selected source -log_k -9.239; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 0.0,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 162: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `B(OH)3 + H2O = B(OH)4- + H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 0.0,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 162: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `B(OH)3 + H2O = B(OH)4- + H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 162,
+      "accuracy": "unknown",
+      "note": "Source reaction: `B(OH)3 + H2O = B(OH)4- + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_165",
+      "name": "B3O3(OH)4-",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": -3.0
+        },
+        {
+          "species": "B3O3(OH)4-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 2.0
+        }
+      ],
+      "defined_species": "B3O3(OH)4-",
+      "log_k": {
+        "reaction": "phreeqc_rxn_165",
+        "model": {
+          "kind": "constant",
+          "log10_k": -7.528
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 165,
+        "note": "Selected source -log_k -7.528; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 0.0,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 165: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `3 B(OH)3 = B3O3(OH)4- + 2 H2O + H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 0.0,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 165: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `3 B(OH)3 = B3O3(OH)4- + 2 H2O + H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 165,
+      "accuracy": "unknown",
+      "note": "Source reaction: `3 B(OH)3 = B3O3(OH)4- + 2 H2O + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_168",
+      "name": "B4O5(OH)4-2",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": -4.0
+        },
+        {
+          "species": "B4O5(OH)4-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 3.0
+        }
+      ],
+      "defined_species": "B4O5(OH)4-2",
+      "log_k": {
+        "reaction": "phreeqc_rxn_168",
+        "model": {
+          "kind": "constant",
+          "log10_k": -16.134
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 168,
+        "note": "Selected source -log_k -16.134; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 0.0,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 168: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `4 B(OH)3 = B4O5(OH)4-2 + 3 H2O + 2 H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 0.0,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 168: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `4 B(OH)3 = B4O5(OH)4-2 + 3 H2O + 2 H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 168,
+      "accuracy": "unknown",
+      "note": "Source reaction: `4 B(OH)3 = B4O5(OH)4-2 + 3 H2O + 2 H+`"
+    },
+    {
+      "id": "phreeqc_rxn_171",
+      "name": "CaB(OH)4+",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": -1.0
+        },
+        {
+          "species": "Ca+2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "CaB(OH)4+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": -1.0
+        }
+      ],
+      "defined_species": "CaB(OH)4+",
+      "log_k": {
+        "reaction": "phreeqc_rxn_171",
+        "model": {
+          "kind": "constant",
+          "log10_k": -7.589
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 171,
+        "note": "Selected source -log_k -7.589; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 0.0,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 171: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `Ca+2 + B(OH)3 + H2O = CaB(OH)4+ + H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 0.0,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 171: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `Ca+2 + B(OH)3 + H2O = CaB(OH)4+ + H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 171,
+      "accuracy": "unknown",
+      "note": "Source reaction: `Ca+2 + B(OH)3 + H2O = CaB(OH)4+ + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_174",
+      "name": "MgB(OH)4+",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": -1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": -1.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "MgB(OH)4+",
+          "coefficient": 1.0
+        }
+      ],
+      "defined_species": "MgB(OH)4+",
+      "log_k": {
+        "reaction": "phreeqc_rxn_174",
+        "model": {
+          "kind": "constant",
+          "log10_k": -7.84
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 174,
+        "note": "Selected source -log_k -7.84; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 0.0,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 174: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `Mg+2 + B(OH)3 + H2O = MgB(OH)4+ + H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 0.0,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 174: -delta_h 0 kcal retained as reaction enthalpy at 298.15 K for `Mg+2 + B(OH)3 + H2O = MgB(OH)4+ + H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 174,
+      "accuracy": "unknown",
+      "note": "Source reaction: `Mg+2 + B(OH)3 + H2O = MgB(OH)4+ + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_183",
+      "name": "MgOH+",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": -1.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "MgOH+",
+          "coefficient": 1.0
+        }
+      ],
+      "defined_species": "MgOH+",
+      "log_k": {
+        "reaction": "phreeqc_rxn_183",
+        "model": {
+          "kind": "constant",
+          "log10_k": -11.809
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 183,
+        "note": "Selected source -log_k -11.809; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 15.419,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 183: -delta_h 15.419 kcal retained as reaction enthalpy at 298.15 K for `Mg+2 + H2O = MgOH+ + H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 15.419,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 183: -delta_h 15.419 kcal retained as reaction enthalpy at 298.15 K for `Mg+2 + H2O = MgOH+ + H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 183,
+      "accuracy": "unknown",
+      "note": "Source reaction: `Mg+2 + H2O = MgOH+ + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_186",
+      "name": "MgCO3",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": -1.0
+        },
+        {
+          "species": "MgCO3",
+          "coefficient": 1.0
+        }
+      ],
+      "defined_species": "MgCO3",
+      "log_k": {
+        "reaction": "phreeqc_rxn_186",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -32.225,
+            0.0,
+            1093.486,
+            12.72433
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 186,
+        "note": "Selected source -analytic expression [-32.225 0 1093.486 12.72433] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 2.535,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 186: -delta_h 2.535 kcal retained as reaction enthalpy at 298.15 K for `Mg+2 + CO3-2 = MgCO3`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 2.535,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 186: -delta_h 2.535 kcal retained as reaction enthalpy at 298.15 K for `Mg+2 + CO3-2 = MgCO3`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 186,
+      "accuracy": "unknown",
+      "note": "Source reaction: `Mg+2 + CO3-2 = MgCO3`"
+    },
+    {
+      "id": "phreeqc_rxn_192",
+      "name": "H3SiO4-",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H3SiO4-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": -1.0
+        }
+      ],
+      "defined_species": "H3SiO4-",
+      "log_k": {
+        "reaction": "phreeqc_rxn_192",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -302.3724,
+            -0.050698,
+            15669.69,
+            108.18466,
+            -1119669.0
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 192,
+        "note": "Selected source -analytic expression [-302.3724 -0.050698 15669.69 108.18466 -1119669] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 6.12,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 192: -delta_h 6.12 kcal retained as reaction enthalpy at 298.15 K for `H4SiO4 = H3SiO4- + H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 6.12,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 192: -delta_h 6.12 kcal retained as reaction enthalpy at 298.15 K for `H4SiO4 = H3SiO4- + H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 192,
+      "accuracy": "unknown",
+      "note": "Source reaction: `H4SiO4 = H3SiO4- + H+`"
+    },
+    {
+      "id": "phreeqc_rxn_196",
+      "name": "H2SiO4-2",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        },
+        {
+          "species": "H2SiO4-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": -1.0
+        }
+      ],
+      "defined_species": "H2SiO4-2",
+      "log_k": {
+        "reaction": "phreeqc_rxn_196",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -294.0184,
+            -0.07265,
+            11204.49,
+            108.18466,
+            -1119669.0
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 196,
+        "note": "Selected source -analytic expression [-294.0184 -0.07265 11204.49 108.18466 -1119669] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 17.6,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 196: -delta_h 17.6 kcal retained as reaction enthalpy at 298.15 K for `H4SiO4 = H2SiO4-2 + 2 H+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 17.6,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 196: -delta_h 17.6 kcal retained as reaction enthalpy at 298.15 K for `H4SiO4 = H2SiO4-2 + 2 H+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 196,
+      "accuracy": "unknown",
+      "note": "Source reaction: `H4SiO4 = H2SiO4-2 + 2 H+`"
+    }
+  ],
+  "phases": [
+    {
+      "id": "phreeqc_phase_206",
+      "name": "Anhydrite",
+      "formula": "CaO4S",
+      "composition": {
+        "Ca": 1,
+        "O": 4,
+        "S": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_206",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            5.009,
+            -0.0221,
+            -796.4
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 206,
+        "note": "Selected source -analytical_expression expression [5.009 -2.21e-2 -796.4] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -22363.846016,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 206 via delta H = R T^2 ln(10) d(log10 K)/dT for `CaSO4 = Ca+2 + SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -22363.846016,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 206 via delta H = R T^2 ln(10) d(log10 K)/dT for `CaSO4 = Ca+2 + SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 206,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `CaSO4 = Ca+2 + SO4-2` (formula token `CaSO4`)"
+    },
+    {
+      "id": "phreeqc_phase_221",
+      "name": "Aragonite",
+      "formula": "CCaO3",
+      "composition": {
+        "C": 1,
+        "Ca": 1,
+        "O": 3
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_221",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -171.8607,
+            -0.077993,
+            2903.293,
+            71.595
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 221,
+        "note": "Selected source -analytic expression [-171.8607 -.077993 2903.293 71.595] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -2.589,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 221: -delta_h -2.589 kcal retained as reaction enthalpy at 298.15 K for `CaCO3 = CO3-2 + Ca+2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -2.589,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 221: -delta_h -2.589 kcal retained as reaction enthalpy at 298.15 K for `CaCO3 = CO3-2 + Ca+2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 221,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `CaCO3 = CO3-2 + Ca+2` (formula token `CaCO3`)"
+    },
+    {
+      "id": "phreeqc_phase_227",
+      "name": "Arcanite",
+      "formula": "K2O4S",
+      "composition": {
+        "K": 2,
+        "O": 4,
+        "S": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "K+",
+          "coefficient": 2.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_227",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            674.142,
+            0.30423,
+            -18037.0,
+            -280.236,
+            0.0,
+            -0.000144055
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 227,
+        "note": "Selected source -analytical_expression expression [674.142 0.30423 -18037 -280.236 0 -1.44055e-4] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 5.0,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 227: -delta_h 5 kcal retained as reaction enthalpy at 298.15 K for `K2SO4 = SO4-2 + 2 K+`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 5.0,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 227: -delta_h 5 kcal retained as reaction enthalpy at 298.15 K for `K2SO4 = SO4-2 + 2 K+`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 227,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `K2SO4 = SO4-2 + 2 K+` (formula token `K2SO4`)"
+    },
+    {
+      "id": "phreeqc_phase_238",
+      "name": "Barite",
+      "formula": "BaO4S",
+      "composition": {
+        "Ba": 1,
+        "O": 4,
+        "S": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Ba+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_238",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -282.43,
+            -0.08972,
+            5822.0,
+            113.08
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 238,
+        "note": "Selected source -analytical_expression expression [-282.43 -8.972e-2 5822 113.08] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 6.35,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 238: -delta_h 6.35 kcal retained as reaction enthalpy at 298.15 K for `BaSO4 = Ba+2 + SO4-2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 6.35,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 238: -delta_h 6.35 kcal retained as reaction enthalpy at 298.15 K for `BaSO4 = Ba+2 + SO4-2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 238,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `BaSO4 = Ba+2 + SO4-2` (formula token `BaSO4`)"
+    },
+    {
+      "id": "phreeqc_phase_258",
+      "name": "Burkeite",
+      "formula": "CNa6O11S2",
+      "composition": {
+        "C": 1,
+        "Na": 6,
+        "O": 11,
+        "S": 2
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Na+",
+          "coefficient": 6.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 2.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_258",
+        "model": {
+          "kind": "constant",
+          "log10_k": -0.772
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 258,
+        "note": "Selected source -log_k -0.772 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 258,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Na6CO3(SO4)2 = CO3-2 + 2 SO4-2 + 6 Na+` (formula token `Na6CO3(SO4)2`)"
+    },
+    {
+      "id": "phreeqc_phase_262",
+      "name": "Calcite",
+      "formula": "CCaO3",
+      "composition": {
+        "C": 1,
+        "Ca": 1,
+        "O": 3
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_262",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            8.481,
+            -0.032644,
+            -2133.0
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 262,
+        "note": "Selected source -analytic expression [8.481 -0.032644 -2133] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -2.297,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 262: -delta_h -2.297 kcal retained as reaction enthalpy at 298.15 K for `CaCO3 = CO3-2 + Ca+2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -2.297,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 262: -delta_h -2.297 kcal retained as reaction enthalpy at 298.15 K for `CaCO3 = CO3-2 + Ca+2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 262,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `CaCO3 = CO3-2 + Ca+2` (formula token `CaCO3`)"
+    },
+    {
+      "id": "phreeqc_phase_273",
+      "name": "Celestite",
+      "formula": "O4SSr",
+      "composition": {
+        "O": 4,
+        "S": 1,
+        "Sr": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "SO4-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Sr+2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_273",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -7.14,
+            0.00611,
+            75.0,
+            0.0,
+            0.0,
+            -0.0000179
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 273,
+        "note": "Selected source -analytic expression [-7.14 6.11E-3 75 0 0 -1.79E-5] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -9202.677005,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 273 via delta H = R T^2 ln(10) d(log10 K)/dT for `SrSO4 = Sr+2 + SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -9202.677005,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 273 via delta H = R T^2 ln(10) d(log10 K)/dT for `SrSO4 = Sr+2 + SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 273,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `SrSO4 = Sr+2 + SO4-2` (formula token `SrSO4`)"
+    },
+    {
+      "id": "phreeqc_phase_278",
+      "name": "Chalcedony",
+      "formula": "O2Si",
+      "composition": {
+        "O": 2,
+        "Si": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "H2O",
+          "coefficient": -2.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_278",
+        "model": {
+          "kind": "constant",
+          "log10_k": -3.55
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 278,
+        "note": "Selected source -log_k -3.55; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 4.72,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 278: -delta_h 4.72 kcal retained as reaction enthalpy at 298.15 K for `SiO2 + 2 H2O = H4SiO4`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 4.72,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 278: -delta_h 4.72 kcal retained as reaction enthalpy at 298.15 K for `SiO2 + 2 H2O = H4SiO4`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 278,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `SiO2 + 2 H2O = H4SiO4` (formula token `SiO2`)"
+    },
+    {
+      "id": "phreeqc_phase_282",
+      "name": "Chrysotile",
+      "formula": "H4Mg3O9Si2",
+      "composition": {
+        "H": 4,
+        "Mg": 3,
+        "O": 9,
+        "Si": 2
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": -6.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": 2.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": 3.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_282",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            13.248,
+            0.0,
+            10217.1,
+            -6.1894
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 282,
+        "note": "Selected source -analytic expression [13.248 0 10217.1 -6.1894] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -46.8,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 282: -delta_h -46.8 kcal retained as reaction enthalpy at 298.15 K for `Mg3Si2O5(OH)4 + 6 H+ = H2O + 2 H4SiO4 + 3 Mg+2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -46.8,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 282: -delta_h -46.8 kcal retained as reaction enthalpy at 298.15 K for `Mg3Si2O5(OH)4 + 6 H+ = H2O + 2 H4SiO4 + 3 Mg+2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 282,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Mg3Si2O5(OH)4 + 6 H+ = H2O + 2 H4SiO4 + 3 Mg+2` (formula token `Mg3Si2O5(OH)4`)"
+    },
+    {
+      "id": "phreeqc_phase_293",
+      "name": "Dolomite",
+      "formula": "C2CaMgO6",
+      "composition": {
+        "C": 2,
+        "Ca": 1,
+        "Mg": 1,
+        "O": 6
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 2.0
+        },
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_293",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -120.63,
+            -0.1051,
+            0.0,
+            54.509
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 293,
+        "note": "Selected source -analytic expression [-120.63 -0.1051 0 54.509] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -9.436,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 293: -delta_h -9.436 kcal retained as reaction enthalpy at 298.15 K for `CaMg(CO3)2 = Ca+2 + Mg+2 + 2 CO3-2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -9.436,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 293: -delta_h -9.436 kcal retained as reaction enthalpy at 298.15 K for `CaMg(CO3)2 = Ca+2 + Mg+2 + 2 CO3-2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 293,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `CaMg(CO3)2 = Ca+2 + Mg+2 + 2 CO3-2` (formula token `CaMg(CO3)2`)"
+    },
+    {
+      "id": "phreeqc_phase_317",
+      "name": "Glaserite",
+      "formula": "K3NaO8S2",
+      "composition": {
+        "K": 3,
+        "Na": 1,
+        "O": 8,
+        "S": 2
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "K+",
+          "coefficient": 3.0
+        },
+        {
+          "species": "Na+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 2.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_317",
+        "model": {
+          "kind": "constant",
+          "log10_k": -3.803
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 317,
+        "note": "Selected source -log_k -3.803; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 25.0,
+          "unit": "kJ/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 317: -delta_h 25 kJ (PHREEQC default) retained as reaction enthalpy at 298.15 K for `NaK3(SO4)2 = Na+ + 3 K+ + 2 SO4-2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 25.0,
+        "unit": "kJ/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 317: -delta_h 25 kJ (PHREEQC default) retained as reaction enthalpy at 298.15 K for `NaK3(SO4)2 = Na+ + 3 K+ + 2 SO4-2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 317,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `NaK3(SO4)2 = Na+ + 3 K+ + 2 SO4-2` (formula token `NaK3(SO4)2`)"
+    },
+    {
+      "id": "phreeqc_phase_321",
+      "name": "Glauberite",
+      "formula": "CaNa2O8S2",
+      "composition": {
+        "Ca": 1,
+        "Na": 2,
+        "O": 8,
+        "S": 2
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Na+",
+          "coefficient": 2.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 2.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_321",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            218.142,
+            0.0,
+            -9285.0,
+            -77.735
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 321,
+        "note": "Selected source -analytical_expression expression [218.142 0 -9285 -77.735] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -14942.649629,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 321 via delta H = R T^2 ln(10) d(log10 K)/dT for `Na2Ca(SO4)2 = Ca+2 + 2 Na+ + 2 SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -14942.649629,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 321 via delta H = R T^2 ln(10) d(log10 K)/dT for `Na2Ca(SO4)2 = Ca+2 + 2 Na+ + 2 SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 321,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Na2Ca(SO4)2 = Ca+2 + 2 Na+ + 2 SO4-2` (formula token `Na2Ca(SO4)2`)"
+    },
+    {
+      "id": "phreeqc_phase_326",
+      "name": "Goergeyite",
+      "formula": "H2Ca5K2O25S6",
+      "composition": {
+        "Ca": 5,
+        "H": 2,
+        "K": 2,
+        "O": 25,
+        "S": 6
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Ca+2",
+          "coefficient": 5.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        },
+        {
+          "species": "K+",
+          "coefficient": 2.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 6.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_326",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            1056.787,
+            0.0,
+            -52300.0,
+            -368.06
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 326,
+        "note": "Selected source -analytical_expression expression [1056.787 0 -52300 -368.06] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 88865.90239,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 326 via delta H = R T^2 ln(10) d(log10 K)/dT for `K2Ca5(SO4)6H2O = 2 K+ + 5 Ca+2 + 6 SO4-2 + H2O`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 88865.90239,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 326 via delta H = R T^2 ln(10) d(log10 K)/dT for `K2Ca5(SO4)6H2O = 2 K+ + 5 Ca+2 + 6 SO4-2 + H2O`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 326,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `K2Ca5(SO4)6H2O = 2 K+ + 5 Ca+2 + 6 SO4-2 + H2O` (formula token `K2Ca5(SO4)6H2O`)"
+    },
+    {
+      "id": "phreeqc_phase_336",
+      "name": "Halite",
+      "formula": "ClNa",
+      "composition": {
+        "Cl": 1,
+        "Na": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Na+",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_336",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            159.605,
+            0.084294,
+            -3975.6,
+            -66.857,
+            0.0,
+            -0.000049364
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 336,
+        "note": "Selected source -analytical_expression expression [159.605 8.4294e-2 -3975.6 -66.857 0 -4.9364e-5] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 3736.393637,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 336 via delta H = R T^2 ln(10) d(log10 K)/dT for `NaCl = Cl- + Na+`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 3736.393637,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 336 via delta H = R T^2 ln(10) d(log10 K)/dT for `NaCl = Cl- + Na+`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 336,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `NaCl = Cl- + Na+` (formula token `NaCl`)"
+    },
+    {
+      "id": "phreeqc_phase_346",
+      "name": "Huntite",
+      "formula": "C4CaMg3O12",
+      "composition": {
+        "C": 4,
+        "Ca": 1,
+        "Mg": 3,
+        "O": 12
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": -4.0
+        },
+        {
+          "species": "HCO3-",
+          "coefficient": 4.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": 3.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_346",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -1145.0,
+            -0.3249,
+            39410.0,
+            452.6
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 346,
+        "note": "Selected source -analytical_expression expression [-1.145e3 -3.249e-1 3.941e4 4.526e2] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -185447.75008,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 346 via delta H = R T^2 ln(10) d(log10 K)/dT for `CaMg3(CO3)4 + 4 H+ = Ca+2 + 3 Mg+2 + 4 HCO3-`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -185447.75008,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 346 via delta H = R T^2 ln(10) d(log10 K)/dT for `CaMg3(CO3)4 + 4 H+ = Ca+2 + 3 Mg+2 + 4 HCO3-`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 346,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `CaMg3(CO3)4 + 4 H+ = Ca+2 + 3 Mg+2 + 4 HCO3-` (formula token `CaMg3(CO3)4`)"
+    },
+    {
+      "id": "phreeqc_phase_354",
+      "name": "Kalicinite",
+      "formula": "CHKO3",
+      "composition": {
+        "C": 1,
+        "H": 1,
+        "K": 1,
+        "O": 3
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "K+",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_354",
+        "model": {
+          "kind": "constant",
+          "log10_k": -9.94
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 354,
+        "note": "Selected source -log_k -9.94 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 354,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `KHCO3 = K+ + H+ + CO3-2` (formula token `KHCO3`)"
+    },
+    {
+      "id": "phreeqc_phase_371",
+      "name": "Magnesite",
+      "formula": "CMgO3",
+      "composition": {
+        "C": 1,
+        "Mg": 1,
+        "O": 3
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_371",
+        "model": {
+          "kind": "constant",
+          "log10_k": -7.834
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 371,
+        "note": "Selected source -log_k -7.834; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -6.169,
+          "unit": "kJ/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 371: -delta_h -6.169 kJ (PHREEQC default) retained as reaction enthalpy at 298.15 K for `MgCO3 = CO3-2 + Mg+2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -6.169,
+        "unit": "kJ/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 371: -delta_h -6.169 kJ (PHREEQC default) retained as reaction enthalpy at 298.15 K for `MgCO3 = CO3-2 + Mg+2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 371,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `MgCO3 = CO3-2 + Mg+2` (formula token `MgCO3`)"
+    },
+    {
+      "id": "phreeqc_phase_386",
+      "name": "Misenite",
+      "formula": "H6K8O28S7",
+      "composition": {
+        "H": 6,
+        "K": 8,
+        "O": 28,
+        "S": 7
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": 6.0
+        },
+        {
+          "species": "K+",
+          "coefficient": 8.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 7.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_386",
+        "model": {
+          "kind": "constant",
+          "log10_k": -10.806
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 386,
+        "note": "Selected source -log_k -10.806 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 386,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `K8H6(SO4)7 = 6 H+ + 7 SO4-2 + 8 K+` (formula token `K8H6(SO4)7`)"
+    },
+    {
+      "id": "phreeqc_phase_389",
+      "name": "Nahcolite",
+      "formula": "CHNaO3",
+      "composition": {
+        "C": 1,
+        "H": 1,
+        "Na": 1,
+        "O": 3
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Na+",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_389",
+        "model": {
+          "kind": "constant",
+          "log10_k": -10.742
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 389,
+        "note": "Selected source -log_k -10.742 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 389,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `NaHCO3 = CO3-2 + H+ + Na+` (formula token `NaHCO3`)"
+    },
+    {
+      "id": "phreeqc_phase_409",
+      "name": "Portlandite",
+      "formula": "H2CaO2",
+      "composition": {
+        "Ca": 1,
+        "H": 2,
+        "O": 2
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "OH-",
+          "coefficient": 2.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_409",
+        "model": {
+          "kind": "constant",
+          "log10_k": -5.19
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 409,
+        "note": "Selected source -log_k -5.19 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 409,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Ca(OH)2 = Ca+2 + 2 OH-` (formula token `Ca(OH)2`)"
+    },
+    {
+      "id": "phreeqc_phase_412",
+      "name": "Quartz",
+      "formula": "O2Si",
+      "composition": {
+        "O": 2,
+        "Si": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "H2O",
+          "coefficient": -2.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_412",
+        "model": {
+          "kind": "constant",
+          "log10_k": -3.98
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 412,
+        "note": "Selected source -log_k -3.98; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 5.99,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 412: -delta_h 5.99 kcal retained as reaction enthalpy at 298.15 K for `SiO2 + 2 H2O = H4SiO4`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 5.99,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 412: -delta_h 5.99 kcal retained as reaction enthalpy at 298.15 K for `SiO2 + 2 H2O = H4SiO4`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 412,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `SiO2 + 2 H2O = H4SiO4` (formula token `SiO2`)"
+    },
+    {
+      "id": "phreeqc_phase_428",
+      "name": "SiO2(a)",
+      "formula": "O2Si",
+      "composition": {
+        "O": 2,
+        "Si": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "H2O",
+          "coefficient": -2.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_428",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            20.42,
+            0.003107,
+            -1492.0,
+            -7.68
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 428,
+        "note": "Selected source -analytic expression [20.42 3.107e-3 -1492 -7.68] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 3.34,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 428: -delta_h 3.34 kcal retained as reaction enthalpy at 298.15 K for `SiO2 + 2 H2O = H4SiO4`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 3.34,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 428: -delta_h 3.34 kcal retained as reaction enthalpy at 298.15 K for `SiO2 + 2 H2O = H4SiO4`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 428,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `SiO2 + 2 H2O = H4SiO4` (formula token `SiO2`)"
+    },
+    {
+      "id": "phreeqc_phase_433",
+      "name": "Sylvite",
+      "formula": "ClK",
+      "composition": {
+        "Cl": 1,
+        "K": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "K+",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_433",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -50.571,
+            0.098815,
+            13135.0,
+            0.0,
+            -1375400.0,
+            -0.00007393
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 433,
+        "note": "Selected source -analytical_expression expression [-50.571 9.8815e-2 1.3135e4 0 -1.3754e6 -7.393e-5] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": 8.0,
+          "unit": "kJ/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 433: -delta_h 8 kJ (PHREEQC default) retained as reaction enthalpy at 298.15 K for `KCl = K+ + Cl-`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": 8.0,
+        "unit": "kJ/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 433: -delta_h 8 kJ (PHREEQC default) retained as reaction enthalpy at 298.15 K for `KCl = K+ + Cl-`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 433,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `KCl = K+ + Cl-` (formula token `KCl`)"
+    },
+    {
+      "id": "phreeqc_phase_442",
+      "name": "Talc",
+      "formula": "H2Mg3O12Si4",
+      "composition": {
+        "H": 2,
+        "Mg": 3,
+        "O": 12,
+        "Si": 4
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "H+",
+          "coefficient": -6.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": -4.0
+        },
+        {
+          "species": "H4SiO4",
+          "coefficient": 4.0
+        },
+        {
+          "species": "Mg+2",
+          "coefficient": 3.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_442",
+        "model": {
+          "kind": "constant",
+          "log10_k": 21.399
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 442,
+        "note": "Selected source -log_k 21.399; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -46.352,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 442: -delta_h -46.352 kcal retained as reaction enthalpy at 298.15 K for `Mg3Si4O10(OH)2 + 4 H2O + 6 H+ = 3 Mg+2 + 4 H4SiO4`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -46.352,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 442: -delta_h -46.352 kcal retained as reaction enthalpy at 298.15 K for `Mg3Si4O10(OH)2 + 4 H2O + 6 H+ = 3 Mg+2 + 4 H4SiO4`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 442,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Mg3Si4O10(OH)2 + 4 H2O + 6 H+ = 3 Mg+2 + 4 H4SiO4` (formula token `Mg3Si4O10(OH)2`)"
+    },
+    {
+      "id": "phreeqc_phase_447",
+      "name": "Thenardite",
+      "formula": "Na2O4S",
+      "composition": {
+        "Na": 2,
+        "O": 4,
+        "S": 1
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "Na+",
+          "coefficient": 2.0
+        },
+        {
+          "species": "SO4-2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_447",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            57.185,
+            0.086024,
+            0.0,
+            -30.8341,
+            0.0,
+            -0.000076905
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 447,
+        "note": "Selected source -analytical_expression expression [57.185 8.6024e-2 0 -30.8341 0 -7.6905e-5] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -8080.950058,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 447 via delta H = R T^2 ln(10) d(log10 K)/dT for `Na2SO4 = 2 Na+ + SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -8080.950058,
+        "unit": "J/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 447 via delta H = R T^2 ln(10) d(log10 K)/dT for `Na2SO4 = 2 Na+ + SO4-2`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 447,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Na2SO4 = 2 Na+ + SO4-2` (formula token `Na2SO4`)"
+    },
+    {
+      "id": "phreeqc_phase_459",
+      "name": "Boric_acid,s",
+      "formula": "H3BO3",
+      "composition": {
+        "B": 1,
+        "H": 3,
+        "O": 3
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_459",
+        "model": {
+          "kind": "constant",
+          "log10_k": -0.03
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 459,
+        "note": "Selected source -log_k -0.03 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 459,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `B(OH)3 = B(OH)3` (formula token `B(OH)3`)"
+    },
+    {
+      "id": "phreeqc_phase_474",
+      "name": "Teepleite",
+      "formula": "H4BClNa2O4",
+      "composition": {
+        "B": 1,
+        "Cl": 1,
+        "H": 4,
+        "Na": 2,
+        "O": 4
+      },
+      "phase": "solid",
+      "terms": [
+        {
+          "species": "B(OH)3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": -1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Na+",
+          "coefficient": 2.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_474",
+        "model": {
+          "kind": "constant",
+          "log10_k": 10.84
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 474,
+        "note": "Selected source -log_k 10.84 from PHREEQC record"
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 474,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `Na2B(OH)4Cl + H+ = B(OH)3 + 2 Na+ + Cl- + H2O` (formula token `Na2B(OH)4Cl`)"
+    },
+    {
+      "id": "phreeqc_phase_477",
+      "name": "CO2(g)",
+      "formula": "CO2",
+      "composition": {
+        "C": 1,
+        "O": 2
+      },
+      "phase": "gas",
+      "terms": [
+        {
+          "species": "CO2",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_477",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            10.5624,
+            -0.023547,
+            -3972.8,
+            0.0,
+            587460.0,
+            0.000019194
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 477,
+        "note": "Selected source -analytic expression [10.5624 -2.3547e-2 -3972.8 0 5.8746e5 1.9194e-5] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -4.776,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 477: -delta_h -4.776 kcal retained as reaction enthalpy at 298.15 K for `CO2 = CO2`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -4.776,
+        "unit": "kcal/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 477: -delta_h -4.776 kcal retained as reaction enthalpy at 298.15 K for `CO2 = CO2`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 477,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `CO2 = CO2` (formula token `CO2`)"
+    },
+    {
+      "id": "phreeqc_phase_485",
+      "name": "H2O(g)",
+      "formula": "H2O",
+      "composition": {
+        "H": 2,
+        "O": 1
+      },
+      "phase": "gas",
+      "terms": [
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "log_k": {
+        "reaction": "phreeqc_phase_485",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -16.5066,
+            -0.0020013,
+            2710.7,
+            3.7646,
+            0.0,
+            2.24e-6
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 485,
+        "note": "Selected source -analytic expression [-16.5066 -2.0013E-3 2710.7 3.7646 0 2.24E-6] from PHREEQC record",
+        "reaction_enthalpy": {
+          "value": -44.03,
+          "unit": "kJ/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 485: -delta_h -44.03 kJ retained as reaction enthalpy at 298.15 K for `H2O = H2O`; source lacks per-record uncertainty."
+        }
+      },
+      "reaction_enthalpy": {
+        "value": -44.03,
+        "unit": "kJ/mol",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "PHREEQC source line 485: -delta_h -44.03 kJ retained as reaction enthalpy at 298.15 K for `H2O = H2O`; source lacks per-record uncertainty."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 485,
+      "accuracy": "unknown",
+      "note": "Source phase reaction: `H2O = H2O` (formula token `H2O`)"
+    }
+  ],
+  "pitzer_parameters": [
+    {
+      "kind": "b0",
+      "components": [
+        "B(OH)4-",
+        "K+"
+      ],
+      "values": [
+        0.035
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 515,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "B(OH)4-",
+        "Na+"
+      ],
+      "values": [
+        -0.0427
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 516,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "B3O3(OH)4-",
+        "K+"
+      ],
+      "values": [
+        -0.13
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 517,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "B3O3(OH)4-",
+        "Na+"
+      ],
+      "values": [
+        -0.056
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 518,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "B4O5(OH)4-2",
+        "K+"
+      ],
+      "values": [
+        -0.022
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 519,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "B4O5(OH)4-2",
+        "Na+"
+      ],
+      "values": [
+        -0.11
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 520,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ba+2",
+        "Br-"
+      ],
+      "values": [
+        0.31455,
+        0.0,
+        0.0,
+        -0.00033825
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 521,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ba+2",
+        "Cl-"
+      ],
+      "values": [
+        0.5268,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        47500.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 522,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ba+2",
+        "OH-"
+      ],
+      "values": [
+        0.17175
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 523,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Br-",
+        "H+"
+      ],
+      "values": [
+        0.196,
+        0.0,
+        0.0,
+        -0.0002049
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 524,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Br-",
+        "K+"
+      ],
+      "values": [
+        0.0569,
+        0.0,
+        0.0,
+        0.000739
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 525,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Br-",
+        "Li+"
+      ],
+      "values": [
+        0.1748,
+        0.0,
+        0.0,
+        -0.0001819
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 526,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Br-",
+        "Mg+2"
+      ],
+      "values": [
+        0.4327,
+        0.0,
+        0.0,
+        -0.00005625
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 527,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Br-",
+        "Na+"
+      ],
+      "values": [
+        0.0973,
+        0.0,
+        0.0,
+        0.0007692
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 528,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Br-",
+        "Sr+2"
+      ],
+      "values": [
+        0.331125,
+        0.0,
+        0.0,
+        -0.00032775
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 529,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ca+2",
+        "Br-"
+      ],
+      "values": [
+        0.3816,
+        0.0,
+        0.0,
+        -0.00052275
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 530,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ca+2",
+        "Cl-"
+      ],
+      "values": [
+        0.3159,
+        0.0,
+        0.0,
+        -0.000327,
+        1.4e-7
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 531,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ca+2",
+        "HCO3-"
+      ],
+      "values": [
+        0.4
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 532,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ca+2",
+        "HSO4-"
+      ],
+      "values": [
+        0.2145
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 533,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ca+2",
+        "OH-"
+      ],
+      "values": [
+        -0.1747
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 534,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Ca+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 535,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "CaB(OH)4+",
+        "Cl-"
+      ],
+      "values": [
+        0.12
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 536,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "Fe+2"
+      ],
+      "values": [
+        0.335925
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 537,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "H+"
+      ],
+      "values": [
+        0.1775,
+        0.0,
+        0.0,
+        -0.0003081
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 538,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "K+"
+      ],
+      "values": [
+        0.04808,
+        -758.48,
+        -4.7062,
+        0.010072,
+        -3.7599e-6
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 539,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "Li+"
+      ],
+      "values": [
+        0.1494,
+        0.0,
+        0.0,
+        -0.0001685
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 540,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "Mg+2"
+      ],
+      "values": [
+        0.351,
+        0.0,
+        0.0,
+        -0.000932,
+        5.94e-7
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 541,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "MgB(OH)4+"
+      ],
+      "values": [
+        0.16
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 542,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "MgOH+"
+      ],
+      "values": [
+        -0.1
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 543,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "Mn+2"
+      ],
+      "values": [
+        0.327225
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 544,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        0.07534,
+        9598.4,
+        35.48,
+        -0.058731,
+        0.00001798,
+        -500000.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 545,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Cl-",
+        "Sr+2"
+      ],
+      "values": [
+        0.2858,
+        0.0,
+        0.0,
+        0.000717
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 546,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "CO3-2",
+        "K+"
+      ],
+      "values": [
+        0.1488,
+        0.0,
+        0.0,
+        0.001788
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 547,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "CO3-2",
+        "Na+"
+      ],
+      "values": [
+        0.0399,
+        0.0,
+        0.0,
+        0.00179
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 548,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Fe+2",
+        "HSO4-"
+      ],
+      "values": [
+        0.4273
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 549,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Fe+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.2568
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 550,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "H+",
+        "HSO4-"
+      ],
+      "values": [
+        0.2065
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 551,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "H+",
+        "SO4-2"
+      ],
+      "values": [
+        0.0298
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 552,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HCO3-",
+        "K+"
+      ],
+      "values": [
+        0.0296,
+        0.0,
+        0.0,
+        0.000996
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 553,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HCO3-",
+        "Mg+2"
+      ],
+      "values": [
+        0.329
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 554,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HCO3-",
+        "Na+"
+      ],
+      "values": [
+        -0.018
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 555,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HCO3-",
+        "Sr+2"
+      ],
+      "values": [
+        0.12
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 556,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HSO4-",
+        "K+"
+      ],
+      "values": [
+        -0.0003
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 557,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HSO4-",
+        "Mg+2"
+      ],
+      "values": [
+        0.4746
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 558,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "HSO4-",
+        "Na+"
+      ],
+      "values": [
+        0.0454
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 559,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "K+",
+        "OH-"
+      ],
+      "values": [
+        0.1298
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 560,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        0.0317,
+        0.0,
+        0.0,
+        0.000928
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 561,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Li+",
+        "OH-"
+      ],
+      "values": [
+        0.015
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 562,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Li+",
+        "SO4-2"
+      ],
+      "values": [
+        0.136275,
+        0.0,
+        0.0,
+        0.0005055
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 563,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.2135,
+        -951.0,
+        0.0,
+        -0.0234,
+        0.0000228
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 564,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Mn+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.2065
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 565,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Na+",
+        "OH-"
+      ],
+      "values": [
+        0.0864,
+        0.0,
+        0.0,
+        0.0007
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 566,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        0.0273,
+        0.0,
+        -5.8,
+        0.00989,
+        0.0,
+        -156300.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 567,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b0",
+      "components": [
+        "SO4-2",
+        "Sr+2"
+      ],
+      "values": [
+        0.2,
+        0.0,
+        0.0,
+        -0.0029
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 568,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "B(OH)4-",
+        "K+"
+      ],
+      "values": [
+        0.14
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 570,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "B(OH)4-",
+        "Na+"
+      ],
+      "values": [
+        0.089
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 571,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "B3O3(OH)4-",
+        "Na+"
+      ],
+      "values": [
+        -0.91
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 572,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "B4O5(OH)4-2",
+        "Na+"
+      ],
+      "values": [
+        -0.4
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 573,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ba+2",
+        "Br-"
+      ],
+      "values": [
+        1.56975,
+        0.0,
+        0.0,
+        0.00678
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 574,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ba+2",
+        "Cl-"
+      ],
+      "values": [
+        0.687,
+        0.0,
+        0.0,
+        0.01417
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 575,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ba+2",
+        "OH-"
+      ],
+      "values": [
+        1.2
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 576,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Br-",
+        "H+"
+      ],
+      "values": [
+        0.3564,
+        0.0,
+        0.0,
+        0.0004467
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 577,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Br-",
+        "K+"
+      ],
+      "values": [
+        0.2212,
+        0.0,
+        0.0,
+        0.00174
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 578,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Br-",
+        "Li+"
+      ],
+      "values": [
+        0.2547,
+        0.0,
+        0.0,
+        0.0006636
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 579,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Br-",
+        "Mg+2"
+      ],
+      "values": [
+        1.753,
+        0.0,
+        0.0,
+        0.0038625
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 580,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Br-",
+        "Na+"
+      ],
+      "values": [
+        0.2791,
+        0.0,
+        0.0,
+        0.001079
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 581,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Br-",
+        "Sr+2"
+      ],
+      "values": [
+        1.7115,
+        0.0,
+        0.0,
+        0.0065325
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 582,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ca+2",
+        "Br-"
+      ],
+      "values": [
+        1.613,
+        0.0,
+        0.0,
+        0.0060375
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 583,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ca+2",
+        "Cl-"
+      ],
+      "values": [
+        1.614,
+        0.0,
+        0.0,
+        0.00763,
+        -8.19e-7
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 584,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ca+2",
+        "HCO3-"
+      ],
+      "values": [
+        2.977
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 585,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ca+2",
+        "HSO4-"
+      ],
+      "values": [
+        2.53
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 586,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ca+2",
+        "OH-"
+      ],
+      "values": [
+        -0.2303
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 587,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Ca+2",
+        "SO4-2"
+      ],
+      "values": [
+        3.546,
+        0.0,
+        0.0,
+        0.00577
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 588,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "Fe+2"
+      ],
+      "values": [
+        1.53225
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 589,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "H+"
+      ],
+      "values": [
+        0.2945,
+        0.0,
+        0.0,
+        0.0001419
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 590,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "K+"
+      ],
+      "values": [
+        0.2168,
+        0.0,
+        -6.895,
+        0.02262,
+        -9.293e-6,
+        -100000.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 591,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "Li+"
+      ],
+      "values": [
+        0.3074,
+        0.0,
+        0.0,
+        0.0005366
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 592,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "Mg+2"
+      ],
+      "values": [
+        1.65,
+        0.0,
+        0.0,
+        -0.0109,
+        0.000026
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 593,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "MgOH+"
+      ],
+      "values": [
+        1.658
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 594,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "Mn+2"
+      ],
+      "values": [
+        1.55025
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 595,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        0.2769,
+        13770.0,
+        46.8,
+        -0.069512,
+        0.00002,
+        -748230.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 596,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Cl-",
+        "Sr+2"
+      ],
+      "values": [
+        1.667,
+        0.0,
+        0.0,
+        0.0028425
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 597,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "CO3-2",
+        "K+"
+      ],
+      "values": [
+        1.43,
+        0.0,
+        0.0,
+        0.002051
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 598,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "CO3-2",
+        "Na+"
+      ],
+      "values": [
+        1.389,
+        0.0,
+        0.0,
+        0.00205
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 599,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Fe+2",
+        "HSO4-"
+      ],
+      "values": [
+        3.48
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 600,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Fe+2",
+        "SO4-2"
+      ],
+      "values": [
+        3.063
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 601,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "H+",
+        "HSO4-"
+      ],
+      "values": [
+        0.5556
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 602,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "HCO3-",
+        "K+"
+      ],
+      "values": [
+        0.25,
+        0.0,
+        0.0,
+        0.001104
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 603,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "HCO3-",
+        "Mg+2"
+      ],
+      "values": [
+        0.6072
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 604,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "HCO3-",
+        "Na+"
+      ],
+      "values": [
+        0.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 605,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "HSO4-",
+        "K+"
+      ],
+      "values": [
+        0.1735
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 606,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "HSO4-",
+        "Mg+2"
+      ],
+      "values": [
+        1.729
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 607,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "HSO4-",
+        "Na+"
+      ],
+      "values": [
+        0.398
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 608,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "K+",
+        "OH-"
+      ],
+      "values": [
+        0.32
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 609,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        0.756,
+        -15140.0,
+        -80.3,
+        0.1091
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 610,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Li+",
+        "OH-"
+      ],
+      "values": [
+        0.14
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 611,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Li+",
+        "SO4-2"
+      ],
+      "values": [
+        1.2705,
+        0.0,
+        0.0,
+        0.00141
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 612,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        3.367,
+        -5780.0,
+        0.0,
+        -0.148,
+        0.0001576
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 613,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Mn+2",
+        "SO4-2"
+      ],
+      "values": [
+        2.9511
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 614,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Na+",
+        "OH-"
+      ],
+      "values": [
+        0.253,
+        0.0,
+        0.0,
+        0.000134
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 615,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        0.956,
+        2663.0,
+        0.0,
+        0.01158,
+        0.0,
+        -319400.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 616,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b1",
+      "components": [
+        "SO4-2",
+        "Sr+2"
+      ],
+      "values": [
+        3.1973,
+        0.0,
+        0.0,
+        0.027
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 617,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "Ca+2",
+        "Cl-"
+      ],
+      "values": [
+        -1.13,
+        0.0,
+        0.0,
+        -0.0476
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 619,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "Ca+2",
+        "OH-"
+      ],
+      "values": [
+        -5.72
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 620,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "Ca+2",
+        "SO4-2"
+      ],
+      "values": [
+        -59.3,
+        0.0,
+        0.0,
+        -0.443,
+        -3.96e-6
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 621,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "Fe+2",
+        "SO4-2"
+      ],
+      "values": [
+        -42.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 622,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "HCO3-",
+        "Na+"
+      ],
+      "values": [
+        8.22,
+        0.0,
+        0.0,
+        -0.049
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 623,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        -32.45,
+        0.0,
+        -3236.0,
+        21.812,
+        -0.018859
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 624,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "Mn+2",
+        "SO4-2"
+      ],
+      "values": [
+        -40.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 625,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "b2",
+      "components": [
+        "SO4-2",
+        "Sr+2"
+      ],
+      "values": [
+        -54.24,
+        0.0,
+        0.0,
+        -0.42
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 626,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "B(OH)4-",
+        "Na+"
+      ],
+      "values": [
+        0.0114
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 628,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Ba+2",
+        "Br-"
+      ],
+      "values": [
+        -0.0159576
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 629,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Ba+2",
+        "Cl-"
+      ],
+      "values": [
+        -0.143,
+        -114.5
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 630,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "Ca+2"
+      ],
+      "values": [
+        -0.00257
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 631,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "H+"
+      ],
+      "values": [
+        0.00827,
+        0.0,
+        0.0,
+        -0.00005685
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 632,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "K+"
+      ],
+      "values": [
+        -0.0018,
+        0.0,
+        0.0,
+        -0.00007004
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 633,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "Li+"
+      ],
+      "values": [
+        0.0053,
+        0.0,
+        0.0,
+        -0.00002813
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 634,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "Mg+2"
+      ],
+      "values": [
+        0.00312
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 635,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "Na+"
+      ],
+      "values": [
+        0.00116,
+        0.0,
+        0.0,
+        -0.000093
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 636,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Br-",
+        "Sr+2"
+      ],
+      "values": [
+        0.00122506
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 637,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Ca+2",
+        "Cl-"
+      ],
+      "values": [
+        0.00014,
+        -57.0,
+        -0.098,
+        -0.000783,
+        7.18e-7
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 638,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Ca+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.114
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 639,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "Fe+2"
+      ],
+      "values": [
+        -0.00860725
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 640,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "H+"
+      ],
+      "values": [
+        0.0008,
+        0.0,
+        0.0,
+        0.00006213
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 641,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "K+"
+      ],
+      "values": [
+        -0.000788,
+        91.27,
+        0.58643,
+        -0.001298,
+        4.9567e-7
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 642,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "Li+"
+      ],
+      "values": [
+        0.00359,
+        0.0,
+        0.0,
+        -0.0000452
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 643,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "Mg+2"
+      ],
+      "values": [
+        0.00651,
+        0.0,
+        0.0,
+        -0.00025,
+        2.418e-7
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 644,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "Mn+2"
+      ],
+      "values": [
+        -0.0204972
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 645,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        0.00148,
+        -120.5,
+        -0.2081,
+        0.0,
+        1.166e-7,
+        11121.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 646,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Cl-",
+        "Sr+2"
+      ],
+      "values": [
+        -0.0013
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 647,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "CO3-2",
+        "K+"
+      ],
+      "values": [
+        -0.0015
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 648,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "CO3-2",
+        "Na+"
+      ],
+      "values": [
+        0.0044
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 649,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Fe+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.0209
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 650,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "H+",
+        "SO4-2"
+      ],
+      "values": [
+        0.0438
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 651,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "HCO3-",
+        "K+"
+      ],
+      "values": [
+        -0.008
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 652,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "K+",
+        "OH-"
+      ],
+      "values": [
+        0.0041
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 653,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        0.00818,
+        -625.0,
+        -3.3,
+        0.00406
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 654,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Li+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.00399338,
+        0.0,
+        0.0,
+        -0.000233345
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 655,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.02875,
+        0.0,
+        -2.084,
+        0.011428,
+        -8.228e-6
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 656,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Mn+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.01636
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 657,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Na+",
+        "OH-"
+      ],
+      "values": [
+        0.0044,
+        0.0,
+        0.0,
+        -0.0001894
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 658,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "c0",
+      "components": [
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        0.003418,
+        -384.0,
+        0.0,
+        -0.0008451,
+        0.0,
+        51770.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 659,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B(OH)4-",
+        "Cl-"
+      ],
+      "values": [
+        -0.065
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 661,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B(OH)4-",
+        "SO4-2"
+      ],
+      "values": [
+        -0.012
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 662,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B3O3(OH)4-",
+        "Cl-"
+      ],
+      "values": [
+        0.12
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 663,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B3O3(OH)4-",
+        "HCO3-"
+      ],
+      "values": [
+        -0.1
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 664,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B3O3(OH)4-",
+        "SO4-2"
+      ],
+      "values": [
+        0.1
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 665,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B4O5(OH)4-2",
+        "Cl-"
+      ],
+      "values": [
+        0.074
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 666,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B4O5(OH)4-2",
+        "HCO3-"
+      ],
+      "values": [
+        -0.087
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 667,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "B4O5(OH)4-2",
+        "SO4-2"
+      ],
+      "values": [
+        0.12
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 668,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Ba+2",
+        "Na+"
+      ],
+      "values": [
+        0.07
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 669,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Br-",
+        "OH-"
+      ],
+      "values": [
+        -0.065
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 670,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Ca+2",
+        "H+"
+      ],
+      "values": [
+        0.092
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 671,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Ca+2",
+        "K+"
+      ],
+      "values": [
+        -0.00535,
+        0.0,
+        0.0,
+        0.000308
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 672,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Ca+2",
+        "Mg+2"
+      ],
+      "values": [
+        0.007
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 673,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Ca+2",
+        "Na+"
+      ],
+      "values": [
+        0.0922,
+        0.0,
+        0.0,
+        -0.000429,
+        1.21e-6
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 674,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Cl-",
+        "CO3-2"
+      ],
+      "values": [
+        -0.02
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 675,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Cl-",
+        "HCO3-"
+      ],
+      "values": [
+        0.03
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 676,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Cl-",
+        "HSO4-"
+      ],
+      "values": [
+        -0.006
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 677,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Cl-",
+        "OH-"
+      ],
+      "values": [
+        -0.05
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 678,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Cl-",
+        "SO4-2"
+      ],
+      "values": [
+        0.03
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 679,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "CO3-2",
+        "OH-"
+      ],
+      "values": [
+        0.1
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 680,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "CO3-2",
+        "SO4-2"
+      ],
+      "values": [
+        0.02
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 681,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "H+",
+        "K+"
+      ],
+      "values": [
+        0.005
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 682,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "H+",
+        "Mg+2"
+      ],
+      "values": [
+        0.1
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 683,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "H+",
+        "Na+"
+      ],
+      "values": [
+        0.036
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 684,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "HCO3-",
+        "CO3-2"
+      ],
+      "values": [
+        -0.04
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 685,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "HCO3-",
+        "SO4-2"
+      ],
+      "values": [
+        0.01
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 686,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "K+",
+        "Na+"
+      ],
+      "values": [
+        -0.012
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 687,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Mg+2",
+        "Na+"
+      ],
+      "values": [
+        0.07
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 688,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "Na+",
+        "Sr+2"
+      ],
+      "values": [
+        0.051
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 689,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "theta",
+      "components": [
+        "OH-",
+        "SO4-2"
+      ],
+      "values": [
+        -0.013
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 690,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "B(OH)3",
+        "Cl-"
+      ],
+      "values": [
+        0.091
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 692,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "B(OH)3",
+        "K+"
+      ],
+      "values": [
+        -0.14
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 693,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "B(OH)3",
+        "Na+"
+      ],
+      "values": [
+        -0.097
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 694,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "B(OH)3",
+        "SO4-2"
+      ],
+      "values": [
+        0.018
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 695,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "B3O3(OH)4-",
+        "B(OH)3"
+      ],
+      "values": [
+        -0.2
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 696,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "Ca+2",
+        "CO2"
+      ],
+      "values": [
+        0.183
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 697,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "Ca+2",
+        "H4SiO4"
+      ],
+      "values": [
+        0.238
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 698,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "Cl-",
+        "CO2"
+      ],
+      "values": [
+        -0.005
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 699,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "Cl-",
+        "H2Sg"
+      ],
+      "values": [
+        -0.005
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 700,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "Cl-",
+        "(H2Sg)2"
+      ],
+      "values": [
+        -0.005
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 701,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "CO2",
+        "CO2"
+      ],
+      "values": [
+        -0.0134,
+        348.0,
+        0.803
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 702,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "CO2",
+        "HSO4-"
+      ],
+      "values": [
+        -0.003
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 703,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "CO2",
+        "K+"
+      ],
+      "values": [
+        0.051
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 704,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "CO2",
+        "Mg+2"
+      ],
+      "values": [
+        0.183
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 705,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "CO2",
+        "Na+"
+      ],
+      "values": [
+        0.085
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 706,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "CO2",
+        "SO4-2"
+      ],
+      "values": [
+        0.075
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 707,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H2Sg",
+        "Na+"
+      ],
+      "values": [
+        0.1047,
+        0.0,
+        -0.0413
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 708,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H2Sg",
+        "SO4-2"
+      ],
+      "values": [
+        0.0,
+        0.0,
+        0.679
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 709,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "(H2Sg)2",
+        "Na+"
+      ],
+      "values": [
+        0.0123,
+        0.0,
+        0.256
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 710,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H4SiO4",
+        "K+"
+      ],
+      "values": [
+        0.0298
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 711,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H4SiO4",
+        "Li+"
+      ],
+      "values": [
+        0.143
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 712,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H4SiO4",
+        "Mg+2"
+      ],
+      "values": [
+        0.238,
+        -1788.0,
+        -9.023,
+        0.0103
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 713,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H4SiO4",
+        "Na+"
+      ],
+      "values": [
+        0.0566,
+        75.3,
+        0.115
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 714,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "lambda",
+      "components": [
+        "H4SiO4",
+        "SO4-2"
+      ],
+      "values": [
+        -0.085,
+        0.0,
+        0.28,
+        -0.000825
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 715,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "B(OH)3",
+        "Cl-",
+        "H+"
+      ],
+      "values": [
+        -0.0102
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 717,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "B(OH)3",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        0.046
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 718,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "Cl-",
+        "H4SiO4",
+        "K+"
+      ],
+      "values": [
+        -0.0153
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 719,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "Cl-",
+        "H4SiO4",
+        "Li+"
+      ],
+      "values": [
+        -0.0196
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 720,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "CO2",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.015
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 721,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "H2Sg",
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        -0.0123
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 722,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "H2Sg",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        0.157
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 723,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "(H2Sg)2",
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        0.0119
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 724,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "zeta",
+      "components": [
+        "(H2Sg)2",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.167
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 725,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "B(OH)4-",
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        -0.0073
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 727,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "B3O3(OH)4-",
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        -0.024
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 728,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "B4O5(OH)4-2",
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        0.026
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 729,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Br-",
+        "K+",
+        "Na+"
+      ],
+      "values": [
+        -0.0022
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 730,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Br-",
+        "K+",
+        "OH-"
+      ],
+      "values": [
+        -0.014
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 731,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Br-",
+        "Na+",
+        "H+"
+      ],
+      "values": [
+        -0.012
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 732,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Br-",
+        "Na+",
+        "OH-"
+      ],
+      "values": [
+        -0.018
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 733,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Cl-",
+        "H+"
+      ],
+      "values": [
+        -0.015
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 734,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Cl-",
+        "K+"
+      ],
+      "values": [
+        -0.025
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 735,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Cl-",
+        "Mg+2"
+      ],
+      "values": [
+        -0.012
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 736,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Cl-",
+        "Na+"
+      ],
+      "values": [
+        -0.0148,
+        0.0,
+        0.0,
+        -5.2e-6
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 737,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Cl-",
+        "OH-"
+      ],
+      "values": [
+        -0.025
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 738,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Cl-",
+        "SO4-2"
+      ],
+      "values": [
+        -0.122,
+        0.0,
+        0.0,
+        -0.00121
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 739,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.0365
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 740,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        0.024
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 741,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Ca+2",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.055,
+        17.2
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 742,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Br-",
+        "K+"
+      ],
+      "values": [
+        0.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 743,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "CO3-2",
+        "K+"
+      ],
+      "values": [
+        0.004
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 744,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "CO3-2",
+        "Na+"
+      ],
+      "values": [
+        0.0085
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 745,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "H+",
+        "K+"
+      ],
+      "values": [
+        -0.011
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 746,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "H+",
+        "Mg+2"
+      ],
+      "values": [
+        -0.011
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 747,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "H+",
+        "Na+"
+      ],
+      "values": [
+        -0.004
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 748,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "HCO3-",
+        "Mg+2"
+      ],
+      "values": [
+        -0.096
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 749,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "HCO3-",
+        "Na+"
+      ],
+      "values": [
+        0.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 750,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "HSO4-",
+        "H+"
+      ],
+      "values": [
+        0.013
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 751,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "HSO4-",
+        "Na+"
+      ],
+      "values": [
+        -0.006
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 752,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "K+",
+        "Mg+2"
+      ],
+      "values": [
+        -0.022,
+        -14.27
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 753,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "K+",
+        "Na+"
+      ],
+      "values": [
+        -0.0015,
+        0.0,
+        0.0,
+        0.000018
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 754,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "K+",
+        "OH-"
+      ],
+      "values": [
+        -0.006
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 755,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.001
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 756,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Mg+2",
+        "MgOH+"
+      ],
+      "values": [
+        0.028
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 757,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Mg+2",
+        "Na+"
+      ],
+      "values": [
+        -0.012,
+        -9.51
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 758,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        -0.008,
+        32.63
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 759,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Na+",
+        "OH-"
+      ],
+      "values": [
+        -0.006
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 760,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        0.0
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 761,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Cl-",
+        "Na+",
+        "Sr+2"
+      ],
+      "values": [
+        -0.0021
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 762,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "HCO3-",
+        "K+"
+      ],
+      "values": [
+        0.012
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 763,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "HCO3-",
+        "Na+"
+      ],
+      "values": [
+        0.002
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 764,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "K+",
+        "Na+"
+      ],
+      "values": [
+        0.003
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 765,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "K+",
+        "OH-"
+      ],
+      "values": [
+        -0.01
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 766,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.009
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 767,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "Na+",
+        "OH-"
+      ],
+      "values": [
+        -0.017
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 768,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "CO3-2",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.005
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 769,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "H+",
+        "HSO4-",
+        "K+"
+      ],
+      "values": [
+        -0.0265
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 770,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "H+",
+        "HSO4-",
+        "Mg+2"
+      ],
+      "values": [
+        -0.0178
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 771,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "H+",
+        "HSO4-",
+        "Na+"
+      ],
+      "values": [
+        -0.0129
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 772,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "H+",
+        "K+",
+        "Br-"
+      ],
+      "values": [
+        -0.021
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 773,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "H+",
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        0.197
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 774,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "HCO3-",
+        "K+",
+        "Na+"
+      ],
+      "values": [
+        -0.003
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 775,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "HCO3-",
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        -0.161
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 776,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "HCO3-",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.005
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 777,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "HSO4-",
+        "K+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.0677
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 778,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "HSO4-",
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        -0.0425
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 779,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "HSO4-",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.0094
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 780,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "K+",
+        "Mg+2",
+        "SO4-2"
+      ],
+      "values": [
+        -0.048
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 781,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "K+",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.01
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 782,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "K+",
+        "OH-",
+        "SO4-2"
+      ],
+      "values": [
+        -0.05
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 783,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Mg+2",
+        "Na+",
+        "SO4-2"
+      ],
+      "values": [
+        -0.015
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 784,
+      "accuracy": "unknown"
+    },
+    {
+      "kind": "psi",
+      "components": [
+        "Na+",
+        "OH-",
+        "SO4-2"
+      ],
+      "values": [
+        -0.009
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "source_line": 785,
+      "accuracy": "unknown"
+    }
+  ],
+  "default_activity_model": "pitzer",
+  "elements": [
+    "B",
+    "Ba",
+    "Br",
+    "C",
+    "Ca",
+    "Cl",
+    "Fe",
+    "H",
+    "K",
+    "Li",
+    "Mg",
+    "Mn",
+    "Na",
+    "O",
+    "S",
+    "Si",
+    "Sr"
+  ],
+  "reference_states": {},
+  "master_species": [
+    "B(OH)3",
+    "Ba+2",
+    "Br-",
+    "CO3-2",
+    "Ca+2",
+    "Cl-",
+    "Fe+2",
+    "H+",
+    "H2O",
+    "H4SiO4",
+    "K+",
+    "Li+",
+    "Mg+2",
+    "Mn+2",
+    "Na+",
+    "SO4-2",
+    "Sr+2"
+  ],
+  "primary_master_species": {
+    "B": "B(OH)3",
+    "Ba": "Ba+2",
+    "Br": "Br-",
+    "C": "CO3-2",
+    "Ca": "Ca+2",
+    "Cl": "Cl-",
+    "Fe": "Fe+2",
+    "H": "H+",
+    "K": "K+",
+    "Li": "Li+",
+    "Mg": "Mg+2",
+    "Mn": "Mn+2",
+    "Na": "Na+",
+    "O": "H2O",
+    "S": "SO4-2",
+    "Si": "H4SiO4",
+    "Sr": "Sr+2"
+  },
+  "conversion_report": {
+    "source_records": 470,
+    "converted_species": 30,
+    "converted_reactions": 13,
+    "converted_phases": 29,
+    "converted_pitzer_parameters": 264,
+    "excluded_records": 51,
+    "exclusions": [
+      {
+        "source_line": 14,
+        "record_kind": "master_species",
+        "record": "E -> e-",
+        "reason": "PHREEQC pseudo-element/redox-uncoupled marker is not a periodic-table element"
+      },
+      {
+        "source_line": 30,
+        "record_kind": "master_species",
+        "record": "Hdg -> Hdg",
+        "reason": "PHREEQC pseudo-element/redox-uncoupled marker is not a periodic-table element"
+      },
+      {
+        "source_line": 31,
+        "record_kind": "master_species",
+        "record": "Oxg -> Oxg",
+        "reason": "PHREEQC pseudo-element/redox-uncoupled marker is not a periodic-table element"
+      },
+      {
+        "source_line": 32,
+        "record_kind": "master_species",
+        "record": "Mtg -> Mtg",
+        "reason": "PHREEQC pseudo-element/redox-uncoupled marker is not a periodic-table element"
+      },
+      {
+        "source_line": 33,
+        "record_kind": "master_species",
+        "record": "Sg -> H2Sg",
+        "reason": "PHREEQC pseudo-element/redox-uncoupled marker is not a periodic-table element"
+      },
+      {
+        "source_line": 34,
+        "record_kind": "master_species",
+        "record": "Ntg -> Ntg",
+        "reason": "PHREEQC pseudo-element/redox-uncoupled marker is not a periodic-table element"
+      },
+      {
+        "source_line": 152,
+        "record_kind": "solution_reaction",
+        "record": "H2Sg = HSg- + H+",
+        "reason": "species `H2Sg` contains a PHREEQC pseudo-element"
+      },
+      {
+        "source_line": 158,
+        "record_kind": "solution_reaction",
+        "record": "2 H2Sg = (H2Sg)2",
+        "reason": "species `(H2Sg)2` contains a PHREEQC pseudo-element"
+      },
+      {
+        "source_line": 201,
+        "record_kind": "phase",
+        "record": "Akermanite",
+        "reason": "reaction `Ca2MgSi2O7 + 6 H+ = Mg+2 + 2 Ca+2 + 2 H4SiO4 - H2O` has unsupported delta_h unit `kj/mol`"
+      },
+      {
+        "source_line": 211,
+        "record_kind": "phase",
+        "record": "Anthophyllite",
+        "reason": "reaction `Mg7Si8O22(OH)2 + 14 H+ = 7 Mg+2 - 8 H2O + 8 H4SiO4` has unsupported delta_h unit `kj/mol`"
+      },
+      {
+        "source_line": 216,
+        "record_kind": "phase",
+        "record": "Antigorite",
+        "reason": "reaction `Mg48Si34O85(OH)62 + 96 H+ = 34 H4SiO4 + 48 Mg+2 + 11 H2O` has unsupported delta_h unit `kj/mol`"
+      },
+      {
+        "source_line": 233,
+        "record_kind": "phase",
+        "record": "Artinite",
+        "reason": "phase formula `Mg2CO3(OH)2:3H2O`: species `Mg2CO3(OH)2:3H2O` has invalid formula `Mg2CO3(OH)2:3H2O`: unexpected character `:` at character 11"
+      },
+      {
+        "source_line": 243,
+        "record_kind": "phase",
+        "record": "Bischofite",
+        "reason": "phase formula `MgCl2:6H2O`: species `MgCl2:6H2O` has invalid formula `MgCl2:6H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 248,
+        "record_kind": "phase",
+        "record": "Bloedite",
+        "reason": "phase formula `Na2Mg(SO4)2:4H2O`: species `Na2Mg(SO4)2:4H2O` has invalid formula `Na2Mg(SO4)2:4H2O`: unexpected character `:` at character 11"
+      },
+      {
+        "source_line": 253,
+        "record_kind": "phase",
+        "record": "Brucite",
+        "reason": "reaction `Mg(OH)2 = Mg+2 + 2 OH-` has unsupported delta_h unit `kcal/mol`"
+      },
+      {
+        "source_line": 268,
+        "record_kind": "phase",
+        "record": "Carnallite",
+        "reason": "phase formula `KMgCl3:6H2O`: species `KMgCl3:6H2O` has invalid formula `KMgCl3:6H2O`: unexpected character `:` at character 6"
+      },
+      {
+        "source_line": 288,
+        "record_kind": "phase",
+        "record": "Diopside",
+        "reason": "reaction `CaMgSi2O6 + 4 H+ = Ca+2 + Mg+2 - 2 H2O + 2 H4SiO4` has unsupported delta_h unit `kj/mol`"
+      },
+      {
+        "source_line": 299,
+        "record_kind": "phase",
+        "record": "Enstatite",
+        "reason": "reaction `MgSiO3 + 2 H+ = - H2O + Mg+2 + H4SiO4` has unsupported delta_h unit `kj/mol`"
+      },
+      {
+        "source_line": 304,
+        "record_kind": "phase",
+        "record": "Epsomite",
+        "reason": "phase formula `MgSO4:7H2O`: species `MgSO4:7H2O` has invalid formula `MgSO4:7H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 309,
+        "record_kind": "phase",
+        "record": "Forsterite",
+        "reason": "reaction `Mg2SiO4 + 4 H+ = H4SiO4 + 2 Mg+2` has unsupported delta_h unit `kj/mol`"
+      },
+      {
+        "source_line": 314,
+        "record_kind": "phase",
+        "record": "Gaylussite",
+        "reason": "phase formula `CaNa2(CO3)2:5H2O`: species `CaNa2(CO3)2:5H2O` has invalid formula `CaNa2(CO3)2:5H2O`: unexpected character `:` at character 11"
+      },
+      {
+        "source_line": 331,
+        "record_kind": "phase",
+        "record": "Gypsum",
+        "reason": "phase formula `CaSO4:2H2O`: species `CaSO4:2H2O` has invalid formula `CaSO4:2H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 341,
+        "record_kind": "phase",
+        "record": "Hexahydrite",
+        "reason": "phase formula `MgSO4:6H2O`: species `MgSO4:6H2O` has invalid formula `MgSO4:6H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 351,
+        "record_kind": "phase",
+        "record": "Kainite",
+        "reason": "phase formula `KMgClSO4:3H2O`: species `KMgClSO4:3H2O` has invalid formula `KMgClSO4:3H2O`: unexpected character `:` at character 8"
+      },
+      {
+        "source_line": 357,
+        "record_kind": "phase",
+        "record": "Kieserite",
+        "reason": "phase formula `MgSO4:H2O`: species `MgSO4:H2O` has invalid formula `MgSO4:H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 362,
+        "record_kind": "phase",
+        "record": "Labile_S",
+        "reason": "phase formula `Na4Ca(SO4)3:2H2O`: species `Na4Ca(SO4)3:2H2O` has invalid formula `Na4Ca(SO4)3:2H2O`: unexpected character `:` at character 11"
+      },
+      {
+        "source_line": 365,
+        "record_kind": "phase",
+        "record": "Leonhardite",
+        "reason": "phase formula `MgSO4:4H2O`: species `MgSO4:4H2O` has invalid formula `MgSO4:4H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 368,
+        "record_kind": "phase",
+        "record": "Leonite",
+        "reason": "phase formula `K2Mg(SO4)2:4H2O`: species `K2Mg(SO4)2:4H2O` has invalid formula `K2Mg(SO4)2:4H2O`: unexpected character `:` at character 10"
+      },
+      {
+        "source_line": 376,
+        "record_kind": "phase",
+        "record": "MgCl2_2H2O",
+        "reason": "phase formula `MgCl2:2H2O`: species `MgCl2:2H2O` has invalid formula `MgCl2:2H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 379,
+        "record_kind": "phase",
+        "record": "MgCl2_4H2O",
+        "reason": "phase formula `MgCl2:4H2O`: species `MgCl2:4H2O` has invalid formula `MgCl2:4H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 382,
+        "record_kind": "phase",
+        "record": "Mirabilite",
+        "reason": "phase formula `Na2SO4:10H2O`: species `Na2SO4:10H2O` has invalid formula `Na2SO4:10H2O`: unexpected character `:` at character 6"
+      },
+      {
+        "source_line": 393,
+        "record_kind": "phase",
+        "record": "Natron",
+        "reason": "phase formula `Na2CO3:10H2O`: species `Na2CO3:10H2O` has invalid formula `Na2CO3:10H2O`: unexpected character `:` at character 6"
+      },
+      {
+        "source_line": 396,
+        "record_kind": "phase",
+        "record": "Nesquehonite",
+        "reason": "phase formula `MgCO3:3H2O`: species `MgCO3:3H2O` has invalid formula `MgCO3:3H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 399,
+        "record_kind": "phase",
+        "record": "Pentahydrite",
+        "reason": "phase formula `MgSO4:5H2O`: species `MgSO4:5H2O` has invalid formula `MgSO4:5H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 402,
+        "record_kind": "phase",
+        "record": "Pirssonite",
+        "reason": "phase formula `Na2Ca(CO3)2:2H2O`: species `Na2Ca(CO3)2:2H2O` has invalid formula `Na2Ca(CO3)2:2H2O`: unexpected character `:` at character 11"
+      },
+      {
+        "source_line": 405,
+        "record_kind": "phase",
+        "record": "Polyhalite",
+        "reason": "phase formula `K2MgCa2(SO4)4:2H2O`: species `K2MgCa2(SO4)4:2H2O` has invalid formula `K2MgCa2(SO4)4:2H2O`: unexpected character `:` at character 13"
+      },
+      {
+        "source_line": 416,
+        "record_kind": "phase",
+        "record": "Schoenite",
+        "reason": "phase formula `K2Mg(SO4)2:6H2O`: species `K2Mg(SO4)2:6H2O` has invalid formula `K2Mg(SO4)2:6H2O`: unexpected character `:` at character 10"
+      },
+      {
+        "source_line": 419,
+        "record_kind": "phase",
+        "record": "Sepiolite(d)",
+        "reason": "phase formula `Mg2Si3O7.5OH:3H2O`: species `Mg2Si3O7.5OH:3H2O` has invalid formula `Mg2Si3O7.5OH:3H2O`: unexpected character `:` at character 12"
+      },
+      {
+        "source_line": 423,
+        "record_kind": "phase",
+        "record": "Sepiolite",
+        "reason": "phase formula `Mg2Si3O7.5OH:3H2O`: species `Mg2Si3O7.5OH:3H2O` has invalid formula `Mg2Si3O7.5OH:3H2O`: unexpected character `:` at character 12"
+      },
+      {
+        "source_line": 438,
+        "record_kind": "phase",
+        "record": "Syngenite",
+        "reason": "phase formula `K2Ca(SO4)2:H2O`: species `K2Ca(SO4)2:H2O` has invalid formula `K2Ca(SO4)2:H2O`: unexpected character `:` at character 10"
+      },
+      {
+        "source_line": 451,
+        "record_kind": "phase",
+        "record": "Trona",
+        "reason": "phase formula `Na3H(CO3)2:2H2O`: species `Na3H(CO3)2:2H2O` has invalid formula `Na3H(CO3)2:2H2O`: unexpected character `:` at character 10"
+      },
+      {
+        "source_line": 455,
+        "record_kind": "phase",
+        "record": "Borax",
+        "reason": "phase formula `Na2(B4O5(OH)4):8H2O`: species `Na2(B4O5(OH)4):8H2O` has invalid formula `Na2(B4O5(OH)4):8H2O`: unexpected character `:` at character 14"
+      },
+      {
+        "source_line": 462,
+        "record_kind": "phase",
+        "record": "KB5O8:4H2O",
+        "reason": "phase formula `KB5O8:4H2O`: species `KB5O8:4H2O` has invalid formula `KB5O8:4H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 465,
+        "record_kind": "phase",
+        "record": "K2B4O7:4H2O",
+        "reason": "phase formula `K2B4O7:4H2O`: species `K2B4O7:4H2O` has invalid formula `K2B4O7:4H2O`: unexpected character `:` at character 6"
+      },
+      {
+        "source_line": 468,
+        "record_kind": "phase",
+        "record": "NaBO2:4H2O",
+        "reason": "phase formula `NaBO2:4H2O`: species `NaBO2:4H2O` has invalid formula `NaBO2:4H2O`: unexpected character `:` at character 5"
+      },
+      {
+        "source_line": 471,
+        "record_kind": "phase",
+        "record": "NaB5O8:5H2O",
+        "reason": "phase formula `NaB5O8:5H2O`: species `NaB5O8:5H2O` has invalid formula `NaB5O8:5H2O`: unexpected character `:` at character 6"
+      },
+      {
+        "source_line": 493,
+        "record_kind": "phase",
+        "record": "Oxg(g)",
+        "reason": "phase formula `Oxg`: species `Oxg` has invalid formula `Oxg`: unknown element `Ox` at character 0"
+      },
+      {
+        "source_line": 497,
+        "record_kind": "phase",
+        "record": "Hdg(g)",
+        "reason": "phase formula `Hdg`: species `Hdg` has invalid formula `Hdg`: unknown element `Hd` at character 0"
+      },
+      {
+        "source_line": 501,
+        "record_kind": "phase",
+        "record": "Ntg(g)",
+        "reason": "phase formula `Ntg`: species `Ntg` has invalid formula `Ntg`: unknown element `Nt` at character 0"
+      },
+      {
+        "source_line": 505,
+        "record_kind": "phase",
+        "record": "Mtg(g)",
+        "reason": "phase formula `Mtg`: species `Mtg` has invalid formula `Mtg`: unexpected character `g` at character 2"
+      },
+      {
+        "source_line": 509,
+        "record_kind": "phase",
+        "record": "H2Sg(g)",
+        "reason": "phase formula contains a PHREEQC pseudo-element"
+      }
+    ],
+    "warnings": []
+  },
+  "note": "Only 298.15 K is validated for PHREEQC conversion because source temperature ranges are not stated per record."
+}

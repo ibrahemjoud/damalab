@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 10,
   "pack": {
     "id": "damalab-m4-fe-o2-redox-davies-25c",
     "name": "DamaLab M4 Fe/O2 redox model (25 C)",
@@ -1027,7 +1027,22 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 1217,
-        "note": "PHREEQC phreeqc.dat phase `O2(g)` line 1217: O2(g) = O2(aq); Selected source -analytic expression [-7.5001 7.8981e-3 0 0 2.0027e5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated."
+        "note": "PHREEQC phreeqc.dat phase `O2(g)` line 1217: O2(g) = O2(aq); Selected source -analytic expression [-7.5001 7.8981e-3 0 0 2.0027e5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+        "reaction_enthalpy": {
+          "value": -12278.080688,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 1217 via delta H = R T^2 ln(10) d(log10 K)/dT for `O2(g) = O2(aq)`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
       }
     ],
     "redox_couples": [

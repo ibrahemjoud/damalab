@@ -5,38 +5,63 @@
 //! [`validate::validate_import_record`]. No scientific data is bundled with
 //! this crate.
 
+pub mod catalog;
 pub mod chnosz;
+pub mod coverage;
 pub mod digest;
 pub mod equilibrium;
 pub mod formula;
+pub mod gas;
 pub mod iaea;
 pub mod import;
+pub mod joback_data;
 pub mod kinetics;
+pub mod lab;
+pub mod model_builder;
 pub mod models;
+pub mod molecule;
 pub mod nasa;
 pub mod phreeqc;
 pub mod schema;
 pub mod units;
 pub mod validate;
 
+pub use catalog::{
+    CatalogConversionReport, CatalogExclusion, CatalogKind, CatalogMetadata, CatalogPhase,
+    CatalogReaction, CatalogSpecies, CatalogTerm, THERMO_CATALOG_SCHEMA_VERSION, ThermoCatalog,
+    build_chnosz_catalog, build_nasa_catalog, build_phreeqc_catalog, parse_species_token,
+};
 pub use chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
+pub use coverage::{
+    COVERAGE_REPORT_SCHEMA_VERSION, CatalogCoverageSummary, CoverageReport, ElementCoverage,
+    TierCoverage, generate_coverage_report,
+};
 pub use digest::{is_sha256_hex, sha256_hex};
 pub use equilibrium::{
-    EquilibriumSourceSummary, PreparedEquilibrium, build_aqueous_input, build_aqueous_input_full,
-    build_aqueous_input_with_solids, curate_m3_equilibrium_pack, curate_m4_agcl_pack,
-    curate_m4_co2_gas_pack, curate_m4_fe_o2_redox_pack, prepare_equilibrium_pack,
+    EquilibriumSourceSummary, PreparedEquilibrium, build_aqueous_input,
+    build_aqueous_input_for_pack, build_aqueous_input_full, build_aqueous_input_with_solids,
+    curate_m3_equilibrium_pack, curate_m4_agcl_pack, curate_m4_co2_gas_pack,
+    curate_m4_fe_o2_redox_pack, prepare_equilibrium_pack,
 };
-pub use formula::{Formula, FormulaError, atomic_number, element_symbol};
+pub use formula::{Formula, FormulaError, atomic_number, element_symbol, normalize_element_symbol};
+pub use gas::{prepare_gas_pack, solve_gas_pack};
 pub use iaea::{IaeaGroundStateDataset, IaeaGroundStateNuclide, parse_iaea_ground_states};
 pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
 };
 pub use kinetics::{KineticsSourceSummary, PreparedKinetics, prepare_kinetics_pack};
+pub use lab::{curate_m6_lab_pack, prepare_m6_lab_pack};
+pub use model_builder::{BuiltModel, ModelBuildOptions, RedoxPolicy, build_model_from_catalog};
 pub use models::{
     IaeaDecayMode, ModelParseError, NasaElement, NasaSection, NasaThermoInterval,
     NasaTransportEntry, NasaTransportProperty, PhreeqcComponent, PhreeqcMasterSection,
     PhreeqcOption, PhreeqcSpeciesSection, SourceModelRecord, TransformationRecord,
+};
+pub use molecule::{
+    DatabaseMatch, JobackEstimation, JobackGroupCount, MoleculeAnalysis, MoleculeInputKind,
+    MoleculeTier, QuantumResult, analyze_molecule, analyze_molecule_with_quantum,
+    estimate_from_smiles, lookup_database, run_native_xtb,
 };
 pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
 pub use phreeqc::parse_phreeqc;
@@ -152,6 +177,21 @@ pub fn json_schema() -> Result<serde_json::Value, serde_json::Error> {
 pub fn json_schema_string() -> Result<String, serde_json::Error> {
     let schema = schemars::schema_for!(DataPack);
     serde_json::to_string_pretty(&schema)
+}
+
+/// Generate the pretty-printed JSON Schema for [`ThermoCatalog`].
+pub fn catalog_json_schema_string() -> Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(ThermoCatalog))
+}
+
+/// Generate the pretty-printed JSON Schema for [`CoverageReport`].
+pub fn coverage_json_schema_string() -> Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(CoverageReport))
+}
+
+/// Generate the pretty-printed JSON Schema for [`MoleculeAnalysis`].
+pub fn molecule_json_schema_string() -> Result<String, serde_json::Error> {
+    serde_json::to_string_pretty(&schemars::schema_for!(MoleculeAnalysis))
 }
 
 /// Generate the JSON Schema for [`ImportRecord`].

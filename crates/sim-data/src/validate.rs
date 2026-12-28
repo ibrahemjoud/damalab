@@ -285,7 +285,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5/v6/v7 packs are not accepted",
+                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5/v6/v7/v8/v9 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -310,7 +310,224 @@ impl Validator {
         self.validate_reactions(&pack.reactions, &sources, &species);
         self.validate_equilibrium(pack, &sources, &species);
         self.validate_kinetics(pack, &sources, &species);
+        self.validate_gas_equilibrium(pack, &sources);
+        self.validate_model_selection(pack);
         self.validate_source_models(pack, &sources);
+    }
+
+    fn validate_gas_equilibrium(&mut self, pack: &DataPack, sources: &BTreeMap<String, Source>) {
+        let Some(gas_model) = &pack.gas_equilibrium else {
+            return;
+        };
+        if pack.pack.origin == Origin::Imported {
+            self.report.push(
+                "gas_equilibrium",
+                "imported packs cannot contain a solver-ready gas equilibrium model",
+            );
+        }
+        require_non_empty(&mut self.report, "gas_equilibrium.id", &gas_model.id);
+        if !gas_model.id.trim().is_empty() && !is_valid_id(&gas_model.id) {
+            self.report.push(
+                "gas_equilibrium.id",
+                "gas equilibrium id may contain only ASCII letters, digits, '-', '_', and '.'",
+            );
+        }
+        require_non_empty(&mut self.report, "gas_equilibrium.name", &gas_model.name);
+        require_non_empty(
+            &mut self.report,
+            "gas_equilibrium.standard_state_note",
+            &gas_model.standard_state_note,
+        );
+        if gas_model.species.is_empty() {
+            self.report.push(
+                "gas_equilibrium.species",
+                "gas equilibrium model requires at least one species",
+            );
+        }
+        let mut ids = BTreeSet::new();
+        for (index, record) in gas_model.species.iter().enumerate() {
+            let path = format!("gas_equilibrium.species[{index}]");
+            require_non_empty(&mut self.report, format!("{path}.id"), &record.id);
+            if !record.id.trim().is_empty() && !ids.insert(record.id.as_str()) {
+                self.report.push(
+                    format!("{path}.id"),
+                    format!("duplicate gas model species id `{}`", record.id),
+                );
+            }
+            require_non_empty(&mut self.report, format!("{path}.name"), &record.name);
+            require_non_empty(&mut self.report, format!("{path}.formula"), &record.formula);
+            if record.phase == crate::schema::Phase::Aqueous {
+                self.report.push(
+                    format!("{path}.phase"),
+                    "gas equilibrium species must have gas, liquid or solid phase",
+                );
+            }
+            let is_electron = record.formula == "e" && record.charge == -1;
+            if record.composition.is_empty() && !is_electron {
+                self.report.push(
+                    format!("{path}.composition"),
+                    "species composition must not be empty unless it is the electron",
+                );
+            }
+            for (element, count) in &record.composition {
+                if element.trim().is_empty() {
+                    self.report.push(
+                        format!("{path}.composition"),
+                        "element symbol must not be empty",
+                    );
+                }
+                if *count == 0 {
+                    self.report.push(
+                        format!("{path}.composition.{element}"),
+                        "element count must be positive",
+                    );
+                }
+            }
+            if !is_electron {
+                match Formula::parse(&record.formula) {
+                    Ok(formula) => {
+                        let mut expected = BTreeMap::new();
+                        for (number, count) in formula.iter() {
+                            if let Some(symbol) = element_symbol(number) {
+                                expected.insert(symbol.to_owned(), count);
+                            }
+                        }
+                        if expected != record.composition {
+                            self.report.push(
+                                format!("{path}.composition"),
+                                "composition does not match formula",
+                            );
+                        }
+                    }
+                    Err(error) => self.report.push(
+                        format!("{path}.formula"),
+                        format!("invalid formula: {error}"),
+                    ),
+                }
+            }
+            if record.intervals.is_empty() {
+                self.report.push(
+                    format!("{path}.intervals"),
+                    "NASA gas/condensed species requires thermodynamic intervals",
+                );
+            }
+            let mut previous_high: Option<f64> = None;
+            for (interval_index, interval) in record.intervals.iter().enumerate() {
+                let interval_path = format!("{path}.intervals[{interval_index}]");
+                if !interval.temperature_low_k.is_finite()
+                    || !interval.temperature_high_k.is_finite()
+                    || interval.temperature_low_k <= 0.0
+                    || interval.temperature_high_k < interval.temperature_low_k
+                {
+                    self.report.push(
+                        format!("{interval_path}.temperature_range"),
+                        "invalid or reversed temperature interval",
+                    );
+                }
+                if let Some(high) = previous_high
+                    && interval.temperature_low_k < high - 1.0e-9
+                {
+                    self.report.push(
+                        format!("{interval_path}.temperature_low_k"),
+                        "overlapping temperature intervals",
+                    );
+                }
+                previous_high = Some(interval.temperature_high_k);
+                if interval.coefficients.len() != 9
+                    || interval.coefficients.iter().any(|value| !value.is_finite())
+                {
+                    self.report.push(
+                        format!("{interval_path}.coefficients"),
+                        "NASA interval requires nine finite coefficients",
+                    );
+                }
+            }
+            self.check_source(format!("{path}.source"), &record.source, sources);
+            if let Some(line) = record.source_line
+                && line == 0
+            {
+                self.report.push(
+                    format!("{path}.source_line"),
+                    "source_line must be positive",
+                );
+            }
+            if let Some(note) = &record.note
+                && note.trim().is_empty()
+            {
+                self.report.push(
+                    format!("{path}.note"),
+                    "note must not be empty when present",
+                );
+            }
+        }
+        if let Some(note) = &gas_model.note
+            && note.trim().is_empty()
+        {
+            self.report.push(
+                "gas_equilibrium.note",
+                "note must not be empty when present",
+            );
+        }
+    }
+
+    fn validate_model_selection(&mut self, pack: &DataPack) {
+        let Some(selection) = &pack.model_selection else {
+            return;
+        };
+        if pack.pack.origin == Origin::Imported {
+            self.report.push(
+                "model_selection",
+                "imported packs cannot contain automatic model-selection metadata",
+            );
+        }
+        require_non_empty(
+            &mut self.report,
+            "model_selection.catalog_id",
+            &selection.catalog_id,
+        );
+        require_non_empty(
+            &mut self.report,
+            "model_selection.catalog_version",
+            &selection.catalog_version,
+        );
+        if selection.selected_elements.is_empty() {
+            self.report.push(
+                "model_selection.selected_elements",
+                "at least one selected element is required",
+            );
+        }
+        for (index, element) in selection.selected_elements.iter().enumerate() {
+            if crate::formula::normalize_element_symbol(element).is_none() {
+                self.report.push(
+                    format!("model_selection.selected_elements[{index}]"),
+                    format!("unknown element symbol `{element}`"),
+                );
+            }
+        }
+        if !matches!(selection.mode.as_str(), "aqueous" | "gas_condensed") {
+            self.report.push(
+                "model_selection.mode",
+                "mode must be `aqueous` or `gas_condensed`",
+            );
+        }
+        require_non_empty(
+            &mut self.report,
+            "model_selection.redox_policy",
+            &selection.redox_policy,
+        );
+        require_non_empty(
+            &mut self.report,
+            "model_selection.activity_model",
+            &selection.activity_model,
+        );
+        if let Some(note) = &selection.note
+            && note.trim().is_empty()
+        {
+            self.report.push(
+                "model_selection.note",
+                "note must not be empty when present",
+            );
+        }
     }
 
     fn validate_kinetics(
@@ -894,6 +1111,133 @@ impl Validator {
                     );
                 }
             }
+            ActivityModelRecord::Pitzer { model } => {
+                let base = "equilibrium.activity_model.model";
+                let a_path = format!("{base}.a_phi");
+                if let Some(value) = self.validate_equilibrium_value(
+                    &a_path,
+                    &model.a_phi,
+                    Dimension::Dimensionless,
+                    sources,
+                ) && value <= 0.0
+                {
+                    self.report
+                        .push(format!("{a_path}.value"), "Pitzer A_phi must be positive");
+                }
+                if model.a_phi.unit != Unit::Dimensionless {
+                    self.report
+                        .push(format!("{a_path}.unit"), "Pitzer A_phi must use unit `1`");
+                }
+                self.require_reference_temperature(
+                    &format!("{a_path}.temperature_range"),
+                    &model.a_phi.temperature_range,
+                );
+                let b_path = format!("{base}.b");
+                if let Some(value) = self.validate_equilibrium_value(
+                    &b_path,
+                    &model.b,
+                    Dimension::Dimensionless,
+                    sources,
+                ) && value <= 0.0
+                {
+                    self.report
+                        .push(format!("{b_path}.value"), "Pitzer b must be positive");
+                }
+                if model.b.unit != Unit::Dimensionless {
+                    self.report
+                        .push(format!("{b_path}.unit"), "Pitzer b must use unit `1`");
+                }
+                self.require_reference_temperature(
+                    &format!("{b_path}.temperature_range"),
+                    &model.b.temperature_range,
+                );
+                if let Some(threshold) = &model.ionic_strength_warning_threshold {
+                    let path = format!("{base}.ionic_strength_warning_threshold");
+                    if let Some(value) = self.validate_equilibrium_value(
+                        &path,
+                        threshold,
+                        Dimension::AmountPerMass,
+                        sources,
+                    ) && value <= 0.0
+                    {
+                        self.report.push(
+                            format!("{path}.value"),
+                            "warning threshold must be positive",
+                        );
+                    }
+                    if threshold.unit != Unit::MolPerKilogram {
+                        self.report.push(
+                            format!("{path}.unit"),
+                            "warning threshold must use unit `mol/kg`",
+                        );
+                    }
+                    self.require_reference_temperature(
+                        &format!("{path}.temperature_range"),
+                        &threshold.temperature_range,
+                    );
+                }
+                let known_kinds = ["b0", "b1", "b2", "c0", "theta", "lambda", "psi", "zeta"];
+                for (index, parameter) in model.parameters.iter().enumerate() {
+                    let path = format!("{base}.parameters[{index}]");
+                    if !known_kinds.contains(&parameter.kind.as_str()) {
+                        self.report.push(
+                            format!("{path}.kind"),
+                            format!("unsupported Pitzer parameter kind `{}`", parameter.kind),
+                        );
+                    }
+                    let expected_components = if matches!(parameter.kind.as_str(), "psi" | "zeta") {
+                        3
+                    } else {
+                        2
+                    };
+                    if parameter.components.len() != expected_components {
+                        self.report.push(
+                            format!("{path}.components"),
+                            format!(
+                                "Pitzer {} requires {expected_components} components",
+                                parameter.kind
+                            ),
+                        );
+                    }
+                    for component in &parameter.components {
+                        if !species.contains_key(component.as_str()) {
+                            self.report.push(
+                                format!("{path}.components"),
+                                format!("unknown species `{component}` in Pitzer parameter"),
+                            );
+                        }
+                    }
+                    if parameter.values.is_empty() || parameter.values.len() > 6 {
+                        self.report.push(
+                            format!("{path}.values"),
+                            "Pitzer parameter requires one to six coefficient values",
+                        );
+                    }
+                    if parameter.values.iter().any(|value| !value.is_finite()) {
+                        self.report.push(
+                            format!("{path}.values"),
+                            "Pitzer coefficients must be finite",
+                        );
+                    }
+                    self.check_source(format!("{path}.source"), &parameter.source, sources);
+                    if parameter.accuracy != AccuracyLabel::Unknown
+                        && !sources.contains_key(&parameter.source)
+                    {
+                        self.report.push(
+                            format!("{path}.source"),
+                            "Pitzer parameter source is missing",
+                        );
+                    }
+                }
+                if let Some(note) = &model.note
+                    && note.trim().is_empty()
+                {
+                    self.report.push(
+                        format!("{base}.note"),
+                        "note must not be empty when present",
+                    );
+                }
+            }
         }
 
         let mut phase_ids = BTreeSet::new();
@@ -1269,6 +1613,37 @@ impl Validator {
                 &format!("{path}.temperature_range"),
                 &capacity.temperature_range,
             );
+        }
+        for (species_id, components) in &equilibrium.species_components {
+            let path = format!("equilibrium.species_components.{species_id}");
+            match species.get(species_id.as_str()) {
+                Some(info) if info.phase == crate::schema::Phase::Aqueous => {}
+                Some(_) => self.report.push(
+                    path.clone(),
+                    format!("species `{species_id}` must have phase aqueous"),
+                ),
+                None => self
+                    .report
+                    .push(path.clone(), format!("unknown species `{species_id}`")),
+            }
+            if components.is_empty() {
+                self.report
+                    .push(path.clone(), "component override map must not be empty");
+            }
+            for (component, count) in components {
+                if component.trim().is_empty() {
+                    self.report.push(
+                        format!("{path}.{component}"),
+                        "component name must not be empty",
+                    );
+                }
+                if *count == 0 {
+                    self.report.push(
+                        format!("{path}.{component}"),
+                        "component count must be positive",
+                    );
+                }
+            }
         }
     }
 
@@ -3017,6 +3392,8 @@ mod tests {
             transformations: Vec::new(),
             equilibrium: None,
             kinetics: None,
+            gas_equilibrium: None,
+            model_selection: None,
         }
     }
 
@@ -3050,7 +3427,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 8"));
+        assert!(has_issue(&report, "schema_version", "expected 10"));
     }
 
     #[test]
@@ -3104,7 +3481,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 8
+schema_version = 10
 
 [pack]
 id = "test"

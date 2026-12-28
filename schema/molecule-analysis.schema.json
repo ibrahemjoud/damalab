@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MoleculeAnalysis",
+  "description": "Complete tiered molecule pipeline result.",
+  "type": "object",
+  "properties": {
+    "accuracy": {
+      "description": "Accuracy label of the main result.",
+      "$ref": "#/$defs/AccuracyLabel"
+    },
+    "charge": {
+      "description": "Charge when determinable.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "int32",
+      "default": null
+    },
+    "database_matches": {
+      "description": "Database matches (exact or formula candidates).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DatabaseMatch"
+      }
+    },
+    "elements": {
+      "description": "Element symbols when determinable.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "estimation": {
+      "description": "Structure-based estimation result.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/JobackEstimation"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "formula": {
+      "description": "Normalized formula when determinable.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "input": {
+      "description": "Original query string.",
+      "type": "string"
+    },
+    "input_kind": {
+      "description": "Detected input kind.",
+      "$ref": "#/$defs/MoleculeInputKind"
+    },
+    "quantum": {
+      "description": "Optional quantum adapter result.",
+      "$ref": "#/$defs/QuantumResult"
+    },
+    "scope_note": {
+      "description": "Explicit statement of scope.",
+      "type": "string"
+    },
+    "tier": {
+      "description": "Tier that produced the main result.",
+      "$ref": "#/$defs/MoleculeTier"
+    },
+    "unknown_reasons": {
+      "description": "Structured reasons when the overall tier is `unknown`.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "input",
+    "input_kind",
+    "tier",
+    "quantum",
+    "accuracy",
+    "scope_note"
+  ],
+  "$defs": {
+    "AccuracyLabel": {
+      "description": "Accuracy label attached to a value.\n\nOrdered from strongest (`measured`) to weakest (`unknown`). Derived values\nmust not be labelled stronger than their weakest input.",
+      "oneOf": [
+        {
+          "description": "Experimental value used directly.",
+          "type": "string",
+          "const": "measured"
+        },
+        {
+          "description": "Model applied to sourced data within its valid range.",
+          "type": "string",
+          "const": "calculated"
+        },
+        {
+          "description": "Predicted data, or model outside its valid range.",
+          "type": "string",
+          "const": "estimated"
+        },
+        {
+          "description": "From an add-on rule.",
+          "type": "string",
+          "const": "scripted"
+        },
+        {
+          "description": "Not enough data.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "DatabaseMatch": {
+      "description": "One catalog match returned by database lookup.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "catalog_id": {
+          "description": "Catalog id.",
+          "type": "string"
+        },
+        "charge": {
+          "description": "Charge.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "formula": {
+          "description": "Formula.",
+          "type": "string"
+        },
+        "has_nasa_intervals": {
+          "description": "True when NASA Gibbs polynomial intervals are present.",
+          "type": "boolean"
+        },
+        "match_kind": {
+          "description": "How the query matched (`exact_id`, `exact_name`, `formula`).",
+          "type": "string"
+        },
+        "name": {
+          "description": "Species name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "phase": {
+          "description": "Phase in catalog.",
+          "$ref": "#/$defs/Phase"
+        },
+        "source": {
+          "description": "Catalog source id.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional source line.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "species_id": {
+          "description": "Catalog species id.",
+          "type": "string"
+        },
+        "standard_enthalpy_j_per_mol": {
+          "description": "Optional standard molar enthalpy from catalog data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "standard_gibbs_j_per_mol": {
+          "description": "Optional standard molar Gibbs energy from catalog data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "catalog_id",
+        "species_id",
+        "name",
+        "formula",
+        "charge",
+        "phase",
+        "match_kind",
+        "source",
+        "has_nasa_intervals",
+        "accuracy"
+      ]
+    },
+    "JobackEstimation": {
+      "description": "Joback structure-based estimation result.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label (`estimated`).",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "applicability": {
+          "description": "Applicability domain and limitations.",
+          "type": "string"
+        },
+        "charge": {
+          "description": "Charge derived from the parsed graph.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "composition": {
+          "description": "Element counts including implicit hydrogen.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "critical_pressure_pa": {
+          "description": "Estimated critical pressure (Pa).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "critical_temperature_k": {
+          "description": "Estimated critical temperature (K).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "critical_volume_m3_per_mol": {
+          "description": "Estimated critical volume (m3/mol).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "formation_enthalpy_j_per_mol": {
+          "description": "Estimated ideal-gas standard enthalpy of formation at 298.15 K (J/mol).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "formation_gibbs_j_per_mol": {
+          "description": "Estimated ideal-gas standard Gibbs energy of formation at 298.15 K (J/mol).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "formula": {
+          "description": "Formula derived from the parsed graph.",
+          "type": "string"
+        },
+        "fusion_enthalpy_j_per_mol": {
+          "description": "Estimated enthalpy of fusion at melting point (J/mol).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "groups": {
+          "description": "Joback group counts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JobackGroupCount"
+          }
+        },
+        "ideal_gas_cp_coefficients": {
+          "description": "Estimated ideal-gas heat-capacity polynomial coefficients\n`[a,b,c,d]` in J/(mol*K) with `Cp = a + b T + c T^2 + d T^3`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "default": null,
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "melting_temperature_k": {
+          "description": "Estimated melting temperature (K).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "method": {
+          "description": "Method description.",
+          "type": "string"
+        },
+        "normal_boiling_temperature_k": {
+          "description": "Estimated normal boiling temperature (K).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "parameter_source": {
+          "description": "Parameter source and licence.",
+          "type": "string"
+        },
+        "smiles": {
+          "description": "Normalized SMILES used as input.",
+          "type": "string"
+        },
+        "vaporization_enthalpy_j_per_mol": {
+          "description": "Estimated enthalpy of vaporization at normal boiling point (J/mol).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "warnings": {
+          "description": "Warnings.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "smiles",
+        "formula",
+        "charge",
+        "composition",
+        "groups",
+        "method",
+        "accuracy",
+        "applicability",
+        "parameter_source",
+        "warnings"
+      ]
+    },
+    "JobackGroupCount": {
+      "description": "One group count in a Joback estimation.",
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "Count in the molecule.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "group_id": {
+          "description": "Joback group id.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "name": {
+          "description": "Group name.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "name",
+        "count"
+      ]
+    },
+    "MoleculeInputKind": {
+      "description": "Kind of input detected by the pipeline.",
+      "oneOf": [
+        {
+          "description": "Elemental formula.",
+          "type": "string",
+          "const": "formula"
+        },
+        {
+          "description": "Chemical name.",
+          "type": "string",
+          "const": "name"
+        },
+        {
+          "description": "SMILES structure string.",
+          "type": "string",
+          "const": "smiles"
+        },
+        {
+          "description": "Raw molecular graph/XYZ input not interpreted by the estimator.",
+          "type": "string",
+          "const": "other"
+        }
+      ]
+    },
+    "MoleculeTier": {
+      "description": "Tier that produced the returned molecule information.",
+      "oneOf": [
+        {
+          "description": "Matched an approved catalog record.",
+          "type": "string",
+          "const": "database"
+        },
+        {
+          "description": "Structure-based group-contribution estimation.",
+          "type": "string",
+          "const": "estimated"
+        },
+        {
+          "description": "Optional quantum calculation.",
+          "type": "string",
+          "const": "quantum"
+        },
+        {
+          "description": "No tier produced a result.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "Phase": {
+      "description": "Phase of a chemical species.",
+      "oneOf": [
+        {
+          "description": "Aqueous solution species.",
+          "type": "string",
+          "const": "aqueous"
+        },
+        {
+          "description": "Gas phase species.",
+          "type": "string",
+          "const": "gas"
+        },
+        {
+          "description": "Pure liquid.",
+          "type": "string",
+          "const": "liquid"
+        },
+        {
+          "description": "Solid (including minerals and precipitates).",
+          "type": "string",
+          "const": "solid"
+        }
+      ]
+    },
+    "QuantumResult": {
+      "description": "Optional native quantum adapter result.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "attempted": {
+          "description": "Whether a quantum calculation was run.",
+          "type": "boolean"
+        },
+        "available": {
+          "description": "Whether a result was obtained.",
+          "type": "boolean"
+        },
+        "method": {
+          "description": "Method label.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Scope/assumption note.",
+          "type": "string"
+        },
+        "tool": {
+          "description": "Tool name when executed.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "total_energy_hartree": {
+          "description": "Raw total energy in hartree when parsed, otherwise `None`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "total_energy_j": {
+          "description": "Raw total energy in joules when parsed.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "default": null
+        },
+        "unavailable_reason": {
+          "description": "Reason when unavailable or failed.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attempted",
+        "available",
+        "method",
+        "accuracy",
+        "note"
+      ]
+    }
+  }
+}

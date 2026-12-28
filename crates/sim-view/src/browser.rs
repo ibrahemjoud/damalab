@@ -118,6 +118,10 @@ impl DataBrowserState {
                                 "PHREEQC analytical expression coefficients {:?}",
                                 coefficients
                             ),
+                            Log10KModelRecord::NasaPolynomial { intervals } => format!(
+                                "NASA polynomial log10K with {} temperature interval(s)",
+                                intervals.len()
+                            ),
                         };
                         records.push((
                             kind.to_owned(),
@@ -147,6 +151,10 @@ impl DataBrowserState {
                                 "PHREEQC analytical expression coefficients {:?}",
                                 coefficients
                             ),
+                            Log10KModelRecord::NasaPolynomial { intervals } => format!(
+                                "NASA polynomial log10K with {} temperature interval(s)",
+                                intervals.len()
+                            ),
                         };
                         records.push((
                             kind.to_owned(),
@@ -175,6 +183,10 @@ impl DataBrowserState {
                             Log10KModelRecord::Analytical { coefficients } => format!(
                                 "PHREEQC analytical expression coefficients {:?}",
                                 coefficients
+                            ),
+                            Log10KModelRecord::NasaPolynomial { intervals } => format!(
+                                "NASA polynomial log10K with {} temperature interval(s)",
+                                intervals.len()
                             ),
                         };
                         records.push((
@@ -260,7 +272,7 @@ impl DataBrowserState {
     pub fn show(&mut self, ui: &mut Ui) {
         ui.heading("Data Browser");
         ui.label(
-            "Embedded validated generated packs (schema v8) from the approved imported datasets.",
+            "Embedded validated generated packs (schema v10) from the approved imported datasets.",
         );
         ui.separator();
         let mut selected_label = EMBEDDED_PACKS[self.selected].label;

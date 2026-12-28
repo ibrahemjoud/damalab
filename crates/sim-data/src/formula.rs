@@ -29,6 +29,16 @@ pub fn atomic_number(symbol: &str) -> Option<u8> {
         .and_then(|index| u8::try_from(index + 1).ok())
 }
 
+/// Normalize an element symbol case-insensitively to the canonical periodic-table symbol.
+#[must_use]
+pub fn normalize_element_symbol(symbol: &str) -> Option<&'static str> {
+    let trimmed = symbol.trim();
+    ELEMENT_SYMBOLS
+        .iter()
+        .copied()
+        .find(|candidate| candidate.eq_ignore_ascii_case(trimmed))
+}
+
 /// Return the element symbol for an atomic number (1–118).
 #[must_use]
 pub fn element_symbol(atomic_number: u8) -> Option<&'static str> {

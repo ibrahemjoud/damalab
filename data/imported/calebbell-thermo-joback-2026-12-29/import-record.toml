@@ -1,0 +1,38 @@
+schema_version = 1
+dataset_id = "calebbell-thermo-joback-2026-12-29"
+maintainer = "Caleb Bell / CalebBell/thermo project"
+upstream_location = "https://raw.githubusercontent.com/CalebBell/thermo/master/thermo/group_contribution/joback.py"
+upstream_version = "CalebBell/thermo master branch snapshot retrieved 2026-12-29 (JOBACK_GROUPS table)"
+accessed = "2026-12-29"
+licence = "MIT (Caleb Bell; LICENSE.txt retained)"
+origin = "imported"
+attribution = "Joback group table from Caleb Bell's thermo library (MIT License); Joback, K.G. and Reid, R.C. (1987), Estimation of Pure-Component Properties from Group-Contributions, Chemical Engineering Communications 57, 233-243, doi:10.1080/00986448708960487."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "Joback, K.G. and Reid, R.C. (1987), Estimation of Pure-Component Properties from Group-Contributions, Chemical Engineering Communications 57, 233-243."
+doi = "10.1080/00986448708960487"
+url = "https://github.com/CalebBell/thermo"
+
+[[files]]
+path = "joback.py"
+sha256 = "3e844f8bf69a324bfb49461575ce9c59393b2c746cd85ba98c794e0b1857089d"
+role = "data"
+
+[[files]]
+path = "LICENSE.txt"
+sha256 = "a3b4c12a2f9bf77604646e2fa44d455613e56e07df1d893b1ddc7c3aa79add89"
+role = "licence"
+
+[[files]]
+path = "SOURCE.md"
+sha256 = "7b1841ba40f4930e6fac1aa52967773f1661d7798b2247d122bb65fd4937ec78"
+role = "reference"
+
+[check]
+completed_by = "DamaLab universal-chemistry dataset check"
+completed_date = "2026-12-29"
+owner_approved = true
+owner_approval_date = "2026-12-29"
+owner_approval_reference = "Owner message '4-ok' approving the universal-chemistry design including pure-Rust structure-based estimation using the MIT thermo Joback table (2026-12-29)"
+notes = "Raw joback.py retained unmodified for audit. Only the 41 JOBACK_GROUPS rows are mechanically extracted into crates/sim-data/src/joback_data.rs; estimated values are labelled estimated and never presented as measured data. No aqueous solvation/pKa/redox/kinetic claim is made from this table."

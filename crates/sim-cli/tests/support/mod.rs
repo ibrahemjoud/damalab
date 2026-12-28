@@ -143,6 +143,8 @@ fn pack(
             reactions: kinetic_reactions,
             note: Some("Synthetic test fixture; not scientific data.".to_owned()),
         }),
+        gas_equilibrium: None,
+        model_selection: None,
     }
 }
 

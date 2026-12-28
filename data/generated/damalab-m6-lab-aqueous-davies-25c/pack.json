@@ -1,0 +1,2575 @@
+{
+  "schema_version": 10,
+  "pack": {
+    "id": "damalab-m6-lab-aqueous-davies-25c",
+    "name": "DamaLab M6 full virtual lab model (Davies, ideal gas, 25 C)",
+    "version": "1",
+    "licence": "GPL-3.0-or-later",
+    "description": "Generated combined solver model for the M6 free-form virtual lab: approved curated acid/base, AgCl precipitation, carbonate/CO2 gas + heat and Fe/O2 redox chemistry plus selected Ca/K/F species and Calcite/Fluorite phases in one data pack with explicit conflict resolution and source provenance.",
+    "reference_state": {
+      "temperature_k": 298.15,
+      "pressure_pa": 100000.0
+    },
+    "origin": "generated"
+  },
+  "sources": [
+    {
+      "id": "usgs-phreeqc-3.8.6-17100",
+      "title": "Imported dataset usgs-phreeqc-3.8.6-17100",
+      "version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "licence": "USGS User Rights Notice",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "Parkhurst, D.L., and Appelo, C.A.J., 2013, Description of input and examples for PHREEQC version 3--A computer program for speciation, batch-reaction, one-dimensional transport, and inverse geochemical calculations: U.S. Geological Survey Techniques and Methods, book 6, chap. A43, 497 p. | Appelo and Postma, 2005, Geochemistry, Groundwater and Pollution (cited in phreeqc.dat and wateq4f.dat file comments). | Archer and Nordstrom, 2002, revised arsenic data (cited in wateq4f.dat file header); further source-specific references are retained in the unmodified database file comments.",
+      "attribution": "Users must appropriately acknowledge the authors and the USGS in publications or products that include this software/data in whole or in part; retain the USGS User Rights Notice (NOTICE).",
+      "upstream_version": "PHREEQC 3.8.6-17100 (phreeqc-3.8.6-17100.tar.gz)",
+      "dataset_id": "usgs-phreeqc-3.8.6-17100",
+      "url": "https://water.usgs.gov/water-resources/software/PHREEQC/phreeqc-3.8.6-17100.tar.gz",
+      "notes": "Import record: data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml"
+    },
+    {
+      "id": "chnosz-v2.3.0-obigt-organic-aq",
+      "title": "Imported dataset chnosz-v2.3.0-obigt-organic-aq",
+      "version": "CHNOSZ v2.3.0 (tag v2.3.0, commit e2c771e62c479196325b2f79c4e1ef609995b1fc)",
+      "licence": "GPL-3.0-only (CHNOSZ DESCRIPTION declares GPL-3; LICENSE file is GNU GPL version 3)",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "Shock, E.L., 1995, Organic acids in hydrothermal solutions: standard molal thermodynamic properties of carboxylic acids and estimates of dissociation constants at high temperatures and pressures: American Journal of Science, v. 295, no. 5, p. 496-580. | Dick, J.M., 2019, CHNOSZ: Thermodynamic calculations and diagrams for geochemistry: Frontiers in Earth Science, v. 7, article 180.",
+      "attribution": "CHNOSZ copyright Jeffrey Dick and contributors; licensed GPL-3.0-only. Retain the unmodified LICENSE and DESCRIPTION files and acknowledge CHNOSZ and the original thermodynamic data citation (Shock, 1995) in products using these data.",
+      "upstream_version": "CHNOSZ v2.3.0 (tag v2.3.0, commit e2c771e62c479196325b2f79c4e1ef609995b1fc)",
+      "dataset_id": "chnosz-v2.3.0-obigt-organic-aq",
+      "url": "https://github.com/jedick/CHNOSZ/tree/v2.3.0/inst/extdata/OBIGT",
+      "notes": "Import record: data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml"
+    },
+    {
+      "id": "damalab-m3-model-assumptions",
+      "title": "DamaLab M3 model assumptions (project specification, not an imported dataset)",
+      "version": "m3-1",
+      "licence": "GPL-3.0-or-later",
+      "accessed": "2026-12-28",
+      "origin": "generated",
+      "reference": "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg) and Equilibrium (ideal dilute aqueous standard state, 1 bar reference).",
+      "attribution": "DamaLab project model assumptions; no third-party dataset values are contained in this source entry.",
+      "upstream_version": "m3-1",
+      "dataset_id": null,
+      "url": null,
+      "notes": "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
+    },
+    {
+      "id": "damalab-m4-model-assumptions",
+      "title": "DamaLab M4 model assumptions (project specification, not an imported dataset)",
+      "version": "m4-1",
+      "licence": "GPL-3.0-or-later",
+      "accessed": "2026-12-28",
+      "origin": "generated",
+      "reference": "DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg) and Equilibrium (pure solid unit activity, 1 bar reference). | DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg), Equilibrium (ideal dilute standard state) and gas release. | DamaLab Build Specification (2026-12-28), Science requirements: Activity (Davies equation, A about 0.509 at 25 C, warn above 0.5 mol/kg), Equilibrium (ideal dilute standard state), gas release, and redox/disabled slow couples.",
+      "attribution": "DamaLab project model assumptions; no third-party dataset values are contained in this source entry.",
+      "upstream_version": "m4-1",
+      "dataset_id": null,
+      "url": null,
+      "notes": "Used for model-assumption parameters only; imported PHREEQC data retain their own source, licence, and accuracy labels. Source PHREEQC -gamma parameters are not used; Davies is applied to all ions. | Gas phase is treated as an ideal gas in a fixed-volume headspace with fugacity p/(1 bar); water vapour and Peng-Robinson nonideality are not included. | Aqueous activity uses Davies for all ions; fixed-volume gas uses ideal gas f = p/(1 bar) with no Peng-Robinson nonideality or water vapour; redox is equilibrium-only with no kinetic rates and timing Unknown."
+    },
+    {
+      "id": "nasa-cea-v3.3.4",
+      "title": "Imported dataset nasa-cea-v3.3.4",
+      "version": "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)",
+      "licence": "Apache-2.0",
+      "accessed": "2026-12-28",
+      "origin": "imported",
+      "reference": "NASA TP-2002-211556, NASA Glenn Coefficients for Calculating Thermodynamic Properties of Individual Species (2002).",
+      "attribution": "CEA - Chemical Equilibrium with Applications. Copyright (c) 2025, United States Government as represented by the Administrator of the National Aeronautics and Space Administration. Licensed under the Apache License, Version 2.0. Data source: NASA TP-2002-211556. Retain LICENSE.txt and NOTICE.txt.",
+      "upstream_version": "v3.3.4 (commit 4c5c612efa2002a94e3a5a1f33b1674d55c65340)",
+      "dataset_id": "nasa-cea-v3.3.4",
+      "url": "https://github.com/nasa/cea",
+      "notes": "Import record: data/imported/nasa-cea-v3.3.4/import-record.toml"
+    },
+    {
+      "id": "damalab-m4-redox-policy",
+      "title": "DamaLab M4 redox policy (project specification, not an imported dataset)",
+      "version": "m4-1",
+      "licence": "GPL-3.0-or-later",
+      "accessed": "2026-12-28",
+      "origin": "generated",
+      "reference": "DamaLab Build Specification (2026-12-28), Time and heat: equilibrium alone has no time; rate laws require sourced Arrhenius parameters; slow redox couples must be markable as disabled with a visible note (for example dissolved N2 does not turn into nitrate).",
+      "attribution": "DamaLab project redox policy; no third-party dataset values are contained in this source entry.",
+      "upstream_version": "m4-1",
+      "dataset_id": null,
+      "url": null,
+      "notes": "Disabled couples are not enabled by balanced equations alone; no sourced kinetic rate law is included in M4, so equilibrium timing is Unknown."
+    }
+  ],
+  "elements": [],
+  "species": [
+    {
+      "id": "H2O",
+      "name": "Water",
+      "formula": "H2O",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "Solvent; PHREEQC master species for O and H2O."
+    },
+    {
+      "id": "H+",
+      "name": "Hydrogen ion",
+      "formula": "H",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species H+; pH = -log10(a_H+)."
+    },
+    {
+      "id": "OH-",
+      "name": "Hydroxide ion",
+      "formula": "OH",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "Product of PHREEQC water autoprotolysis reaction."
+    },
+    {
+      "id": "Cl-",
+      "name": "Chloride ion",
+      "formula": "Cl",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species Cl-."
+    },
+    {
+      "id": "HCl",
+      "name": "Hydrogen chloride (aqueous)",
+      "formula": "HCl",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "Aqueous HCl complex from PHREEQC reaction H+ + Cl- = HCl."
+    },
+    {
+      "id": "Na+",
+      "name": "Sodium ion",
+      "formula": "Na",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat solution species Na+ = Na+ line 90; spectator basis ion for strong-base NaOH scenarios."
+    },
+    {
+      "id": "CH3COOH",
+      "name": "Acetic acid (aqueous)",
+      "formula": "C2H4O2",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "CHNOSZ OBIGT organic_aq.csv line 63 (Shock, 1995): G = -94760 cal/mol; neutral basis species for acetic-acid dissociation."
+    },
+    {
+      "id": "CH3COO-",
+      "name": "Acetate ion",
+      "formula": "C2H3O2",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "CHNOSZ OBIGT organic_aq.csv line 88 (Shock, 1995): G = -88270 cal/mol; conjugate base of acetic acid."
+    },
+    {
+      "id": "Ag+",
+      "name": "Silver ion",
+      "formula": "Ag",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat solution species Ag+ line 93; Davies activity applied."
+    },
+    {
+      "id": "NO3-",
+      "name": "Nitrate ion",
+      "formula": "NO3",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat solution species NO3- line 189; source -gamma (3, 0) not used; Davies applied."
+    },
+    {
+      "id": "AgCl(aq)",
+      "name": "Silver chloride (aqueous)",
+      "formula": "AgCl",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + Cl- = AgCl; neutral aqueous complex."
+    },
+    {
+      "id": "AgCl2-",
+      "name": "Dichloroargentate(I)",
+      "formula": "AgCl2",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + 2 Cl- = AgCl2-."
+    },
+    {
+      "id": "AgCl3-2",
+      "name": "Trichloroargentate(I)",
+      "formula": "AgCl3",
+      "charge": -2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + 3 Cl- = AgCl3-2."
+    },
+    {
+      "id": "AgCl4-3",
+      "name": "Tetrachloroargentate(I)",
+      "formula": "AgCl4",
+      "charge": -3,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + 4 Cl- = AgCl4-3."
+    },
+    {
+      "id": "AgNO3",
+      "name": "Silver nitrate (aqueous)",
+      "formula": "AgNO3",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + NO3- = AgNO3."
+    },
+    {
+      "id": "AgOH",
+      "name": "Silver hydroxide (aqueous)",
+      "formula": "AgOH",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + H2O = AgOH + H+."
+    },
+    {
+      "id": "Ag(OH)2-",
+      "name": "Silver dihydroxide anion",
+      "formula": "Ag(OH)2",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat reaction Ag+ + 2 H2O = Ag(OH)2- + 2 H+."
+    },
+    {
+      "id": "CO2(aq)",
+      "name": "Carbon dioxide (aqueous)",
+      "formula": "CO2",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC carbon species CO2 line 240."
+    },
+    {
+      "id": "HCO3-",
+      "name": "Bicarbonate ion",
+      "formula": "HCO3",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC carbon species HCO3- line 233."
+    },
+    {
+      "id": "CO3-2",
+      "name": "Carbonate ion",
+      "formula": "CO3",
+      "charge": -2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species CO3-2 for C(4); basis species for carbonate equilibria."
+    },
+    {
+      "id": "O2(aq)",
+      "name": "Dissolved oxygen",
+      "formula": "O2",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC O(0) oxygen species O2 (master species O(0) line 19; aqueous redox reaction line 218)."
+    },
+    {
+      "id": "Fe+2",
+      "name": "Iron(II) ion",
+      "formula": "Fe",
+      "charge": 2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC Fe master species Fe+2 (master species line 24)."
+    },
+    {
+      "id": "Fe+3",
+      "name": "Iron(III) ion",
+      "formula": "Fe",
+      "charge": 3,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC Fe(+3) master species (line 26); introduced through the derived Fe/O2/H2O reaction."
+    },
+    {
+      "id": "FeOH+",
+      "name": "Iron(II) monohydroxide",
+      "formula": "FeOH",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species FeOH+ line 489."
+    },
+    {
+      "id": "Fe(OH)2",
+      "name": "Iron(II) dihydroxide (aqueous)",
+      "formula": "Fe(OH)2",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe(OH)2 line 539."
+    },
+    {
+      "id": "Fe(OH)3-",
+      "name": "Iron(II) trihydroxide anion",
+      "formula": "Fe(OH)3",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe(OH)3- line 493."
+    },
+    {
+      "id": "FeCl+",
+      "name": "Iron(II) chloride complex",
+      "formula": "FeCl",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species FeCl+ line 497."
+    },
+    {
+      "id": "FeOH+2",
+      "name": "Iron(III) monohydroxide",
+      "formula": "FeOH",
+      "charge": 2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species FeOH+2 line 524."
+    },
+    {
+      "id": "Fe(OH)2+",
+      "name": "Iron(III) dihydroxide cation",
+      "formula": "Fe(OH)2",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe(OH)2+ line 528."
+    },
+    {
+      "id": "Fe(OH)3",
+      "name": "Iron(III) trihydroxide (aqueous)",
+      "formula": "Fe(OH)3",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe(OH)3 line 532."
+    },
+    {
+      "id": "Fe(OH)4-",
+      "name": "Iron(III) tetrahydroxide anion",
+      "formula": "Fe(OH)4",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe(OH)4- line 535."
+    },
+    {
+      "id": "Fe2(OH)2+4",
+      "name": "Iron(III) dihydroxo dimer",
+      "formula": "Fe2(OH)2",
+      "charge": 4,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe2(OH)2+4 line 542."
+    },
+    {
+      "id": "Fe3(OH)4+5",
+      "name": "Iron(III) tetrahydroxo trimer",
+      "formula": "Fe3(OH)4",
+      "charge": 5,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species Fe3(OH)4+5 line 545."
+    },
+    {
+      "id": "FeCl+2",
+      "name": "Iron(III) monochloride complex",
+      "formula": "FeCl",
+      "charge": 2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species FeCl+2 line 548."
+    },
+    {
+      "id": "FeCl2+",
+      "name": "Iron(III) dichloride complex",
+      "formula": "FeCl2",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species FeCl2+ line 552."
+    },
+    {
+      "id": "FeCl3",
+      "name": "Iron(III) trichloride complex",
+      "formula": "FeCl3",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC species FeCl3 line 555."
+    },
+    {
+      "id": "Ca+2",
+      "name": "Calcium ion",
+      "formula": "Ca",
+      "charge": 2,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species for Ca (phreeqc.dat line 20); source -gamma parameter not used (Davies applied)."
+    },
+    {
+      "id": "K+",
+      "name": "Potassium ion",
+      "formula": "K",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species for K (phreeqc.dat line 23); source -gamma parameter not used (Davies applied)."
+    },
+    {
+      "id": "F-",
+      "name": "Fluoride ion",
+      "formula": "F",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC master species for F (phreeqc.dat line 50); source -gamma parameter not used (Davies applied)."
+    },
+    {
+      "id": "CaOH+",
+      "name": "Calcium hydroxide complex",
+      "formula": "CaOH",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC calcium hydrolysis complex CaOH+ (phreeqc.dat line 368)"
+    },
+    {
+      "id": "CaCO3",
+      "name": "Calcium carbonate (aqueous)",
+      "formula": "CaCO3",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC calcium carbonate complex CaCO3 (phreeqc.dat line 370)"
+    },
+    {
+      "id": "CaHCO3+",
+      "name": "Calcium bicarbonate complex",
+      "formula": "CaHCO3",
+      "charge": 1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC calcium bicarbonate complex CaHCO3+ (phreeqc.dat line 375)"
+    },
+    {
+      "id": "HF",
+      "name": "Hydrogen fluoride (aqueous)",
+      "formula": "HF",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC HF aqueous species (phreeqc.dat line 359)"
+    },
+    {
+      "id": "HF2-",
+      "name": "Bifluoride ion",
+      "formula": "HF2",
+      "charge": -1,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC bifluoride species HF2- (phreeqc.dat line 364)"
+    },
+    {
+      "id": "NaF",
+      "name": "Sodium fluoride complex",
+      "formula": "NaF",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC NaF aqueous complex (phreeqc.dat line 470)"
+    },
+    {
+      "id": "KHCO3",
+      "name": "Potassium bicarbonate complex",
+      "formula": "KHCO3",
+      "charge": 0,
+      "phase": "aqueous",
+      "properties": {},
+      "note": "PHREEQC KHCO3 aqueous complex (phreeqc.dat line 473)"
+    }
+  ],
+  "reactions": [
+    {
+      "id": "water_autoprotolysis",
+      "name": "Water autoprotolysis",
+      "lhs": [
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "OH-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 212: Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record."
+    },
+    {
+      "id": "hcl_association",
+      "name": "Aqueous HCl association",
+      "lhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "HCl",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 228: Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence."
+    },
+    {
+      "id": "acetic_acid_dissociation",
+      "name": "Acetic acid dissociation",
+      "lhs": [
+        {
+          "species": "CH3COOH",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "CH3COO-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "chnosz-v2.3.0-obigt-organic-aq",
+      "properties": {},
+      "note": "CHNOSZ OBIGT organic_aq.csv lines 63 (acetic acid) and 88 (acetate): CH3COOH(aq) = H+(aq) + CH3COO-(aq), with G(H+,aq) = 0 standard-state convention."
+    },
+    {
+      "id": "agcl_aqueous",
+      "name": "Aqueous silver chloride complex",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "AgCl(aq)",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1205: Selected source -log_k 3.27; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Ag+ + Cl- = AgCl`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "agcl2_aqueous",
+      "name": "Dichloroargentate(I) formation",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "AgCl2-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1210: Selected source -log_k 5.27; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Ag+ + 2 Cl- = AgCl2-`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "agcl3_aqueous",
+      "name": "Trichloroargentate(I) formation",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 3.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "AgCl3-2",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1215: Selected source -log_k 5.29 from PHREEQC record; source reaction `Ag+ + 3 Cl- = AgCl3-2`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "agcl4_aqueous",
+      "name": "Tetrachloroargentate(I) formation",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 4.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "AgCl4-3",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1219: Selected source -log_k 5.51 from PHREEQC record; source reaction `Ag+ + 4 Cl- = AgCl4-3`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "agno3_aqueous",
+      "name": "Aqueous silver nitrate complex",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "NO3-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "AgNO3",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1257: Selected source -log_k -0.29 from PHREEQC record; source reaction `Ag+ + NO3- = AgNO3`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "agoh_aqueous",
+      "name": "Silver hydroxide formation",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "AgOH",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1244: Selected source -log_k -12 from PHREEQC record; source reaction `Ag+ + H2O = AgOH + H+`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "agoh2_aqueous",
+      "name": "Silver dihydroxide anion formation",
+      "lhs": [
+        {
+          "species": "Ag+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Ag(OH)2-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC wateq4f.dat line 1248: Selected source -log_k -24 from PHREEQC record; source reaction `Ag+ + 2 H2O = Ag(OH)2- + 2 H+`. Source -gamma parameters (if any) are not used; Davies is applied."
+    },
+    {
+      "id": "bicarbonate_formation",
+      "name": "Bicarbonate formation",
+      "lhs": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "HCO3-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 233: Selected source -analytic expression [107.8871 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record; source reaction `CO3-2 + H+ = HCO3-`."
+    },
+    {
+      "id": "co2_formation",
+      "name": "Aqueous CO2 formation",
+      "lhs": [
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "CO2(aq)",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 240: Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record; source reaction `CO3-2 + 2 H+ = CO2 + H2O`."
+    },
+    {
+      "id": "fe_redox_oxygen",
+      "name": "Fe(III)/Fe(II) equilibrium with O2(aq)/H2O",
+      "lhs": [
+        {
+          "species": "Fe+2",
+          "coefficient": 4.0
+        },
+        {
+          "species": "O2(aq)",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 4.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 4.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 2.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "Derived balanced reaction combining 4 x PHREEQC phreeqc.dat line 520 `Fe+2 = Fe+3 + e-` (log_k -13.02) with the reverse of line 218 `2 H2O = O2 + 4 H+ + 4 e-` (log_k -86.08); logK = 4*(-13.02) - (-86.08) = 34. Electron is not a tracked species; element and charge balances close the system."
+    },
+    {
+      "id": "fe2_hydrolysis_1",
+      "name": "Iron(II) first hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "FeOH+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 489: Selected source -log_k -9.5; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+2 + H2O = FeOH+ + H+`."
+    },
+    {
+      "id": "fe2_hydrolysis_2",
+      "name": "Iron(II) second hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe(OH)2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 539: Selected source -log_k -20.57; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+2 + 2 H2O = Fe(OH)2 + 2 H+`."
+    },
+    {
+      "id": "fe2_hydrolysis_3",
+      "name": "Iron(II) third hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 3.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe(OH)3-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 3.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 493: Selected source -log_k -31; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+2 + 3 H2O = Fe(OH)3- + 3 H+`."
+    },
+    {
+      "id": "fe2_chloride_1",
+      "name": "Iron(II) chloride complexation",
+      "lhs": [
+        {
+          "species": "Fe+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "FeCl+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 497: Selected source -log_k 0.14 from PHREEQC record; source reaction `Fe+2 + Cl- = FeCl+`."
+    },
+    {
+      "id": "fe3_hydrolysis_1",
+      "name": "Iron(III) first hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "FeOH+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 524: Selected source -log_k -2.19; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+3 + H2O = FeOH+2 + H+`."
+    },
+    {
+      "id": "fe3_hydrolysis_2",
+      "name": "Iron(III) second hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe(OH)2+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 528: Selected source -log_k -5.67; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+3 + 2 H2O = Fe(OH)2+ + 2 H+`."
+    },
+    {
+      "id": "fe3_hydrolysis_3",
+      "name": "Iron(III) third hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 3.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe(OH)3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 3.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 532: Selected source -log_k -12.56; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+3 + 3 H2O = Fe(OH)3 + 3 H+`."
+    },
+    {
+      "id": "fe3_hydrolysis_4",
+      "name": "Iron(III) fourth hydrolysis",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 4.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe(OH)4-",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 4.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 535: Selected source -log_k -21.6; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+3 + 4 H2O = Fe(OH)4- + 4 H+`."
+    },
+    {
+      "id": "fe3_dimer",
+      "name": "Iron(III) dihydroxo dimerisation",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 2.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe2(OH)2+4",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 2.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 542: Selected source -log_k -2.95; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `2 Fe+3 + 2 H2O = Fe2(OH)2+4 + 2 H+`."
+    },
+    {
+      "id": "fe3_trimer",
+      "name": "Iron(III) tetrahydroxo trimerisation",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 3.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 4.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "Fe3(OH)4+5",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 4.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 545: Selected source -log_k -6.3; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `3 Fe+3 + 4 H2O = Fe3(OH)4+5 + 4 H+`."
+    },
+    {
+      "id": "fe3_chloride_1",
+      "name": "Iron(III) first chloride complexation",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "FeCl+2",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 548: Selected source -log_k 1.48; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `Fe+3 + Cl- = FeCl+2`."
+    },
+    {
+      "id": "fe3_chloride_2",
+      "name": "Iron(III) second chloride complexation",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "FeCl2+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 552: Selected source -log_k 2.13 from PHREEQC record; source reaction `Fe+3 + 2 Cl- = FeCl2+`."
+    },
+    {
+      "id": "fe3_chloride_3",
+      "name": "Iron(III) third chloride complexation",
+      "lhs": [
+        {
+          "species": "Fe+3",
+          "coefficient": 1.0
+        },
+        {
+          "species": "Cl-",
+          "coefficient": 3.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "FeCl3",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 555: Selected source -log_k 1.13 from PHREEQC record; source reaction `Fe+3 + 3 Cl- = FeCl3`."
+    },
+    {
+      "id": "caoh_aqueous",
+      "name": "Calcium hydroxide complexation",
+      "lhs": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H2O",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "CaOH+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 368: Selected source -log_k -12.78 from PHREEQC record; source reaction `Ca+2 + H2O = CaOH+ + H+`."
+    },
+    {
+      "id": "caco3_aqueous",
+      "name": "Calcium carbonate complexation",
+      "lhs": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "CaCO3",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 370: Selected source -analytic expression [-1228.732 -0.29944 35512.75 485.818] from PHREEQC record; source reaction `Ca+2 + CO3-2 = CaCO3`."
+    },
+    {
+      "id": "cahco3_aqueous",
+      "name": "Calcium bicarbonate complexation",
+      "lhs": [
+        {
+          "species": "Ca+2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "CO3-2",
+          "coefficient": 1.0
+        },
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "CaHCO3+",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 375: Selected source -analytic expression [-6.009 3.377e-2 2044] from PHREEQC record; source reaction `Ca+2 + CO3-2 + H+ = CaHCO3+`."
+    },
+    {
+      "id": "hf_aqueous",
+      "name": "Hydrogen fluoride association",
+      "lhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "F-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "HF",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 359: Selected source -analytic expression [-2.033 0.012645 429.01] from PHREEQC record; source reaction `H+ + F- = HF`."
+    },
+    {
+      "id": "hf2_aqueous",
+      "name": "Bifluoride formation",
+      "lhs": [
+        {
+          "species": "H+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "F-",
+          "coefficient": 2.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "HF2-",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 364: Selected source -log_k 3.76; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `H+ + 2 F- = HF2-`."
+    },
+    {
+      "id": "naf_aqueous",
+      "name": "Sodium fluoride complexation",
+      "lhs": [
+        {
+          "species": "Na+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "F-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "NaF",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 470: Selected source -log_k -0.24 from PHREEQC record; source reaction `Na+ + F- = NaF`."
+    },
+    {
+      "id": "khco3_aqueous",
+      "name": "Potassium bicarbonate complexation",
+      "lhs": [
+        {
+          "species": "K+",
+          "coefficient": 1.0
+        },
+        {
+          "species": "HCO3-",
+          "coefficient": 1.0
+        }
+      ],
+      "rhs": [
+        {
+          "species": "KHCO3",
+          "coefficient": 1.0
+        }
+      ],
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "properties": {},
+      "note": "PHREEQC phreeqc.dat line 473: Selected source -log_k -0.35; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; source reaction `K+ + HCO3- = KHCO3`."
+    }
+  ],
+  "source_models": [],
+  "transformations": [
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "phreeqc.dat",
+      "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
+      "method": "DamaLab M3 PHREEQC aqueous curation v1",
+      "reason": "Select specific phreeqc.dat species/reactions (water autoprotolysis, HCl association, Na+ spectator) into a validated solver-ready aqueous equilibrium model at 298.15 K; source values are parsed without changing them and source lines are retained.",
+      "original_retained": true
+    },
+    {
+      "source": "chnosz-v2.3.0-obigt-organic-aq",
+      "input_file": "organic_aq.csv",
+      "input_sha256": "a35443760846d1fdba5c95857467b7fb7dc23c357b9d75ab6dd5a1f70464e8a8",
+      "method": "DamaLab M3 CHNOSZ OBIGT curation v1",
+      "reason": "Select aqueous acetic acid and acetate from the unmodified CHNOSZ organic_aq.csv and derive acetic-acid dissociation log10 K from their source Gibbs energies with explicit standard-state convention and source lines; the original CSV is retained.",
+      "original_retained": true
+    },
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "wateq4f.dat",
+      "input_sha256": "7816c92eadd28f7e4703efa467a038a197748cd38f410d81aa7909fde1c8912f",
+      "method": "DamaLab M4 PHREEQC Ag/AgCl curation v1",
+      "reason": "Select wateq4f.dat aqueous Ag/AgCl/AgNO3/Na/Cl/NO3/OH species and the Cerargyrite (AgCl) pure phase into a validated solver-ready precipitation model at 298.15 K; source values are copied unchanged and source lines are retained.",
+      "original_retained": true
+    },
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "phreeqc.dat",
+      "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
+      "method": "DamaLab M4 PHREEQC CO2 gas curation v1",
+      "reason": "Select phreeqc.dat carbonate aqueous species and CO2(g) phase into a validated solver-ready fixed-volume gas-equilibrium model at 298.15 K; source values unchanged and source lines retained.",
+      "original_retained": true
+    },
+    {
+      "source": "nasa-cea-v3.3.4",
+      "input_file": "thermo.inp",
+      "input_sha256": "fa7746572952d74e249e818a82a35c113829742fb421a308e167185528884363",
+      "method": "DamaLab M4 NASA CEA H2O(L) heat-capacity evaluation v1",
+      "reason": "Select the NASA CEA thermo.inp H2O(L) polynomial interval and evaluate molar heat capacity at 298.15 K for solvent heat-capacity estimates; source coefficients remain unchanged in the source-faithful pack and source line is retained.",
+      "original_retained": true
+    },
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "phreeqc.dat",
+      "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
+      "method": "DamaLab M4 PHREEQC Fe/O2 redox curation v1",
+      "reason": "Select phreeqc.dat water, O2(aq), O2(g), chloride and Fe(II)/Fe(III) hydrolysis/chloride species; derive the balanced Fe/O2/H2O redox reaction from source log_k lines 520 and 218; mark N/S/C couples disabled with policy notes. Source values unchanged and source lines retained.",
+      "original_retained": true
+    },
+    {
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "input_file": "phreeqc.dat",
+      "input_sha256": "59373961d648dfbf68a40744060c1d64f57ecbec98f4f5fb89f3a1b4213ccd10",
+      "method": "DamaLab sim-data PHREEQC database parser v1",
+      "reason": "Convert approved raw imported file into validated source-faithful model records; numeric values are copied from source text and the raw file is retained for audit.",
+      "original_retained": true
+    }
+  ],
+  "equilibrium": {
+    "id": "m6-full-lab-aqueous-davies-25c",
+    "name": "M6 full virtual lab aqueous/gas/solid/redox model (Davies, 25 C)",
+    "solvent_species": "H2O",
+    "solvent_molar_mass": {
+      "value": 0.018015999999999997,
+      "unit": "kg/mol",
+      "uncertainty": {
+        "kind": "not_stated"
+      },
+      "temperature_range": {
+        "kind": "not_applicable",
+        "reason": "Molar mass of H2O is treated as temperature independent for this calculation."
+      },
+      "source": "usgs-phreeqc-3.8.6-17100",
+      "accuracy": "unknown",
+      "note": "Computed as 2*H gfw + O gfw from phreeqc.dat master-species records H=1.008 g/mol (line 13) and O=16 g/mol (line 17); upstream source records carry accuracy unknown and no uncertainty."
+    },
+    "basis_species": [
+      "H2O",
+      "H+",
+      "Cl-",
+      "Na+",
+      "CH3COOH",
+      "Ag+",
+      "NO3-",
+      "CO3-2",
+      "O2(aq)",
+      "Fe+2",
+      "Ca+2",
+      "K+",
+      "F-"
+    ],
+    "activity_model": {
+      "kind": "davies",
+      "debye_huckel_a": {
+        "value": 0.509,
+        "unit": "1",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "damalab-m4-model-assumptions",
+        "accuracy": "estimated",
+        "note": "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled."
+      },
+      "ionic_strength_warning_threshold": {
+        "value": 0.5,
+        "unit": "mol/kg",
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "not_applicable",
+          "reason": "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+        },
+        "source": "damalab-m4-model-assumptions",
+        "accuracy": "estimated",
+        "note": "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+      },
+      "note": "Davies applied to all ions; source -gamma parameters not used in this curated pack."
+    },
+    "water_activity_model": "ideal_mole_fraction",
+    "log_k_models": [
+      {
+        "reaction": "water_autoprotolysis",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            293.29227,
+            0.1360833,
+            -10576.913,
+            -123.73158,
+            0.0,
+            -0.00006996455
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 212,
+        "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens.",
+        "reaction_enthalpy": {
+          "value": 56358.927339,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 212 via delta H = R T^2 ln(10) d(log10 K)/dT for `H2O = OH- + H+`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "hcl_association",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            0.334,
+            -0.002684,
+            1.015
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 228,
+        "note": "Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens."
+      },
+      {
+        "reaction": "acetic_acid_dissociation",
+        "model": {
+          "kind": "constant",
+          "log10_k": -4.757203012440628
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "chnosz-v2.3.0-obigt-organic-aq",
+        "accuracy": "unknown",
+        "source_line": 63,
+        "note": "Derived log10 K = -Delta G0/(R T ln 10) at 298.15 K from CHNOSZ organic_aq.csv: G(CH3COOH,aq) = -94760 cal/mol (line 63), G(CH3COO-,aq) = -88270 cal/mol (line 88), G(H+,aq) = 0 standard-state convention; Delta G0 = 6490 cal/mol; R = 8.314462618 J/(mol K), 1 cal = 4.184 J; result = -4.757203012440628. Original source values are unchanged in the imported CSV; only 298.15 K is validated in M3 and CHNOSZ states no per-record uncertainty."
+      },
+      {
+        "reaction": "agcl_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": 3.27
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1205,
+        "note": "Selected source -log_k 3.27; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "agcl2_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": 5.27
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1210,
+        "note": "Selected source -log_k 5.27; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "agcl3_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": 5.29
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1215,
+        "note": "Selected source -log_k 5.29 from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "agcl4_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": 5.51
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1219,
+        "note": "Selected source -log_k 5.51 from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "agno3_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": -0.29
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1257,
+        "note": "Selected source -log_k -0.29 from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "agoh_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": -12.0
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1244,
+        "note": "Selected source -log_k -12 from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "agoh2_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": -24.0
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1248,
+        "note": "Selected source -log_k -24 from PHREEQC record; only 298.15 K is validated in M4 precipitation stage and source lacks per-record uncertainty."
+      },
+      {
+        "reaction": "bicarbonate_formation",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            107.8871,
+            0.03252849,
+            -5151.79,
+            -38.92561,
+            563713.9
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 233,
+        "note": "Selected source -analytic expression [107.8871 0.03252849 -5151.79 -38.92561 563713.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage.",
+        "reaction_enthalpy": {
+          "value": -3.561,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 233: -delta_h -3.561 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + H+ = HCO3-`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "co2_formation",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            464.1965,
+            0.09344813,
+            -26986.16,
+            -165.75951,
+            2248628.9
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 240,
+        "note": "Selected source -analytic expression [464.1965 0.09344813 -26986.16 -165.75951 2248628.9] from PHREEQC record; only 298.15 K validated in this M4 gas stage.",
+        "reaction_enthalpy": {
+          "value": -5.738,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 240: -delta_h -5.738 kcal retained as reaction enthalpy at 298.15 K for `CO3-2 + 2 H+ = CO2 + H2O`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "fe_redox_oxygen",
+        "model": {
+          "kind": "constant",
+          "log10_k": 34.0
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 520,
+        "note": "Derived at 298.15 K from PHREEQC phreeqc.dat line 520 log_k -13.02 and line 218 log_k -86.08: logK = 4*logK(Fe) - logK(O2/H2O) = 34; only 298.15 K validated."
+      },
+      {
+        "reaction": "fe2_hydrolysis_1",
+        "model": {
+          "kind": "constant",
+          "log10_k": -9.5
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 489,
+        "note": "Selected source -log_k -9.5; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe2_hydrolysis_2",
+        "model": {
+          "kind": "constant",
+          "log10_k": -20.57
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 539,
+        "note": "Selected source -log_k -20.57; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe2_hydrolysis_3",
+        "model": {
+          "kind": "constant",
+          "log10_k": -31.0
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 493,
+        "note": "Selected source -log_k -31; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe2_chloride_1",
+        "model": {
+          "kind": "constant",
+          "log10_k": 0.14
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 497,
+        "note": "Selected source -log_k 0.14 from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_hydrolysis_1",
+        "model": {
+          "kind": "constant",
+          "log10_k": -2.19
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 524,
+        "note": "Selected source -log_k -2.19; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_hydrolysis_2",
+        "model": {
+          "kind": "constant",
+          "log10_k": -5.67
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 528,
+        "note": "Selected source -log_k -5.67; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_hydrolysis_3",
+        "model": {
+          "kind": "constant",
+          "log10_k": -12.56
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 532,
+        "note": "Selected source -log_k -12.56; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_hydrolysis_4",
+        "model": {
+          "kind": "constant",
+          "log10_k": -21.6
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 535,
+        "note": "Selected source -log_k -21.6; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_dimer",
+        "model": {
+          "kind": "constant",
+          "log10_k": -2.95
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 542,
+        "note": "Selected source -log_k -2.95; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_trimer",
+        "model": {
+          "kind": "constant",
+          "log10_k": -6.3
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 545,
+        "note": "Selected source -log_k -6.3; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_chloride_1",
+        "model": {
+          "kind": "constant",
+          "log10_k": 1.48
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 548,
+        "note": "Selected source -log_k 1.48; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_chloride_2",
+        "model": {
+          "kind": "constant",
+          "log10_k": 2.13
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 552,
+        "note": "Selected source -log_k 2.13 from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "fe3_chloride_3",
+        "model": {
+          "kind": "constant",
+          "log10_k": 1.13
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 555,
+        "note": "Selected source -log_k 1.13 from PHREEQC record; only 298.15 K validated in this M4 redox stage."
+      },
+      {
+        "reaction": "caoh_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": -12.78
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 368,
+        "note": "Selected source -log_k -12.78 from PHREEQC record; only 298.15 K validated in the combined M6 lab."
+      },
+      {
+        "reaction": "caco3_aqueous",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -1228.732,
+            -0.29944,
+            35512.75,
+            485.818
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 370,
+        "note": "Selected source -analytic expression [-1228.732 -0.29944 35512.75 485.818] from PHREEQC record; only 298.15 K validated in the combined M6 lab.",
+        "reaction_enthalpy": {
+          "value": 3.545,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 370: -delta_h 3.545 kcal retained as reaction enthalpy at 298.15 K for `Ca+2 + CO3-2 = CaCO3`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "cahco3_aqueous",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -6.009,
+            0.03377,
+            2044.0
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 375,
+        "note": "Selected source -analytic expression [-6.009 3.377e-2 2044] from PHREEQC record; only 298.15 K validated in the combined M6 lab.",
+        "reaction_enthalpy": {
+          "value": 4.38,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 375: -delta_h 4.38 kcal retained as reaction enthalpy at 298.15 K for `Ca+2 + CO3-2 + H+ = CaHCO3+`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "hf_aqueous",
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -2.033,
+            0.012645,
+            429.01
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 359,
+        "note": "Selected source -analytic expression [-2.033 0.012645 429.01] from PHREEQC record; only 298.15 K validated in the combined M6 lab.",
+        "reaction_enthalpy": {
+          "value": 3.18,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 359: -delta_h 3.18 kcal retained as reaction enthalpy at 298.15 K for `H+ + F- = HF`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "hf2_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": 3.76
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 364,
+        "note": "Selected source -log_k 3.76; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in the combined M6 lab.",
+        "reaction_enthalpy": {
+          "value": 4.55,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 364: -delta_h 4.55 kcal retained as reaction enthalpy at 298.15 K for `H+ + 2 F- = HF2-`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "reaction": "naf_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": -0.24
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 470,
+        "note": "Selected source -log_k -0.24 from PHREEQC record; only 298.15 K validated in the combined M6 lab."
+      },
+      {
+        "reaction": "khco3_aqueous",
+        "model": {
+          "kind": "constant",
+          "log10_k": -0.35
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 473,
+        "note": "Selected source -log_k -0.35; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; only 298.15 K validated in the combined M6 lab.",
+        "reaction_enthalpy": {
+          "value": 12.0,
+          "unit": "kJ/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 473: -delta_h 12 kJ retained as reaction enthalpy at 298.15 K for `K+ + HCO3- = KHCO3`; source lacks per-record uncertainty."
+        }
+      }
+    ],
+    "phases": [
+      {
+        "id": "cerargyrite",
+        "name": "Cerargyrite (AgCl)",
+        "formula": "AgCl",
+        "lhs": [],
+        "rhs": [
+          {
+            "species": "Ag+",
+            "coefficient": 1.0
+          },
+          {
+            "species": "Cl-",
+            "coefficient": 1.0
+          }
+        ],
+        "model": {
+          "kind": "constant",
+          "log10_k": -9.75
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 3046,
+        "note": "PHREEQC wateq4f.dat phase `Cerargyrite 439` line 3046: AgCl(s) = Ag+ + Cl-; Selected source -log_k -9.75; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; pure solid unit activity; only 298.15 K is validated."
+      },
+      {
+        "id": "calcite",
+        "name": "Calcite",
+        "formula": "CaCO3",
+        "lhs": [],
+        "rhs": [
+          {
+            "species": "CO3-2",
+            "coefficient": 1.0
+          },
+          {
+            "species": "Ca+2",
+            "coefficient": 1.0
+          }
+        ],
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            17.118,
+            -0.046528,
+            -3496.0
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 956,
+        "note": "PHREEQC phreeqc.dat phase `Calcite` line 956: CaCO3 = CO3-2 + Ca+2; Selected source -analytic expression [17.118 -0.046528 -3496] from PHREEQC record; pure solid unit activity; only 298.15 K validated.",
+        "reaction_enthalpy": {
+          "value": -2.297,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 956: -delta_h -2.297 kcal retained as reaction enthalpy at 298.15 K for `CaCO3 = CO3-2 + Ca+2`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "id": "fluorite",
+        "name": "Fluorite",
+        "formula": "CaF2",
+        "lhs": [],
+        "rhs": [
+          {
+            "species": "Ca+2",
+            "coefficient": 1.0
+          },
+          {
+            "species": "F-",
+            "coefficient": 2.0
+          }
+        ],
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            66.348,
+            0.0,
+            -4298.2,
+            -25.271
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1056,
+        "note": "PHREEQC phreeqc.dat phase `Fluorite` line 1056: CaF2 = Ca+2 + 2 F-; Selected source -analytic expression [66.348 0 -4298.2 -25.271] from PHREEQC record; pure solid unit activity; only 298.15 K validated.",
+        "reaction_enthalpy": {
+          "value": 4.69,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 1056: -delta_h 4.69 kcal retained as reaction enthalpy at 298.15 K for `CaF2 = Ca+2 + 2 F-`; source lacks per-record uncertainty."
+        }
+      }
+    ],
+    "gases": [
+      {
+        "id": "co2_gas",
+        "name": "Carbon dioxide (g)",
+        "formula": "CO2",
+        "lhs": [],
+        "rhs": [
+          {
+            "species": "CO2(aq)",
+            "coefficient": 1.0
+          }
+        ],
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            10.5624,
+            -0.023547,
+            -3972.8,
+            0.0,
+            587460.0,
+            0.000019194
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1204,
+        "note": "PHREEQC phreeqc.dat phase `CO2(g)` line 1204: CO2(g) = CO2(aq); Selected source -analytic expression [10.5624 -2.3547e-2 -3972.8 0 5.8746e5 1.9194e-5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+        "reaction_enthalpy": {
+          "value": -4.776,
+          "unit": "kcal/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "PHREEQC source line 1204: -delta_h -4.776 kcal retained as reaction enthalpy at 298.15 K for `CO2(g) = CO2(aq)`; source lacks per-record uncertainty."
+        }
+      },
+      {
+        "id": "o2_gas",
+        "name": "Oxygen (g)",
+        "formula": "O2",
+        "lhs": [],
+        "rhs": [
+          {
+            "species": "O2(aq)",
+            "coefficient": 1.0
+          }
+        ],
+        "model": {
+          "kind": "analytical",
+          "coefficients": [
+            -7.5001,
+            0.0078981,
+            0.0,
+            0.0,
+            200270.0
+          ]
+        },
+        "uncertainty": {
+          "kind": "not_stated"
+        },
+        "temperature_range": {
+          "kind": "valid",
+          "min_k": 298.15,
+          "max_k": 298.15
+        },
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "source_line": 1217,
+        "note": "PHREEQC phreeqc.dat phase `O2(g)` line 1217: O2(g) = O2(aq); Selected source -analytic expression [-7.5001 7.8981e-3 0 0 2.0027e5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+        "reaction_enthalpy": {
+          "value": -12278.080688,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 1217 via delta H = R T^2 ln(10) d(log10 K)/dT for `O2(g) = O2(aq)`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
+      }
+    ],
+    "redox_couples": [
+      {
+        "id": "fe_oxygen",
+        "name": "Fe(III)/Fe(II) with O2(aq)/O2(g)/H2O",
+        "elements": [
+          "Fe",
+          "O"
+        ],
+        "status": "enabled",
+        "reaction_ids": [
+          "fe_redox_oxygen"
+        ],
+        "source": "usgs-phreeqc-3.8.6-17100",
+        "accuracy": "unknown",
+        "note": "Enabled for equilibrium only; no kinetic rate law is included and timing is Unknown. Closed-system Fe/O2 redox conserves elements and charge through the balanced reaction derived from phreeqc.dat lines 520 and 218."
+      },
+      {
+        "id": "nitrogen",
+        "name": "Nitrate/nitrite/N2/ammonium",
+        "elements": [
+          "N"
+        ],
+        "status": "disabled",
+        "reaction_ids": [],
+        "source": "damalab-m4-redox-policy",
+        "accuracy": "unknown",
+        "note": "DISABLED: no sourced kinetic rate law is available in the approved datasets; the project specification notes dissolved N2 does not convert to nitrate. Nitrogen redox species are not included in this pack, and no pathway is enabled solely because an equation can be balanced."
+      },
+      {
+        "id": "sulfur",
+        "name": "Sulfate/sulfide",
+        "elements": [
+          "S"
+        ],
+        "status": "disabled",
+        "reaction_ids": [],
+        "source": "damalab-m4-redox-policy",
+        "accuracy": "unknown",
+        "note": "DISABLED: no sourced kinetic rate law or kinetic data are available in the approved datasets for this stage; sulfate/sulfide redox species are not included in this pack."
+      },
+      {
+        "id": "carbon",
+        "name": "Carbon(+4)/carbon(-4) (CO2/CH4)",
+        "elements": [
+          "C"
+        ],
+        "status": "disabled",
+        "reaction_ids": [],
+        "source": "damalab-m4-redox-policy",
+        "accuracy": "unknown",
+        "note": "DISABLED: no sourced kinetic rate law is available; methane/carbon(+4) redox species are not included in this pack."
+      }
+    ],
+    "solvent_heat_capacity": {
+      "value": 75.35055745293062,
+      "unit": "J/(mol*K)",
+      "uncertainty": {
+        "kind": "not_stated"
+      },
+      "temperature_range": {
+        "kind": "valid",
+        "min_k": 273.15,
+        "max_k": 373.15
+      },
+      "source": "nasa-cea-v3.3.4",
+      "accuracy": "unknown",
+      "note": "Evaluated at 298.15 K from NASA CEA thermo.inp H2O(L) (species line 12481, interval line 12483, range [273.15, 373.15] K, reference `Liquid. Cox,1989. Haar,1984. Keenan,1984. Stimson,1969.`) as Cp = R sum c_i T^e_i with R = 8.314462618 J/(mol K), coefficients [1326371304.0, -24482953.88, 187942.8776, -767.899505, 1.761556813, -0.002151167128, 1.092570813e-6], exponents [-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0]. Solute partial molar heat capacities are not included."
+    },
+    "species_components": {
+      "CH3COO-": {
+        "C_org": 2,
+        "H": 3,
+        "O": 2
+      },
+      "CH3COOH": {
+        "C_org": 2,
+        "H": 4,
+        "O": 2
+      }
+    },
+    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in the M6 full lab.",
+    "note": "Combined full virtual lab model merging the approved curated M3 acid/base, M4 AgCl precipitation, M4 CO2 gas/heat and M4 Fe/O2 redox packs, plus selected Ca/K/F aqueous acid-base/complexation species and Calcite/Fluorite phases from the approved phreeqc.dat source pack. Canonical water autoprotolysis uses the PHREEQC phreeqc.dat line 212 analytical record (with its derived reaction enthalpy from the CO2 gas pack) instead of the standalone AgCl pack's wateq4f.dat line 676 record; all other shared species/reactions are chemically identical across components. Organic carbon in CH3COOH/CH3COO- is conserved as a separate C_org component so the disabled carbon redox couple is preserved while inorganic C(+4)/CO2 and Fe/O2 redox coexist in the same solution. Redox metadata retains the Fe/O2 enabled and N/S/C disabled couples. Kinetics rate laws are not included; timing remains Unknown for equilibrium states."
+  }
+}

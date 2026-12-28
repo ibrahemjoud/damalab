@@ -125,6 +125,8 @@ fn synthetic_kinetics_pack() -> DataPack {
             }],
             note: Some("Synthetic test fixture; not scientific data.".to_owned()),
         }),
+        gas_equilibrium: None,
+        model_selection: None,
     }
 }
 

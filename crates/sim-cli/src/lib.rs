@@ -164,6 +164,8 @@ pub fn convert_imported_file(
         }],
         equilibrium: None,
         kinetics: None,
+        gas_equilibrium: None,
+        model_selection: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {

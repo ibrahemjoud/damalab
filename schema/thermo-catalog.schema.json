@@ -1,0 +1,1471 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ThermoCatalog",
+  "description": "Complete per-source thermodynamic catalog.",
+  "type": "object",
+  "properties": {
+    "catalog": {
+      "description": "Catalog metadata.",
+      "$ref": "#/$defs/CatalogMetadata"
+    },
+    "conversion_report": {
+      "description": "Conversion reconciliation report.",
+      "$ref": "#/$defs/CatalogConversionReport"
+    },
+    "default_activity_model": {
+      "description": "Recommended activity model name (`davies`, `pitzer`, etc.).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "elements": {
+      "description": "Element symbols present in catalog species (real chemical elements).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "master_species": {
+      "description": "All validated solution master species ids (PHREEQC catalogs).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "note": {
+      "description": "Optional note.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "phases": {
+      "description": "Pure phases and gas components with dissolution reactions.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CatalogPhase"
+      }
+    },
+    "pitzer_parameters": {
+      "description": "Pitzer parameter records (pitzer.dat and related catalogs).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/PitzerParameterRecord"
+      }
+    },
+    "primary_master_species": {
+      "description": "Primary master species per real element (PHREEQC catalogs).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "reactions": {
+      "description": "Reaction records (aqueous/kinetic-relation data).",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CatalogReaction"
+      }
+    },
+    "reference_states": {
+      "description": "Element reference-state species ids for gas/condensed catalogs.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    },
+    "schema_version": {
+      "description": "Catalog schema version.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "sources": {
+      "description": "Declared sources retained from the source-faithful pack.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      }
+    },
+    "species": {
+      "description": "Species records.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CatalogSpecies"
+      }
+    },
+    "transformations": {
+      "description": "Conversion records linking catalog to imported files.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TransformationRecord"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "catalog",
+    "sources",
+    "transformations",
+    "conversion_report"
+  ],
+  "$defs": {
+    "AccuracyLabel": {
+      "description": "Accuracy label attached to a value.\n\nOrdered from strongest (`measured`) to weakest (`unknown`). Derived values\nmust not be labelled stronger than their weakest input.",
+      "oneOf": [
+        {
+          "description": "Experimental value used directly.",
+          "type": "string",
+          "const": "measured"
+        },
+        {
+          "description": "Model applied to sourced data within its valid range.",
+          "type": "string",
+          "const": "calculated"
+        },
+        {
+          "description": "Predicted data, or model outside its valid range.",
+          "type": "string",
+          "const": "estimated"
+        },
+        {
+          "description": "From an add-on rule.",
+          "type": "string",
+          "const": "scripted"
+        },
+        {
+          "description": "Not enough data.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "CatalogConversionReport": {
+      "description": "Conversion reconciliation summary.",
+      "type": "object",
+      "properties": {
+        "converted_phases": {
+          "description": "Number of converted phase/gas records.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "converted_pitzer_parameters": {
+          "description": "Number of converted Pitzer parameter records.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "converted_reactions": {
+          "description": "Number of converted reaction records.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "converted_species": {
+          "description": "Number of converted species records.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "excluded_records": {
+          "description": "Number of source records excluded from solver-ready records.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "exclusions": {
+          "description": "Documented exclusions.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CatalogExclusion"
+          }
+        },
+        "source_records": {
+          "description": "Number of source-model records inspected.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "warnings": {
+          "description": "Non-exclusion warnings.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source_records",
+        "converted_species",
+        "converted_reactions",
+        "converted_phases",
+        "converted_pitzer_parameters",
+        "excluded_records"
+      ]
+    },
+    "CatalogExclusion": {
+      "description": "One documented exclusion or conversion failure for a source record.",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "description": "Reason the record was not converted for solver use.",
+          "type": "string"
+        },
+        "record": {
+          "description": "Source identifier/token summary.",
+          "type": "string"
+        },
+        "record_kind": {
+          "description": "Record category (for example `solution_reaction`, `phase`, `species`).",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "One-based source line, when available.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "record_kind",
+        "record",
+        "reason"
+      ]
+    },
+    "CatalogKind": {
+      "description": "Kind of thermodynamic catalog.",
+      "oneOf": [
+        {
+          "description": "Aqueous model converted from a PHREEQC database file.",
+          "type": "string",
+          "const": "aqueous_phreeqc"
+        },
+        {
+          "description": "Ideal-gas / pure-condensed model converted from NASA CEA `thermo.inp`.",
+          "type": "string",
+          "const": "gas_condensed_nasa"
+        },
+        {
+          "description": "Aqueous organic species converted from CHNOSZ OBIGT.",
+          "type": "string",
+          "const": "organic_aqueous_chnosz"
+        }
+      ]
+    },
+    "CatalogMetadata": {
+      "description": "Catalog identity and provenance metadata.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "Optional description.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "Stable catalog id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Catalog kind.",
+          "$ref": "#/$defs/CatalogKind"
+        },
+        "licence": {
+          "description": "Licence of the generated catalog record set.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Human-readable catalog name.",
+          "type": "string"
+        },
+        "source_pack_id": {
+          "description": "Source-faithful generated pack from which this catalog was converted.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Catalog version.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "version",
+        "licence",
+        "kind",
+        "source_pack_id"
+      ]
+    },
+    "CatalogPhase": {
+      "description": "One catalog phase or gas record with its dissolution reaction into\ncatalog aqueous species.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "composition": {
+          "description": "Element counts per formula unit.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "formula": {
+          "description": "Neutral formula of the pure phase/gas.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable phase id within the catalog.",
+          "type": "string"
+        },
+        "log_k": {
+          "description": "Source dissolution `log10 K(T)` model with provenance.",
+          "$ref": "#/$defs/EquilibriumLogKRecord"
+        },
+        "name": {
+          "description": "Human-readable phase/gas name.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "description": "Phase classification (`solid`, `liquid`, or `gas`).",
+          "$ref": "#/$defs/Phase"
+        },
+        "reaction_enthalpy": {
+          "description": "Optional source dissolution enthalpy with provenance.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "description": "Declared source id.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "terms": {
+          "description": "Signed net aqueous dissolution terms (products positive, reactants\nnegative); includes the phase formula as coefficient -1 conceptually.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CatalogTerm"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "formula",
+        "composition",
+        "phase",
+        "terms",
+        "log_k",
+        "source",
+        "accuracy"
+      ]
+    },
+    "CatalogReaction": {
+      "description": "One catalog aqueous/solution reaction.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "defined_species": {
+          "description": "Species defined by this reaction when it is a species-formation\nreaction, or `None` for master-species relations.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable reaction id within the catalog.",
+          "type": "string"
+        },
+        "log_k": {
+          "description": "Source `log10 K(T)` model with provenance.",
+          "$ref": "#/$defs/EquilibriumLogKRecord"
+        },
+        "name": {
+          "description": "Optional reaction name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reaction_enthalpy": {
+          "description": "Optional source reaction enthalpy with provenance.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "description": "Declared source id.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "terms": {
+          "description": "Signed net stoichiometric terms.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CatalogTerm"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "terms",
+        "log_k",
+        "source",
+        "accuracy"
+      ]
+    },
+    "CatalogSpecies": {
+      "description": "One catalog species record.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "charge": {
+          "description": "Charge in elementary-charge units.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "composition": {
+          "description": "Element counts per formula unit (empty only for the electron).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "default": {}
+        },
+        "formula": {
+          "description": "Elemental formula without charge (empty only for the electron).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable species identifier within the catalog.",
+          "type": "string"
+        },
+        "is_electron": {
+          "description": "True only for the CEA/PHREEQC electron bookkeeping species.",
+          "type": "boolean",
+          "default": false
+        },
+        "name": {
+          "description": "Human-readable species name as written by the source.",
+          "type": "string"
+        },
+        "nasa_intervals": {
+          "description": "NASA-style standard Gibbs polynomial intervals (gas/condensed data).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GasThermoIntervalRecord"
+          }
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "description": "Species phase.",
+          "$ref": "#/$defs/Phase"
+        },
+        "source": {
+          "description": "Declared source id.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "standard_enthalpy_j_per_mol": {
+          "description": "Optional standard molar enthalpy in J/mol from source data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "standard_entropy_j_per_mol_k": {
+          "description": "Optional standard molar entropy in J/(mol*K) from source data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "standard_gibbs_j_per_mol": {
+          "description": "Optional standard molar Gibbs energy in J/mol from source data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "standard_heat_capacity_j_per_mol_k": {
+          "description": "Optional standard molar heat capacity in J/(mol*K) from source data.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "formula",
+        "charge",
+        "phase",
+        "source",
+        "accuracy"
+      ]
+    },
+    "CatalogTerm": {
+      "description": "Signed stoichiometric term in a catalog reaction (products positive,\nreactants negative).",
+      "type": "object",
+      "properties": {
+        "coefficient": {
+          "description": "Signed stoichiometric coefficient.",
+          "type": "number",
+          "format": "double"
+        },
+        "species": {
+          "description": "Species id (may be `e-` for electron bookkeeping).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "species",
+        "coefficient"
+      ]
+    },
+    "EquilibriumLogKRecord": {
+      "description": "Curated `log10 K(T)` model for one reaction.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label; upstream PHREEQC records are `unknown` until curated\naccuracy data are available.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "model": {
+          "description": "Temperature model for `log10 K`.",
+          "$ref": "#/$defs/Log10KModelRecord"
+        },
+        "note": {
+          "description": "Optional explanatory note (source tokens, precedence decisions).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reaction": {
+          "description": "Reaction identifier from `DataPack::reactions`.",
+          "type": "string"
+        },
+        "reaction_enthalpy": {
+          "description": "Optional reaction enthalpy at 298.15 K (J/mol-energy dimension) with\nprovenance; used for heat calculations.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquilibriumValue"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line number in the upstream file.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the model.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the `log10 K` model, or `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reaction",
+        "model",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
+    "EquilibriumValue": {
+      "description": "A numeric parameter in a solver-ready model.\n\nUnlike [`Quantity`], this type permits `accuracy = unknown` so curated\nrecords can honestly inherit an upstream source that does not state a\nper-record accuracy label.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label; `unknown` is allowed for source-faithful curated data.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "note": {
+          "description": "Optional explanatory note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Identifier of the declared source.",
+          "type": "string"
+        },
+        "temperature_range": {
+          "description": "Valid temperature range for the value.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "uncertainty": {
+          "description": "Uncertainty of the value, or an explicit `not_stated`.",
+          "$ref": "#/$defs/Uncertainty"
+        },
+        "unit": {
+          "description": "Unit symbol; parsed strictly against [`Unit`].",
+          "$ref": "#/$defs/Unit"
+        },
+        "value": {
+          "description": "Numeric value in the given unit.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "unit",
+        "uncertainty",
+        "temperature_range",
+        "source",
+        "accuracy"
+      ]
+    },
+    "GasThermoIntervalRecord": {
+      "description": "One temperature interval for a NASA-style standard Gibbs polynomial.",
+      "type": "object",
+      "properties": {
+        "coefficients": {
+          "description": "Nine NASA coefficients (a1..a7, b1, b2).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "temperature_high_k": {
+          "description": "Inclusive upper temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_low_k": {
+          "description": "Inclusive lower temperature bound in kelvin.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "temperature_low_k",
+        "temperature_high_k",
+        "coefficients"
+      ]
+    },
+    "Log10KModelRecord": {
+      "description": "Solver-readable temperature model for a reaction's `log10 K`.",
+      "oneOf": [
+        {
+          "description": "Constant `log10 K` (dimensionless).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "constant"
+            },
+            "log10_k": {
+              "description": "Value of `log10 K`.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "log10_k"
+          ]
+        },
+        {
+          "description": "Constant-enthalpy van't Hoff extrapolation from 298.15 K.",
+          "type": "object",
+          "properties": {
+            "delta_h_j_per_mol": {
+              "description": "Reaction enthalpy in J/mol (constant with temperature).",
+              "type": "number",
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "van_t_hoff"
+            },
+            "log10_k_298": {
+              "description": "`log10 K` at 298.15 K.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "log10_k_298",
+            "delta_h_j_per_mol"
+          ]
+        },
+        {
+          "description": "PHREEQC analytical expression\n`A1 + A2*T + A3/T + A4*log10(T) + A5/T^2 + A6*T^2` with `T` in K.",
+          "type": "object",
+          "properties": {
+            "coefficients": {
+              "description": "Coefficients `A1..An` in source order (1 to 6 values).",
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "analytical"
+            }
+          },
+          "required": [
+            "kind",
+            "coefficients"
+          ]
+        },
+        {
+          "description": "NASA CEA / NASA-9 piecewise polynomial standard Gibbs function for a\nreaction. Each interval stores the net stoichiometric combination of\nthe nine NASA coefficients (product positive) and evaluates\n`log10 K = -Delta(G/RT)/ln(10)`.",
+          "type": "object",
+          "properties": {
+            "intervals": {
+              "description": "Temperature intervals in ascending order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Log10KNasaInterval"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "nasa_polynomial"
+            }
+          },
+          "required": [
+            "kind",
+            "intervals"
+          ]
+        }
+      ]
+    },
+    "Log10KNasaInterval": {
+      "description": "One piecewise NASA-polynomial interval for a reaction logK model.",
+      "type": "object",
+      "properties": {
+        "coefficients": {
+          "description": "Net reaction NASA coefficients in source order (a1..a7, b1, b2).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "temperature_high_k": {
+          "description": "Inclusive upper valid temperature in kelvin.",
+          "type": "number",
+          "format": "double"
+        },
+        "temperature_low_k": {
+          "description": "Inclusive lower valid temperature in kelvin.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "temperature_low_k",
+        "temperature_high_k",
+        "coefficients"
+      ]
+    },
+    "Origin": {
+      "description": "Where the contents of a pack or source came from.",
+      "oneOf": [
+        {
+          "description": "Test-only placeholder values; never production scientific data.",
+          "type": "string",
+          "const": "synthetic_fixture"
+        },
+        {
+          "description": "Data imported from an approved, dataset-checked upstream source.",
+          "type": "string",
+          "const": "imported"
+        },
+        {
+          "description": "Data generated or calculated by DamaLab from declared inputs.",
+          "type": "string",
+          "const": "generated"
+        }
+      ]
+    },
+    "Phase": {
+      "description": "Phase of a chemical species.",
+      "oneOf": [
+        {
+          "description": "Aqueous solution species.",
+          "type": "string",
+          "const": "aqueous"
+        },
+        {
+          "description": "Gas phase species.",
+          "type": "string",
+          "const": "gas"
+        },
+        {
+          "description": "Pure liquid.",
+          "type": "string",
+          "const": "liquid"
+        },
+        {
+          "description": "Solid (including minerals and precipitates).",
+          "type": "string",
+          "const": "solid"
+        }
+      ]
+    },
+    "PitzerParameterRecord": {
+      "description": "One Pitzer specific-ion-interaction parameter record.",
+      "type": "object",
+      "properties": {
+        "accuracy": {
+          "description": "Accuracy label.",
+          "$ref": "#/$defs/AccuracyLabel"
+        },
+        "components": {
+          "description": "Species identifiers in source order (two or three components).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "description": "Parameter kind (`b0`, `b1`, `b2`, `c0`, `theta`, `lambda`, `psi`, `zeta`).",
+          "type": "string"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Declared source identifier.",
+          "type": "string"
+        },
+        "source_line": {
+          "description": "Optional one-based source line number.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "values": {
+          "description": "Source parameter coefficients (temperature-dependence coefficients as\nsupplied; only the 298.15 K value is currently validated for use).",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "components",
+        "values",
+        "source",
+        "accuracy"
+      ]
+    },
+    "Source": {
+      "description": "A source of data. Quantities refer to sources by `id`.",
+      "type": "object",
+      "properties": {
+        "accessed": {
+          "description": "Date accessed in ISO 8601 `YYYY-MM-DD` form.",
+          "type": "string"
+        },
+        "attribution": {
+          "description": "Required attribution or acknowledgement text.",
+          "type": "string"
+        },
+        "dataset_id": {
+          "description": "Stable dataset-check identifier linking an imported source to its\nimport record.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "Identifier referenced by quantities and reactions.",
+          "type": "string"
+        },
+        "licence": {
+          "description": "Licence of the source, as stated by the source or the audit.",
+          "type": "string"
+        },
+        "notes": {
+          "description": "Optional audit notes or attribution requirements.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "origin": {
+          "description": "Origin class of the source.",
+          "$ref": "#/$defs/Origin"
+        },
+        "reference": {
+          "description": "Scientific reference or citation for the source.\n\nSynthetic sources must state explicitly that they are test fixtures and\nnot scientific data.",
+          "type": "string"
+        },
+        "title": {
+          "description": "Title of the source.",
+          "type": "string"
+        },
+        "upstream_version": {
+          "description": "Exact upstream release/tag/commit/snapshot for imported sources.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "url": {
+          "description": "Optional URL for the source; required for imported sources.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "version": {
+          "description": "Version, release, or edition of the source.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "version",
+        "licence",
+        "accessed",
+        "origin",
+        "reference",
+        "attribution"
+      ]
+    },
+    "TemperatureRange": {
+      "description": "Temperature range over which a value is valid.",
+      "oneOf": [
+        {
+          "description": "Valid between absolute temperatures `min_k` and `max_k`, inclusive.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "valid"
+            },
+            "max_k": {
+              "description": "Upper bound in kelvin.",
+              "type": "number",
+              "format": "double"
+            },
+            "min_k": {
+              "description": "Lower bound in kelvin.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "min_k",
+            "max_k"
+          ]
+        },
+        {
+          "description": "Temperature dependence is not applicable; a reason must be given.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "not_applicable"
+            },
+            "reason": {
+              "description": "Why temperature does not apply (must not be empty).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ]
+        }
+      ]
+    },
+    "TransformationRecord": {
+      "description": "Record of a conversion from an unmodified imported file to a generated\npack.",
+      "type": "object",
+      "properties": {
+        "input_file": {
+          "description": "Relative path of the input file inside its imported dataset directory.",
+          "type": "string"
+        },
+        "input_sha256": {
+          "description": "SHA-256 of the unmodified input file.",
+          "type": "string"
+        },
+        "method": {
+          "description": "Method or parser version used.",
+          "type": "string"
+        },
+        "original_retained": {
+          "description": "Whether the original unmodified input file is retained in the\nrepository.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Reason for the conversion.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Declared source id.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "input_file",
+        "input_sha256",
+        "method",
+        "reason",
+        "original_retained"
+      ]
+    },
+    "Uncertainty": {
+      "description": "Uncertainty of a numeric value.",
+      "oneOf": [
+        {
+          "description": "The source states no uncertainty.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "not_stated"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Standard uncertainty in the same unit as the value.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "standard"
+            },
+            "value": {
+              "description": "Standard uncertainty (non-negative, same unit as the value).",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "Expanded uncertainty in the same unit as the value.",
+          "type": "object",
+          "properties": {
+            "coverage_factor": {
+              "description": "Coverage factor `k` (positive).",
+              "type": "number",
+              "format": "double"
+            },
+            "kind": {
+              "type": "string",
+              "const": "expanded"
+            },
+            "value": {
+              "description": "Expanded uncertainty (non-negative, same unit as the value).",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "value",
+            "coverage_factor"
+          ]
+        },
+        {
+          "description": "An interval containing the value, in the same unit as the value.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "range"
+            },
+            "max": {
+              "description": "Upper bound.",
+              "type": "number",
+              "format": "double"
+            },
+            "min": {
+              "description": "Lower bound.",
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "kind",
+            "min",
+            "max"
+          ]
+        }
+      ]
+    },
+    "Unit": {
+      "description": "Unit symbols accepted in DamaLab data files.\n\nSymbols are ASCII. Use `degC` for degree Celsius.",
+      "oneOf": [
+        {
+          "description": "Dimensionless unity.",
+          "type": "string",
+          "const": "1"
+        },
+        {
+          "description": "Percent (converted to a dimensionless fraction).",
+          "type": "string",
+          "const": "%"
+        },
+        {
+          "description": "Gram per mole.",
+          "type": "string",
+          "const": "g/mol"
+        },
+        {
+          "description": "Kilogram per mole.",
+          "type": "string",
+          "const": "kg/mol"
+        },
+        {
+          "description": "Kilogram.",
+          "type": "string",
+          "const": "kg"
+        },
+        {
+          "description": "Gram.",
+          "type": "string",
+          "const": "g"
+        },
+        {
+          "description": "Mole.",
+          "type": "string",
+          "const": "mol"
+        },
+        {
+          "description": "Millimole.",
+          "type": "string",
+          "const": "mmol"
+        },
+        {
+          "description": "Cubic metre.",
+          "type": "string",
+          "const": "m3"
+        },
+        {
+          "description": "Litre.",
+          "type": "string",
+          "const": "L"
+        },
+        {
+          "description": "Millilitre.",
+          "type": "string",
+          "const": "mL"
+        },
+        {
+          "description": "Joule.",
+          "type": "string",
+          "const": "J"
+        },
+        {
+          "description": "Kilojoule.",
+          "type": "string",
+          "const": "kJ"
+        },
+        {
+          "description": "Electronvolt.",
+          "type": "string",
+          "const": "eV"
+        },
+        {
+          "description": "Kiloelectronvolt.",
+          "type": "string",
+          "const": "keV"
+        },
+        {
+          "description": "Megaelectronvolt.",
+          "type": "string",
+          "const": "MeV"
+        },
+        {
+          "description": "Joule per mole.",
+          "type": "string",
+          "const": "J/mol"
+        },
+        {
+          "description": "Kilojoule per mole.",
+          "type": "string",
+          "const": "kJ/mol"
+        },
+        {
+          "description": "Kilocalorie per mole (thermochemical calorie, 1 kcal = 4.184 kJ).",
+          "type": "string",
+          "const": "kcal/mol"
+        },
+        {
+          "description": "Joule per mole kelvin.",
+          "type": "string",
+          "const": "J/(mol*K)"
+        },
+        {
+          "description": "Kilojoule per mole kelvin.",
+          "type": "string",
+          "const": "kJ/(mol*K)"
+        },
+        {
+          "description": "Joule per kilogram kelvin.",
+          "type": "string",
+          "const": "J/(kg*K)"
+        },
+        {
+          "description": "Kilojoule per kilogram kelvin.",
+          "type": "string",
+          "const": "kJ/(kg*K)"
+        },
+        {
+          "description": "Kelvin.",
+          "type": "string",
+          "const": "K"
+        },
+        {
+          "description": "Degree Celsius.",
+          "type": "string",
+          "const": "degC"
+        },
+        {
+          "description": "Pascal.",
+          "type": "string",
+          "const": "Pa"
+        },
+        {
+          "description": "Kilopascal.",
+          "type": "string",
+          "const": "kPa"
+        },
+        {
+          "description": "Bar (100 000 Pa).",
+          "type": "string",
+          "const": "bar"
+        },
+        {
+          "description": "Mole per kilogram.",
+          "type": "string",
+          "const": "mol/kg"
+        },
+        {
+          "description": "Mole per litre.",
+          "type": "string",
+          "const": "mol/L"
+        },
+        {
+          "description": "Mole per cubic metre.",
+          "type": "string",
+          "const": "mol/m3"
+        },
+        {
+          "description": "Gram per litre.",
+          "type": "string",
+          "const": "g/L"
+        },
+        {
+          "description": "Kilogram per cubic metre.",
+          "type": "string",
+          "const": "kg/m3"
+        },
+        {
+          "description": "Gram per cubic centimetre.",
+          "type": "string",
+          "const": "g/cm3"
+        },
+        {
+          "description": "Second.",
+          "type": "string",
+          "const": "s"
+        },
+        {
+          "description": "Minute.",
+          "type": "string",
+          "const": "min"
+        },
+        {
+          "description": "Hour.",
+          "type": "string",
+          "const": "h"
+        },
+        {
+          "description": "Day (86 400 s).",
+          "type": "string",
+          "const": "d"
+        },
+        {
+          "description": "Julian year (365.25 days).",
+          "type": "string",
+          "const": "yr"
+        },
+        {
+          "description": "Becquerel (one nuclear decay per second).",
+          "type": "string",
+          "const": "Bq"
+        },
+        {
+          "description": "Kilobecquerel.",
+          "type": "string",
+          "const": "kBq"
+        },
+        {
+          "description": "Megabecquerel.",
+          "type": "string",
+          "const": "MBq"
+        },
+        {
+          "description": "Reciprocal second (first-order rate constant or decay constant).",
+          "type": "string",
+          "const": "1/s"
+        },
+        {
+          "description": "Cubic metre per mole second (second-order rate constant).",
+          "type": "string",
+          "const": "m3/(mol*s)"
+        }
+      ]
+    }
+  }
+}

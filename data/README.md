@@ -18,7 +18,7 @@ Currently imported (owner-approved 2026-12-28, unmodified raw files):
   Imported files are read-only source records and must not be edited in place
   or mixed with generated data.
 
-Currently generated (schema v8, validated and derived from the imported files
+Currently generated (schema v10, validated and derived from the imported files
 with transformation records):
 
 - `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
@@ -63,12 +63,38 @@ with transformation records):
   lacks `-delta_h` for FeCl+, FeCl2+ and FeCl3, so heat is unavailable for
   this pack rather than guessed.
 
+- `data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json` — combined M6
+  full virtual lab model built reproducibly by `damalab-cli curate m6-lab` from
+  the approved curated M3 aqueous, M4 AgCl, M4 CO2 gas/heat and M4 Fe/O2 redox
+  packs. Adds schema v10 `species_components` overrides mapping organic carbon
+  in `CH3COOH`/`CH3COO-` to a separate `C_org` component so disabled carbon
+  redox is respected while inorganic C(+4), CO2 gas, AgCl precipitation and
+  Fe/O2 redox coexist; documents the canonical phreeqc.dat line 212 water
+  autoprotolysis selection and retains all component source/licence/hash
+  provenance. It also incorporates selected Ca/K/F aqueous species
+  (`Ca+2`, `K+`, `F-`, `CaOH+`, `CaCO3`, `CaHCO3+`, `HF`, `HF2-`, `NaF`,
+  `KHCO3`) and `calcite`/`fluorite` phases selected from the same already
+  approved `phreeqc.dat` source pack. No new third-party data was added.
+
+- `data/generated/catalogs/` holds five schema-v1 per-source thermodynamic
+  catalogs built mechanically by `damalab-cli catalog build` from the approved
+  `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`, NASA CEA `thermo.inp` and CHNOSZ
+  OBIGT sources (`catalog-phreeqc.json`, `catalog-wateq4f.json`,
+  `catalog-pitzer.json`, `catalog-nasa-cea.json`, `catalog-chnosz.json`).
+  Every catalog carries its conversion/exclusion report and is embedded in the
+  GUI Universal Lab.
+- `data/imported/calebbell-thermo-joback-2026-12-29/` holds the owner-directed
+  MIT-licensed CalebBell/thermo `joback.py` source, MIT licence, and source
+  note used only for explicitly estimated structure-based predictions; the 41
+  group parameters are mechanically embedded in
+  `crates/sim-data/src/joback_data.rs` with attribution.
+
 - `data/generated/<pack-id>/` holds DamaLab-generated or calculated data,
   labelled with its method, accuracy, inputs, and transformation record. It is
   never mixed into or overwritten by imported originals. The IAEA ground-state
   pack is consumed by M2 decay scenarios/CLI and the GUI Decay Lab; the curated
   M3 aqueous acid/base pack is consumed by the equilibrium CLI and GUI
-  Equilibrium Lab. All ten generated packs are embedded in the GUI Data
+  Equilibrium Lab. All eleven generated packs are embedded in the GUI Data
   Browser at compile time. The source-faithful PHREEQC/NASA packs are not
   directly consumed by solvers; the curated M3 pack is regenerated from the
   PHREEQC source pack plus verified CHNOSZ import file via

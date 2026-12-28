@@ -1,0 +1,437 @@
+//! Automatic catalog, model-builder, coverage and molecule-pipeline tests.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+use sim_core::equilibrium::solve_equilibrium;
+use sim_data::{
+    DataPack, ModelBuildOptions, RedoxPolicy, ThermoCatalog, analyze_molecule,
+    build_chnosz_catalog, build_model_from_catalog, build_nasa_catalog, build_phreeqc_catalog,
+    estimate_from_smiles, generate_coverage_report, prepare_equilibrium_pack, prepare_gas_pack,
+    solve_gas_pack, validate_pack,
+};
+
+fn repo(relative: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(relative)
+}
+
+fn load_pack(relative: &str) -> DataPack {
+    let text = fs::read_to_string(repo(relative)).unwrap();
+    sim_data::load_json(&text).unwrap()
+}
+
+fn load_catalog(relative: &str) -> ThermoCatalog {
+    let text = fs::read_to_string(repo(relative)).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+#[test]
+fn catalogs_are_reproducible_from_approved_sources() {
+    let phreeqc_pack = load_pack("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json");
+    let regenerated = build_phreeqc_catalog(&phreeqc_pack, "catalog-usgs-phreeqc-custom").unwrap();
+    let committed = load_catalog("data/generated/catalogs/catalog-phreeqc.json");
+    let mut expected = regenerated.clone();
+    expected.catalog.id = committed.catalog.id.clone();
+    assert_eq!(expected, committed);
+    assert!(committed.species.len() > 200);
+    assert!(committed.reactions.len() > 150);
+    assert!(committed.phases.len() > 40);
+    assert!(committed.elements.iter().any(|element| element == "Ca"));
+    assert!(committed.conversion_report.excluded_records > 0);
+    assert!(
+        committed
+            .conversion_report
+            .exclusions
+            .iter()
+            .any(|exclusion| exclusion.reason.contains("pseudo"))
+    );
+
+    let nasa_pack = load_pack("data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json");
+    let regenerated_nasa = build_nasa_catalog(&nasa_pack, "catalog-usgs-nasa-custom").unwrap();
+    let nasa_committed = load_catalog("data/generated/catalogs/catalog-nasa-cea.json");
+    let mut expected_nasa = regenerated_nasa;
+    expected_nasa.catalog.id = nasa_committed.catalog.id.clone();
+    assert_eq!(expected_nasa, nasa_committed);
+    assert!(nasa_committed.species.len() > 1900);
+    assert!(nasa_committed.elements.iter().any(|element| element == "C"));
+    assert!(
+        nasa_committed
+            .species
+            .iter()
+            .any(|species| species.id == "CO2")
+    );
+
+    let chnosz_record = fs::read_to_string(repo(
+        "data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml",
+    ))
+    .unwrap();
+    let record = sim_data::load_import_record_toml(&chnosz_record).unwrap();
+    let file = record
+        .files
+        .iter()
+        .find(|file| file.role == sim_data::FileRole::Data)
+        .unwrap();
+    let bytes = fs::read(repo(
+        "data/imported/chnosz-v2.3.0-obigt-organic-aq/organic_aq.csv",
+    ))
+    .unwrap();
+    let source = sim_data::Source {
+        id: record.dataset_id.clone(),
+        title: format!("Imported dataset {}", record.dataset_id),
+        version: record.upstream_version.clone(),
+        licence: record.licence.clone(),
+        accessed: record.accessed.clone(),
+        origin: sim_data::Origin::Imported,
+        reference: record
+            .references
+            .iter()
+            .map(|reference| reference.citation.as_str())
+            .collect::<Vec<_>>()
+            .join(" | "),
+        attribution: record.attribution.clone(),
+        upstream_version: Some(record.upstream_version.clone()),
+        dataset_id: Some(record.dataset_id.clone()),
+        url: Some(record.upstream_location.clone()),
+        notes: Some(format!(
+            "Import record: data/imported/{}/import-record.toml",
+            record.dataset_id
+        )),
+    };
+    let chnosz = build_chnosz_catalog(
+        &bytes,
+        source,
+        &file.path,
+        &file.sha256,
+        "catalog-chnosz-custom",
+    )
+    .unwrap();
+    let chnosz_committed = load_catalog("data/generated/catalogs/catalog-chnosz.json");
+    let mut expected_chnosz = chnosz;
+    expected_chnosz.catalog.id = chnosz_committed.catalog.id.clone();
+    assert_eq!(expected_chnosz, chnosz_committed);
+    assert!(chnosz_committed.species.len() > 600);
+}
+
+#[test]
+fn automatic_aqueous_model_builds_fluorite_from_elements_and_runs() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-phreeqc.json");
+    let built = build_model_from_catalog(
+        &catalog,
+        &["H", "O", "Ca", "F", "Na", "Cl"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>(),
+        &ModelBuildOptions::default(),
+    )
+    .unwrap();
+    assert!(built.pack.model_selection.is_some());
+    assert!(validate_pack(&built.pack).is_ok());
+    assert!(
+        built
+            .pack
+            .species
+            .iter()
+            .any(|species| species.id == "Ca+2")
+    );
+    assert!(built.pack.species.iter().any(|species| species.id == "F-"));
+    assert!(
+        built
+            .pack
+            .equilibrium
+            .as_ref()
+            .unwrap()
+            .phases
+            .iter()
+            .any(|phase| phase.name == "Fluorite")
+    );
+    let prepared = prepare_equilibrium_pack(&built.pack).unwrap();
+    let input = sim_data::build_aqueous_input_for_pack(
+        &built.pack,
+        298.15,
+        100_000.0,
+        1.0,
+        &[("CaCl2".to_owned(), 0.001), ("NaF".to_owned(), 0.002)],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap();
+    let solution = solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input).unwrap();
+    assert!(solution.residuals.converged);
+    let fluorite = solution
+        .phases
+        .iter()
+        .find(|phase| phase.name == "Fluorite")
+        .unwrap();
+    assert!(fluorite.final_amount_mol > 7.0e-4);
+    assert!(fluorite.final_amount_mol < 8.9e-4);
+}
+
+#[test]
+fn automatic_pitzer_model_reproduces_nacl_activity_coefficient() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-pitzer.json");
+    let built = build_model_from_catalog(
+        &catalog,
+        &["H", "O", "Na", "Cl"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>(),
+        &ModelBuildOptions {
+            activity_model_override: Some("pitzer".to_owned()),
+            ..ModelBuildOptions::default()
+        },
+    )
+    .unwrap();
+    let equilibrium = built.pack.equilibrium.as_ref().unwrap();
+    match &equilibrium.activity_model {
+        sim_data::ActivityModelRecord::Pitzer { model } => {
+            assert!(!model.parameters.is_empty());
+            assert!(model.note.as_deref().unwrap_or("").contains("Etheta"));
+        }
+        other => panic!("expected Pitzer model, got {other:?}"),
+    }
+    let prepared = prepare_equilibrium_pack(&built.pack).unwrap();
+    let input = sim_data::build_aqueous_input_for_pack(
+        &built.pack,
+        298.15,
+        100_000.0,
+        1.0,
+        &[("NaCl".to_owned(), 1.0)],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap();
+    let solution = solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input).unwrap();
+    assert!(solution.residuals.converged);
+    assert_eq!(solution.activity_model, "Pitzer");
+    let sodium = solution
+        .species
+        .iter()
+        .find(|species| species.id == "Na+")
+        .unwrap();
+    assert!(
+        (sodium.activity_coefficient - 0.658).abs() < 0.01,
+        "gamma_Na = {}",
+        sodium.activity_coefficient
+    );
+}
+
+#[test]
+fn automatic_model_reports_missing_elements_and_respects_frozen_redox() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-phreeqc.json");
+    let error =
+        build_model_from_catalog(&catalog, &["Xe".to_owned()], &ModelBuildOptions::default())
+            .unwrap_err();
+    assert!(
+        error.contains("no approved thermodynamic species"),
+        "{error}"
+    );
+    assert!(error.contains("Xe"), "{error}");
+    assert!(error.contains("Available elements"), "{error}");
+
+    let frozen = build_model_from_catalog(
+        &catalog,
+        &[
+            "H".to_owned(),
+            "O".to_owned(),
+            "Fe".to_owned(),
+            "Cl".to_owned(),
+        ],
+        &ModelBuildOptions {
+            redox_policy: RedoxPolicy::FrozenRedox,
+            ..ModelBuildOptions::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        frozen
+            .omitted
+            .iter()
+            .any(|item| item.contains("frozen-redox"))
+    );
+    let equilibrium = frozen.pack.equilibrium.as_ref().unwrap();
+    assert!(equilibrium.log_k_models.iter().all(|record| {
+        !record
+            .note
+            .as_deref()
+            .unwrap_or("")
+            .contains("eliminating electron")
+    }));
+}
+
+#[test]
+fn automatic_nasa_gas_model_solves_ch_o_equilibrium_and_closes_balances() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-nasa-cea.json");
+    let built = build_model_from_catalog(
+        &catalog,
+        &["C".to_owned(), "H".to_owned(), "O".to_owned()],
+        &ModelBuildOptions::default(),
+    )
+    .unwrap();
+    assert!(validate_pack(&built.pack).is_ok());
+    let model = prepare_gas_pack(&built.pack).unwrap();
+    assert!(model.species.iter().all(|species| species.charge == 0));
+    let mut totals = BTreeMap::new();
+    totals.insert("C".to_owned(), 0.1);
+    totals.insert("H".to_owned(), 0.4);
+    totals.insert("O".to_owned(), 0.2);
+    let solution = solve_gas_pack(&built.pack, 1000.0, 100_000.0, &totals).unwrap();
+    assert!(solution.max_balance_residual < 1.0e-8);
+    assert!(solution.max_potential_residual < 1.0e-8);
+    assert!(
+        solution
+            .gas_species
+            .iter()
+            .any(|species| species.id == "CO" && species.amount_mol > 0.02)
+    );
+    assert!(
+        solution
+            .gas_species
+            .iter()
+            .any(|species| species.id == "CO2" && species.amount_mol > 0.01)
+    );
+    let carbon: f64 = solution
+        .gas_species
+        .iter()
+        .map(|species| {
+            let record = model
+                .species
+                .iter()
+                .find(|item| item.id == species.id)
+                .unwrap();
+            f64::from(record.composition.get("C").copied().unwrap_or(0)) * species.amount_mol
+        })
+        .sum();
+    assert!((carbon - 0.1).abs() < 1.0e-8, "carbon = {carbon}");
+    assert!(solve_gas_pack(&built.pack, 100.0, 100_000.0, &totals).is_err());
+}
+
+#[test]
+fn molecule_pipeline_prefers_database_then_joback_then_unknown() {
+    let chnosz = load_catalog("data/generated/catalogs/catalog-chnosz.json");
+    let nasa = load_catalog("data/generated/catalogs/catalog-nasa-cea.json");
+    let phreeqc = load_catalog("data/generated/catalogs/catalog-phreeqc.json");
+    let catalogs = vec![&phreeqc, &nasa, &chnosz];
+
+    let database = analyze_molecule(&catalogs, "ethanol");
+    assert_eq!(database.tier, sim_data::MoleculeTier::Database);
+    assert_eq!(database.input_kind, sim_data::MoleculeInputKind::Name);
+    assert!(
+        database
+            .database_matches
+            .iter()
+            .any(|item| item.catalog_id == chnosz.catalog.id && item.match_kind == "exact_id")
+    );
+
+    let formula = analyze_molecule(&catalogs, "C2H6O");
+    assert_eq!(formula.tier, sim_data::MoleculeTier::Database);
+    assert_eq!(formula.input_kind, sim_data::MoleculeInputKind::Formula);
+    assert!(
+        formula
+            .database_matches
+            .iter()
+            .any(|item| item.match_kind == "formula")
+    );
+
+    let estimated = analyze_molecule(&catalogs, "CC(=O)C");
+    assert_eq!(estimated.tier, sim_data::MoleculeTier::Estimated);
+    let estimation = estimated.estimation.as_ref().unwrap();
+    assert_eq!(estimation.formula, "C3H6O");
+    assert!((estimation.formation_enthalpy_j_per_mol.unwrap() - (-217_830.0)).abs() < 0.5);
+    assert!((estimation.formation_gibbs_j_per_mol.unwrap() - (-154_540.0)).abs() < 0.5);
+    assert!(
+        estimation
+            .groups
+            .iter()
+            .any(|group| group.name == "-CH3" && group.count == 2)
+    );
+    assert!(
+        estimation
+            .groups
+            .iter()
+            .any(|group| group.name.contains("C=O"))
+    );
+
+    let unknown = analyze_molecule(&catalogs, "unobtainium");
+    assert_eq!(unknown.tier, sim_data::MoleculeTier::Unknown);
+    assert!(!unknown.unknown_reasons.is_empty());
+
+    let ion = analyze_molecule(&catalogs, "[Na+]");
+    assert_eq!(ion.tier, sim_data::MoleculeTier::Unknown);
+    assert!(
+        ion.unknown_reasons
+            .iter()
+            .any(|reason| reason.contains("estimation") || reason.contains("supported"))
+    );
+}
+
+#[test]
+fn joback_estimation_handles_ethanol_acetic_acid_and_benzene() {
+    let ethanol = estimate_from_smiles("CCO").unwrap();
+    assert_eq!(ethanol.formula, "C2H6O");
+    let names: Vec<&str> = ethanol
+        .groups
+        .iter()
+        .map(|group| group.name.as_str())
+        .collect();
+    assert!(names.iter().any(|name| name.contains("-CH3")));
+    assert!(names.iter().any(|name| name.contains("-CH2-")));
+    assert!(names.iter().any(|name| name.contains("-OH")));
+
+    let acetic = estimate_from_smiles("CC(=O)O").unwrap();
+    assert_eq!(acetic.formula, "C2H4O2");
+    assert!(
+        acetic
+            .groups
+            .iter()
+            .any(|group| group.name.contains("COOH"))
+    );
+
+    let benzene = estimate_from_smiles("c1ccccc1").unwrap();
+    assert_eq!(benzene.formula, "C6H6");
+    assert_eq!(benzene.groups.len(), 1);
+    assert_eq!(benzene.groups[0].count, 6);
+    assert!(benzene.groups[0].name.contains("ring"));
+}
+
+#[test]
+fn coverage_report_accounts_for_all_elements_and_catalogs() {
+    let phreeqc = load_catalog("data/generated/catalogs/catalog-phreeqc.json");
+    let nasa = load_catalog("data/generated/catalogs/catalog-nasa-cea.json");
+    let chnosz = load_catalog("data/generated/catalogs/catalog-chnosz.json");
+    let catalogs = vec![&phreeqc, &nasa, &chnosz];
+    let report = generate_coverage_report(
+        &catalogs,
+        Some(&["H".to_owned(), "O".to_owned(), "C".to_owned()]),
+        Some("CC(=O)O"),
+    );
+    assert_eq!(report.elements.len(), 118);
+    assert_eq!(report.catalogs.len(), 3);
+    assert_eq!(report.elements[0].symbol, "H");
+    assert_eq!(report.elements[117].symbol, "Og");
+    assert_eq!(report.elements[117].status, "missing");
+    assert_eq!(report.elements[0].status, "available");
+    assert!(report.selection_species.unwrap() > 100);
+    assert_eq!(
+        report.molecule_query.as_ref().unwrap().tier,
+        sim_data::MoleculeTier::Estimated
+    );
+    assert!(
+        report
+            .catalogs
+            .iter()
+            .all(|catalog| catalog.source_records > 0)
+    );
+    assert!(
+        report
+            .caveats
+            .iter()
+            .any(|caveat| caveat.contains("finite"))
+    );
+}

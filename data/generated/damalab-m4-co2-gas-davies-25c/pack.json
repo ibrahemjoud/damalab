@@ -1,5 +1,5 @@
 {
-  "schema_version": 8,
+  "schema_version": 10,
   "pack": {
     "id": "damalab-m4-co2-gas-davies-25c",
     "name": "DamaLab M4 CO2 gas/aqueous model (25 C)",
@@ -291,7 +291,7 @@
         "source_line": 212,
         "note": "Selected source -analytic expression [293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5] from PHREEQC record; only 298.15 K validated in this M4 gas stage.",
         "reaction_enthalpy": {
-          "value": 56358.92733855802,
+          "value": 56358.927339,
           "unit": "J/mol",
           "uncertainty": {
             "kind": "not_stated"
@@ -303,7 +303,7 @@
           },
           "source": "usgs-phreeqc-3.8.6-17100",
           "accuracy": "unknown",
-          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 212 via delta H = R T^2 ln(10) d(log10 K)/dT for `H2O = OH- + H+`; source has no explicit -delta_h; source lacks per-record uncertainty."
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 212 via delta H = R T^2 ln(10) d(log10 K)/dT for `H2O = OH- + H+`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
         }
       },
       {

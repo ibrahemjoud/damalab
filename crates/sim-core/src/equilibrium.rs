@@ -52,6 +52,22 @@ pub enum Log10KModel {
         /// Coefficients `A1..An` in source order (`n` between 1 and 6).
         coefficients: Vec<f64>,
     },
+    /// NASA-9 piecewise polynomial Gibbs function for a reaction.
+    NasaPolynomial {
+        /// Temperature intervals containing nine net reaction coefficients.
+        intervals: Vec<NasaLogKInterval>,
+    },
+}
+
+/// One NASA-9 polynomial interval for a reaction log10 K model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NasaLogKInterval {
+    /// Inclusive lower valid temperature in kelvin.
+    pub temperature_low_k: f64,
+    /// Inclusive upper valid temperature in kelvin.
+    pub temperature_high_k: f64,
+    /// Net reaction NASA coefficients (`a1..a7`, `b1`, `b2`).
+    pub coefficients: Vec<f64>,
 }
 
 impl Log10KModel {
@@ -93,6 +109,36 @@ impl Log10KModel {
                 }
                 Ok(())
             }
+            Self::NasaPolynomial { intervals } => {
+                if intervals.is_empty() {
+                    return Err(EquilibriumError::InvalidModel(
+                        "NASA polynomial log10 K model requires intervals".to_owned(),
+                    ));
+                }
+                let mut previous: Option<f64> = None;
+                for interval in intervals {
+                    if !interval.temperature_low_k.is_finite()
+                        || !interval.temperature_high_k.is_finite()
+                        || interval.temperature_low_k <= 0.0
+                        || interval.temperature_high_k < interval.temperature_low_k
+                        || interval.coefficients.len() != 9
+                        || interval.coefficients.iter().any(|value| !value.is_finite())
+                    {
+                        return Err(EquilibriumError::InvalidModel(
+                            "invalid NASA polynomial log10 K interval".to_owned(),
+                        ));
+                    }
+                    if let Some(high) = previous
+                        && interval.temperature_low_k < high - 1.0e-9
+                    {
+                        return Err(EquilibriumError::InvalidModel(
+                            "overlapping NASA polynomial log10 K intervals".to_owned(),
+                        ));
+                    }
+                    previous = Some(interval.temperature_high_k);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -121,6 +167,37 @@ impl Log10KModel {
                     + c(3) * temperature_k.log10()
                     + c(4) / (temperature_k * temperature_k)
                     + c(5) * temperature_k * temperature_k
+            }
+            Self::NasaPolynomial { intervals } => {
+                let interval = intervals.iter().find(|interval| {
+                    temperature_k >= interval.temperature_low_k - 1.0e-9
+                        && temperature_k <= interval.temperature_high_k + 1.0e-9
+                });
+                let Some(interval) = interval else {
+                    return Err(EquilibriumError::InvalidInput(format!(
+                        "temperature {temperature_k} K is outside the NASA polynomial log10 K valid range"
+                    )));
+                };
+                let c = &interval.coefficients;
+                let (a1, a2, a3, a4, a5, a6, a7, b1, b2) =
+                    (c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]);
+                let t = temperature_k;
+                let h_over_rt = -a1 / (t * t)
+                    + a2 * t.ln() / t
+                    + a3
+                    + a4 * t / 2.0
+                    + a5 * t * t / 3.0
+                    + a6 * t * t * t / 4.0
+                    + a7 * t * t * t * t / 5.0
+                    + b1 / t;
+                let s_over_r = -a1 / (2.0 * t * t) - a2 / t
+                    + a3 * t.ln()
+                    + a4 * t
+                    + a5 * t * t / 2.0
+                    + a6 * t * t * t / 3.0
+                    + a7 * t * t * t * t / 4.0
+                    + b2;
+                -(h_over_rt - s_over_r) / LN_10
             }
         };
         if value.is_finite() {
@@ -821,6 +898,32 @@ impl fmt::Display for ActivityError {
 
 impl std::error::Error for ActivityError {}
 
+/// Species description supplied to an activity model.
+#[derive(Debug, Clone, Copy)]
+pub struct ActivitySpeciesInput<'a> {
+    /// Species identifier (used by composition-dependent models such as Pitzer).
+    pub id: &'a str,
+    /// Ionic charge.
+    pub charge: i32,
+}
+
+/// Full activity evaluation for one solution composition.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActivityEvaluation {
+    /// Natural logarithm of activity coefficient per input species.
+    pub ln_gammas: Vec<f64>,
+    /// Partial derivatives `d ln gamma_i / d m_j` in kg/mol (rows species,
+    /// columns species, both in the same order as the input).
+    pub d_ln_gamma_d_molality: Vec<Vec<f64>>,
+    /// Ionic strength in mol/kg calculated from the input molalities.
+    pub ionic_strength_mol_per_kg: f64,
+    /// Natural logarithm of water activity when the model computes it;
+    /// `None` means the solver's default ideal mole-fraction water model.
+    pub ln_water_activity: Option<f64>,
+    /// Derivatives `d ln a_w / d m_j` in kg/mol when supplied.
+    pub d_ln_water_activity_d_molality: Vec<f64>,
+}
+
 /// Replaceable aqueous activity-coefficient model.
 pub trait ActivityModel {
     /// Stable model name for reports.
@@ -841,6 +944,53 @@ pub trait ActivityModel {
         ionic_strength_mol_per_kg: f64,
         charge: i32,
     ) -> Result<(f64, f64), ActivityError>;
+
+    /// Composition-aware evaluation. The default implementation adapts the
+    /// charge/ionic-strength models (such as Davies) and returns no water
+    /// activity override (the solver then uses its ideal mole-fraction model).
+    fn evaluate(
+        &self,
+        temperature_k: f64,
+        species: &[ActivitySpeciesInput<'_>],
+        molalities: &[f64],
+    ) -> Result<ActivityEvaluation, ActivityError> {
+        if species.len() != molalities.len() {
+            return Err(ActivityError::InvalidParameter(
+                "species/molality length mismatch".to_owned(),
+            ));
+        }
+        let mut ionic_strength = 0.0;
+        for (input, molality) in species.iter().zip(molalities.iter()) {
+            if !molality.is_finite() || *molality < 0.0 {
+                return Err(ActivityError::InvalidIonicStrength(*molality));
+            }
+            let z = f64::from(input.charge);
+            ionic_strength += 0.5 * *molality * z * z;
+        }
+        let count = species.len();
+        let mut ln_gammas = vec![0.0; count];
+        let mut d_ln_gamma_d_i = vec![0.0; count];
+        for (index, input) in species.iter().enumerate() {
+            let (value, derivative) =
+                self.ln_gamma_and_derivative(temperature_k, ionic_strength, input.charge)?;
+            ln_gammas[index] = value;
+            d_ln_gamma_d_i[index] = derivative;
+        }
+        let mut derivative_matrix = vec![vec![0.0; count]; count];
+        for (row, _input_row) in species.iter().enumerate() {
+            for (column, input_col) in species.iter().enumerate() {
+                let z_col = f64::from(input_col.charge);
+                derivative_matrix[row][column] = d_ln_gamma_d_i[row] * 0.5 * z_col * z_col;
+            }
+        }
+        Ok(ActivityEvaluation {
+            ln_gammas,
+            d_ln_gamma_d_molality: derivative_matrix,
+            ionic_strength_mol_per_kg: ionic_strength,
+            ln_water_activity: None,
+            d_ln_water_activity_d_molality: vec![0.0; count],
+        })
+    }
 }
 
 /// Davies activity model.
@@ -1506,7 +1656,10 @@ pub fn solve_equilibrium(
                     solved = Some(solution);
                     break;
                 }
-                Err(error @ EquilibriumError::NonConvergence { .. }) => {
+                Err(
+                    error @ (EquilibriumError::NonConvergence { .. }
+                    | EquilibriumError::SingularMatrix(_)),
+                ) => {
                     last_error = Some(error);
                 }
                 Err(other) => return Err(other),
@@ -2285,23 +2438,32 @@ fn evaluate_state(
         ionic_strength += 0.5 * m * z * z;
         sum_solute_molality += m;
     }
-    let ln_water_activity = -(1.0 + mw * sum_solute_molality).ln();
-    let mut ln_gammas = vec![0.0; active_count];
-    let mut derivative_ln_gamma = vec![0.0; active_count];
-    for (local, species) in system
+    let activity_inputs: Vec<ActivitySpeciesInput<'_>> = system
         .active_species
         .iter()
-        .map(|index| &model.species[*index])
-        .enumerate()
+        .map(|index| {
+            let item = &model.species[*index];
+            ActivitySpeciesInput {
+                id: item.id.as_str(),
+                charge: item.charge,
+            }
+        })
+        .collect();
+    let evaluation = activity.evaluate(input.temperature_k, &activity_inputs, &molalities)?;
+    if (evaluation.ionic_strength_mol_per_kg - ionic_strength).abs()
+        > 1.0e-9 * ionic_strength.max(1.0)
     {
-        let (ln_gamma, derivative) = activity.ln_gamma_and_derivative(
-            input.temperature_k,
-            ionic_strength,
-            species.charge,
-        )?;
-        ln_gammas[local] = ln_gamma;
-        derivative_ln_gamma[local] = derivative;
+        return Err(EquilibriumError::Numerical(
+            "activity model ionic strength disagrees with solver ionic strength".to_owned(),
+        ));
     }
+    let ln_water_activity = evaluation
+        .ln_water_activity
+        .unwrap_or_else(|| -(1.0 + mw * sum_solute_molality).ln());
+    let activity_contains_water_slope = evaluation.ln_water_activity.is_some();
+    let ln_gammas = evaluation.ln_gammas;
+    let d_ln_gamma_d_molality = evaluation.d_ln_gamma_d_molality;
+    let d_ln_water_activity_d_molality = evaluation.d_ln_water_activity_d_molality;
 
     let mut phase_sums = vec![0.0; system.constraint_rows.len()];
     for (row_index, coefficients) in system.constraint_phase_coeffs.iter().enumerate() {
@@ -2435,18 +2597,20 @@ fn evaluate_state(
             let mut derivative = row[local];
             let nu_water = row[system.solvent_local];
             if nu_water != 0.0 {
-                derivative +=
-                    nu_water * (-(mw * molalities[local]) / (1.0 + mw * sum_solute_molality));
+                let water_slope = if activity_contains_water_slope {
+                    d_ln_water_activity_d_molality[local] * molalities[local]
+                } else {
+                    -(mw * molalities[local]) / (1.0 + mw * sum_solute_molality)
+                };
+                derivative += nu_water * water_slope;
             }
-            let mut gamma_sum = 0.0;
             for &other_local in &system.solute_local {
                 let nu = row[other_local];
                 if nu != 0.0 {
-                    gamma_sum += nu * derivative_ln_gamma[other_local];
+                    derivative +=
+                        nu * molalities[local] * d_ln_gamma_d_molality[other_local][local];
                 }
             }
-            let charge = f64::from(model.species[system.active_species[local]].charge);
-            derivative += gamma_sum * 0.5 * charge * charge * molalities[local];
             derivative
         };
         let constraint_count = system.constraint_rows.len();

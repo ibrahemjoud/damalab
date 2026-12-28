@@ -186,6 +186,183 @@ pub fn build_aqueous_input_full(
     })
 }
 
+fn formula_component_map(formula: &Formula) -> BTreeMap<String, u32> {
+    let mut map = BTreeMap::new();
+    for (number, count) in formula.iter() {
+        if let Some(symbol) = element_symbol(number) {
+            map.insert(symbol.to_owned(), count);
+        }
+    }
+    map
+}
+
+fn supported_components_for_pack(pack: &DataPack) -> BTreeMap<String, ()> {
+    let mut supported = BTreeMap::new();
+    if let Some(equilibrium) = &pack.equilibrium {
+        for species in &pack.species {
+            if let Some(override_map) = equilibrium.species_components.get(&species.id) {
+                for component in override_map.keys() {
+                    supported.insert(component.clone(), ());
+                }
+                continue;
+            }
+            if let Ok(parsed) = Formula::parse(&species.formula) {
+                for (number, _) in parsed.iter() {
+                    if let Some(symbol) = element_symbol(number) {
+                        supported.insert(symbol.to_owned(), ());
+                    }
+                }
+            }
+        }
+        for phase in &equilibrium.phases {
+            if let Ok(parsed) = Formula::parse(&phase.formula) {
+                for (number, _) in parsed.iter() {
+                    if let Some(symbol) = element_symbol(number) {
+                        supported.insert(symbol.to_owned(), ());
+                    }
+                }
+            }
+        }
+    }
+    supported
+}
+
+fn approved_inorganic_carbon_formulas() -> Vec<BTreeMap<String, u32>> {
+    [
+        "CO2",
+        "H2CO3",
+        "Na2CO3",
+        "NaHCO3",
+        "K2CO3",
+        "KHCO3",
+        "CaCO3",
+        "Ca(HCO3)2",
+    ]
+    .iter()
+    .filter_map(|text| Formula::parse(text).ok())
+    .map(|formula| formula_component_map(&formula))
+    .collect()
+}
+
+fn addition_components_for_pack(
+    pack: &DataPack,
+    formula_text: &str,
+) -> Result<BTreeMap<String, u32>, String> {
+    let parsed = Formula::parse(formula_text)
+        .map_err(|error| format!("formula `{formula_text}` is invalid: {error}"))?;
+    let parsed_map = formula_component_map(&parsed);
+    if let Some(equilibrium) = &pack.equilibrium {
+        for species in &pack.species {
+            if species.charge != 0 || species.phase != Phase::Aqueous {
+                continue;
+            }
+            let Ok(species_formula) = Formula::parse(&species.formula) else {
+                continue;
+            };
+            if formula_component_map(&species_formula) != parsed_map {
+                continue;
+            }
+            if let Some(override_map) = equilibrium.species_components.get(&species.id) {
+                return Ok(override_map.clone());
+            }
+            if parsed_map.contains_key("C") {
+                return Ok(parsed_map);
+            }
+        }
+    }
+    if parsed_map.contains_key("C") && !approved_inorganic_carbon_formulas().contains(&parsed_map) {
+        return Err(format!(
+            "carbon-bearing reagent `{formula_text}` is not represented in the curated lab model; only the approved organic acid (CH3COOH/CH3COO-, conserved as organic carbon C_org) and approved inorganic C(+4) reagents (CO2, H2CO3, Na2CO3, NaHCO3, K2CO3, KHCO3, CaCO3, Ca(HCO3)2) are supported. No thermodynamic data are invented for other carbon compounds."
+        ));
+    }
+    let supported = supported_components_for_pack(pack);
+    let unsupported: Vec<&str> = parsed_map
+        .keys()
+        .filter(|component| !supported.contains_key(component.as_str()))
+        .map(String::as_str)
+        .collect();
+    if !unsupported.is_empty() {
+        let mut available: Vec<&str> = supported.keys().map(String::as_str).collect();
+        available.sort_unstable();
+        return Err(format!(
+            "element(s) {} in `{formula_text}` have no approved thermodynamic data in this lab model (available components: {}). DamaLab does not invent missing species or element values.",
+            unsupported.join(", "),
+            available.join(", ")
+        ));
+    }
+    Ok(parsed_map)
+}
+
+/// Convert neutral reagent additions, optional initial solids and an optional
+/// fixed-volume gas phase into a solver input, using the equilibrium pack's
+/// optional species-component overrides when a neutral reagent formula matches
+/// an overridden neutral aqueous species (for example organic carbon pools).
+#[allow(clippy::too_many_arguments)]
+pub fn build_aqueous_input_for_pack(
+    pack: &DataPack,
+    temperature_k: f64,
+    pressure_pa: f64,
+    water_mass_kg: f64,
+    additions: &[(String, f64)],
+    initial_solids: &[(String, f64)],
+    gas_volume_m3: f64,
+    initial_gases: &[(String, f64)],
+) -> Result<EquilibriumInput, String> {
+    let mut added_elements_mol: BTreeMap<String, f64> = BTreeMap::new();
+    for (index, (formula_text, amount_mol)) in additions.iter().enumerate() {
+        if !amount_mol.is_finite() || *amount_mol < 0.0 {
+            return Err(format!(
+                "addition {index} amount must be finite and non-negative"
+            ));
+        }
+        let components = addition_components_for_pack(pack, formula_text)
+            .map_err(|error| format!("addition {index}: {error}"))?;
+        for (component, count) in components {
+            let contribution = f64::from(count) * amount_mol;
+            if !contribution.is_finite() {
+                return Err(format!(
+                    "addition {index} contribution for component {component} is not finite"
+                ));
+            }
+            *added_elements_mol.entry(component).or_insert(0.0) += contribution;
+        }
+    }
+    let mut initial_solids_mol = BTreeMap::new();
+    for (index, (phase, amount_mol)) in initial_solids.iter().enumerate() {
+        if phase.trim().is_empty() {
+            return Err(format!("initial solid {index} phase id must not be empty"));
+        }
+        if !amount_mol.is_finite() || *amount_mol < 0.0 {
+            return Err(format!(
+                "initial solid {index} amount must be finite and non-negative"
+            ));
+        }
+        *initial_solids_mol.entry(phase.clone()).or_insert(0.0) += *amount_mol;
+    }
+    let mut initial_gases_mol = BTreeMap::new();
+    for (index, (gas, amount_mol)) in initial_gases.iter().enumerate() {
+        if gas.trim().is_empty() {
+            return Err(format!("initial gas {index} id must not be empty"));
+        }
+        if !amount_mol.is_finite() || *amount_mol < 0.0 {
+            return Err(format!(
+                "initial gas {index} amount must be finite and non-negative"
+            ));
+        }
+        *initial_gases_mol.entry(gas.clone()).or_insert(0.0) += *amount_mol;
+    }
+    Ok(EquilibriumInput {
+        temperature_k,
+        pressure_pa,
+        water_mass_kg,
+        added_elements_mol,
+        initial_solids_mol,
+        gas_volume_m3,
+        initial_gases_mol,
+        heat_mode: sim_core::equilibrium::HeatMode::Isothermal,
+    })
+}
+
 fn convert_log10_k_model(model: &Log10KModelRecord) -> Log10KModel {
     match model {
         Log10KModelRecord::Constant { log10_k } => Log10KModel::Constant(*log10_k),
@@ -198,6 +375,16 @@ fn convert_log10_k_model(model: &Log10KModelRecord) -> Log10KModel {
         },
         Log10KModelRecord::Analytical { coefficients } => Log10KModel::Analytical {
             coefficients: coefficients.clone(),
+        },
+        Log10KModelRecord::NasaPolynomial { intervals } => Log10KModel::NasaPolynomial {
+            intervals: intervals
+                .iter()
+                .map(|interval| sim_core::equilibrium::NasaLogKInterval {
+                    temperature_low_k: interval.temperature_low_k,
+                    temperature_high_k: interval.temperature_high_k,
+                    coefficients: interval.coefficients.clone(),
+                })
+                .collect(),
         },
     }
 }
@@ -242,6 +429,16 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
                 .ok_or_else(|| format!("invalid atomic number {number} in `{}`", record.id))?;
             composition.insert(symbol.to_owned(), count);
         }
+        let composition = equilibrium
+            .species_components
+            .get(record.id.as_str())
+            .map(|override_map| {
+                override_map
+                    .iter()
+                    .map(|(component, count)| (component.clone(), *count))
+                    .collect()
+            })
+            .unwrap_or(composition);
         species.push(AqueousSpecies {
             id: record.id.clone(),
             name: record.name.clone(),
@@ -585,6 +782,49 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             Box::new(
                 DaviesActivity::new(a_value, range, threshold, debye_huckel_a.accuracy.to_core())
                     .map_err(|error| format!("invalid Davies activity data: {error}"))?,
+            )
+        }
+        ActivityModelRecord::Pitzer { model } => {
+            let range = match model.a_phi.temperature_range {
+                TemperatureRange::Valid { min_k, max_k } => (min_k, max_k),
+                TemperatureRange::NotApplicable { .. } => {
+                    return Err(
+                        "Pitzer A_phi parameter requires an explicit valid temperature range"
+                            .to_owned(),
+                    );
+                }
+            };
+            let a_phi = model.a_phi.unit.to_si(model.a_phi.value);
+            let b = model.b.unit.to_si(model.b.value);
+            let threshold = model
+                .ionic_strength_warning_threshold
+                .as_ref()
+                .map(|value| value.unit.to_si(value.value));
+            let interactions: Vec<sim_core::pitzer::PitzerInteraction> = model
+                .parameters
+                .iter()
+                .map(|record| sim_core::pitzer::PitzerInteraction {
+                    kind: record.kind.clone(),
+                    components: record.components.clone(),
+                    value: record.values.first().copied().unwrap_or(0.0),
+                })
+                .collect();
+            let charges: BTreeMap<String, i32> = pack
+                .species
+                .iter()
+                .map(|species| (species.id.clone(), species.charge))
+                .collect();
+            Box::new(
+                sim_core::pitzer::PitzerActivity::new(
+                    a_phi,
+                    b,
+                    &interactions,
+                    &charges,
+                    threshold,
+                    model.a_phi.accuracy.to_core(),
+                    range,
+                )
+                .map_err(|error| format!("invalid Pitzer activity data: {error}"))?,
             )
         }
     };
@@ -1041,6 +1281,7 @@ pub fn curate_m3_equilibrium_pack(
         gases: Vec::new(),
         redox_couples: Vec::new(),
         solvent_heat_capacity: None,
+        species_components: BTreeMap::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range."
             .to_owned(),
         note: Some(
@@ -1101,6 +1342,8 @@ pub fn curate_m3_equilibrium_pack(
         transformations: vec![phreeqc_curation, chnosz_curation],
         equilibrium: Some(equilibrium),
         kinetics: None,
+        gas_equilibrium: None,
+        model_selection: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -1586,6 +1829,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         gases: Vec::new(),
         redox_couples: Vec::new(),
         solvent_heat_capacity: None,
+        species_components: BTreeMap::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage."
             .to_owned(),
         note: Some(
@@ -1637,6 +1881,8 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         transformations: vec![curation_transformation],
         equilibrium: Some(equilibrium),
         kinetics: None,
+        gas_equilibrium: None,
+        model_selection: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -1976,6 +2222,7 @@ pub fn curate_m4_co2_gas_pack(
         gases,
         redox_couples: Vec::new(),
         solvent_heat_capacity: Some(solvent_heat_capacity),
+        species_components: BTreeMap::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage."
             .to_owned(),
         note: Some(
@@ -2036,6 +2283,8 @@ pub fn curate_m4_co2_gas_pack(
         ],
         equilibrium: Some(equilibrium),
         kinetics: None,
+        gas_equilibrium: None,
+        model_selection: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -2610,6 +2859,13 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         _ => return Err("internal curation error: expected a PHREEQC phase record".to_owned()),
     };
     let gas_log_k = selected_log_k(gas_options, "O2(g) = O2(aq)")?;
+    let gas_reaction_enthalpy = phreeqc_reaction_enthalpy(
+        gas_options,
+        "O2(g) = O2(aq)",
+        &phreeqc_source_id,
+        gas_line,
+        &gas_log_k.model,
+    )?;
     let gases = vec![EquilibriumGasRecord {
         id: "o2_gas".to_owned(),
         name: "Oxygen (g)".to_owned(),
@@ -2629,7 +2885,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
             "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: O2(g) = O2(aq); {}. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
             gas_log_k.note
         )),
-        reaction_enthalpy: None,
+        reaction_enthalpy: gas_reaction_enthalpy,
     }];
 
     let redox_couples = vec![
@@ -2754,6 +3010,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         gases,
         redox_couples,
         solvent_heat_capacity: None,
+        species_components: BTreeMap::new(),
         standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); closed-system redox conserves elements and charge without a separate electron species; T = 298.15 K only in this M4 redox stage."
             .to_owned(),
         note: Some(
@@ -2803,6 +3060,8 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         }],
         equilibrium: Some(equilibrium),
         kinetics: None,
+        gas_equilibrium: None,
+        model_selection: None,
     };
     let report = validate_pack(&pack);
     if report.is_ok() {
@@ -2826,7 +3085,7 @@ fn aqueous_species(id: &str, name: &str, formula: &str, charge: i32, note: &str)
     }
 }
 
-fn find_phreeqc_species<'a>(
+pub(crate) fn find_phreeqc_species<'a>(
     pack: &'a DataPack,
     reaction: &str,
 ) -> Result<&'a SourceModelRecord, String> {
@@ -2884,12 +3143,15 @@ fn find_master_gfw(pack: &DataPack, element: &str, species: &str) -> Result<(f64
     }
 }
 
-struct SelectedLogK {
-    model: Log10KModelRecord,
-    note: String,
+pub(crate) struct SelectedLogK {
+    pub(crate) model: Log10KModelRecord,
+    pub(crate) note: String,
 }
 
-fn selected_log_k(options: &[PhreeqcOption], reaction: &str) -> Result<SelectedLogK, String> {
+pub(crate) fn selected_log_k(
+    options: &[PhreeqcOption],
+    reaction: &str,
+) -> Result<SelectedLogK, String> {
     let analytic_names = ["analytic", "analytical", "analytical_expression"];
     let analytic: Vec<&PhreeqcOption> = options
         .iter()
@@ -2958,7 +3220,7 @@ fn selected_log_k(options: &[PhreeqcOption], reaction: &str) -> Result<SelectedL
     ))
 }
 
-fn phreeqc_reaction_enthalpy(
+pub(crate) fn phreeqc_reaction_enthalpy(
     options: &[PhreeqcOption],
     reaction: &str,
     source: &str,
@@ -3028,8 +3290,12 @@ fn phreeqc_reaction_enthalpy(
         let derivative = c(1) - c(2) / (t * t) + c(3) / (t * std::f64::consts::LN_10)
             - 2.0 * c(4) / (t * t * t)
             + 2.0 * c(5) * t;
-        let delta_h = GAS_CONSTANT_J_PER_MOL_K * t * t * std::f64::consts::LN_10 * derivative;
-        if delta_h.is_finite() {
+        let delta_h_raw = GAS_CONSTANT_J_PER_MOL_K * t * t * std::f64::consts::LN_10 * derivative;
+        if delta_h_raw.is_finite() {
+            // Derived quantities are reported at 1e-6 J/mol precision so
+            // byte-for-byte pack/catalog reproducibility does not depend on
+            // compiler floating-point reassociation across targets.
+            let delta_h = (delta_h_raw * 1_000_000.0).round() / 1_000_000.0;
             return Ok(Some(EquilibriumValue {
                 value: delta_h,
                 unit: Unit::JoulePerMole,
@@ -3041,7 +3307,7 @@ fn phreeqc_reaction_enthalpy(
                 source: source.to_owned(),
                 accuracy: AccuracyLabel::Unknown,
                 note: Some(format!(
-                    "Derived at 298.15 K from PHREEQC analytical log10 K expression on line {line} via delta H = R T^2 ln(10) d(log10 K)/dT for `{reaction}`; source has no explicit -delta_h; source lacks per-record uncertainty."
+                    "Derived at 298.15 K from PHREEQC analytical log10 K expression on line {line} via delta H = R T^2 ln(10) d(log10 K)/dT for `{reaction}`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
                 )),
             }));
         }

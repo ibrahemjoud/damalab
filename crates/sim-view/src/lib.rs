@@ -1,21 +1,33 @@
 //! 2D/UI widgets and data views for DamaLab.
 //!
-//! The application currently provides the M3 Equilibrium Lab, M2 Decay Lab
-//! and a Data Browser for the embedded generated packs. Future milestones add
-//! the 2D bench, panels, and accuracy inspector.
+//! M6 adds the 2D Bench, effects/probes, species/history panels, accuracy
+//! inspector, guided Experiments, periodic table/isotopes browser and
+//! menu/settings/placeholder views while keeping the M3 Equilibrium Lab,
+//! M2 Decay Lab and Data Browser.
 
+pub mod bench;
 pub mod browser;
 pub mod decay_lab;
 pub mod equilibrium_lab;
+pub mod experiments;
+pub mod inspector;
 pub mod packs;
+pub mod periodic_table;
+pub mod universal;
+pub mod vessel;
 
 use std::sync::Arc;
 
+use bench::BenchState;
 use browser::DataBrowserState;
 use decay_lab::DecayLabState;
 use egui::{CentralPanel, FontData, FontDefinitions, FontFamily, Panel, RichText, Ui};
 use equilibrium_lab::EquilibriumLabState;
-use packs::{EQUILIBRIUM_PACK_KEY, IAEA_PACK_KEY, embedded_pack, load_embedded_pack};
+use experiments::ExperimentsAction;
+use packs::{IAEA_PACK_KEY, M6_LAB_PACK_KEY, embedded_pack, load_embedded_pack};
+use periodic_table::PeriodicTableState;
+use sim_data::DataPack;
+use universal::{UniversalAction, UniversalLabState};
 
 /// Install DamaLab's bundled font (DejaVu Sans, Bitstream Vera/DejaVu licence).
 ///
@@ -38,48 +50,70 @@ pub fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Tab {
+    UniversalLab,
+    Bench,
     EquilibriumLab,
     DecayLab,
+    Experiments,
+    PeriodicTable,
     DataBrowser,
+    Settings,
+    AddOns,
+    View3d,
 }
 
 /// DamaLab application view shown by every platform build.
 #[derive(Debug)]
 pub struct DamaLabShell {
     tab: Tab,
+    universal: UniversalLabState,
+    bench: BenchState,
     equilibrium: EquilibriumLabState,
     decay: DecayLabState,
+    experiments_effects_enabled: bool,
+    periodic_table: PeriodicTableState,
     browser: DataBrowserState,
 }
 
+fn load_pack(key: &str, label: &str) -> Result<Arc<DataPack>, String> {
+    let descriptor =
+        embedded_pack(key).ok_or_else(|| format!("embedded {label} pack `{key}` not found"))?;
+    load_embedded_pack(descriptor)
+        .map(Arc::new)
+        .map_err(|error| format!("embedded {label} pack `{key}` failed to load: {error}"))
+}
+
 impl DamaLabShell {
-    /// Create the view and load the embedded equilibrium and IAEA packs.
+    /// Create the view and load the embedded packs needed by the bench and labs.
     #[must_use]
     pub fn new() -> Self {
-        let (pack, error) = match embedded_pack(IAEA_PACK_KEY).map(load_embedded_pack) {
-            Some(Ok(pack)) => (Some(Arc::new(pack)), None),
-            Some(Err(error)) => (None, Some(error)),
-            None => (
-                None,
-                Some("embedded IAEA ground-state pack not found".to_owned()),
-            ),
+        let (iaea_pack, iaea_error) = match load_pack(IAEA_PACK_KEY, "IAEA ground-state") {
+            Ok(pack) => (Some(pack), None),
+            Err(error) => (None, Some(error)),
         };
-        let (equilibrium_pack, equilibrium_error) =
-            match embedded_pack(EQUILIBRIUM_PACK_KEY).map(load_embedded_pack) {
-                Some(Ok(pack)) => (Some(Arc::new(pack)), None),
-                Some(Err(error)) => (None, Some(error)),
-                None => (
-                    None,
-                    Some("embedded curated equilibrium pack not found".to_owned()),
-                ),
-            };
+        let universal = UniversalLabState::new();
+        let (lab_pack, lab_error) = match universal.default_auto_pack() {
+            Some(pack) => (Some(Arc::new(pack)), None),
+            None => match load_pack(M6_LAB_PACK_KEY, "M6 full-lab") {
+                Ok(pack) => (Some(pack), None),
+                Err(error) => (None, Some(error)),
+            },
+        };
+        let (eq_pack, eq_error) = match lab_pack.as_ref() {
+            Some(pack) => (Some(pack.clone()), None),
+            None => (None, lab_error.clone()),
+        };
         Self {
-            tab: Tab::EquilibriumLab,
-            equilibrium: EquilibriumLabState::new(equilibrium_pack, equilibrium_error),
-            decay: DecayLabState::new(pack.clone(), error),
-            browser: DataBrowserState::new(pack),
+            tab: Tab::UniversalLab,
+            universal,
+            bench: BenchState::new(lab_pack, lab_error),
+            equilibrium: EquilibriumLabState::new(eq_pack, eq_error),
+            decay: DecayLabState::new(iaea_pack.clone(), iaea_error.clone()),
+            experiments_effects_enabled: true,
+            periodic_table: PeriodicTableState::new(iaea_pack.clone(), iaea_error),
+            browser: DataBrowserState::new(iaea_pack),
         }
     }
 
@@ -89,32 +123,77 @@ impl DamaLabShell {
             ui.horizontal_wrapped(|ui| {
                 ui.heading(RichText::new("DamaLab").strong());
                 ui.separator();
-                if ui
-                    .selectable_label(self.tab == Tab::EquilibriumLab, "Equilibrium Lab")
-                    .clicked()
-                {
-                    self.tab = Tab::EquilibriumLab;
+                let tabs = [
+                    (Tab::UniversalLab, "Universal Lab"),
+                    (Tab::Bench, "Bench"),
+                    (Tab::EquilibriumLab, "Equilibrium"),
+                    (Tab::DecayLab, "Decay"),
+                    (Tab::Experiments, "Experiments"),
+                    (Tab::PeriodicTable, "Periodic table"),
+                    (Tab::DataBrowser, "Data Browser"),
+                    (Tab::AddOns, "Add-ons"),
+                    (Tab::Settings, "Settings"),
+                    (Tab::View3d, "3D (later)"),
+                ];
+                for (tab, label) in tabs {
+                    if ui
+                        .selectable_label(self.tab == tab, RichText::new(label))
+                        .clicked()
+                    {
+                        self.tab = tab;
+                    }
                 }
-                if ui
-                    .selectable_label(self.tab == Tab::DecayLab, "Decay Lab")
-                    .clicked()
-                {
-                    self.tab = Tab::DecayLab;
-                }
-                if ui
-                    .selectable_label(self.tab == Tab::DataBrowser, "Data Browser")
-                    .clicked()
-                {
-                    self.tab = Tab::DataBrowser;
-                }
-                ui.separator();
-                ui.small("offline data + M3 equilibrium + M2 decay");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.small("offline");
+                });
             });
         });
-        CentralPanel::default().show(ui, |ui| match self.tab {
-            Tab::EquilibriumLab => self.equilibrium.show(ui),
-            Tab::DecayLab => self.decay.show(ui),
-            Tab::DataBrowser => self.browser.show(ui),
+        CentralPanel::default().show(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            egui::ScrollArea::vertical()
+                .id_salt(("damalab_tab_scroll", self.tab))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    match self.tab {
+                        Tab::UniversalLab => {
+                            if let Some(action) = self.universal.show(ui) {
+                                match action {
+                                    UniversalAction::LoadAqueous(pack) => {
+                                        self.bench.set_pack(Arc::new(pack));
+                                        self.tab = Tab::Bench;
+                                    }
+                                }
+                            }
+                        }
+                        Tab::Bench => self.bench.show(ui),
+                        Tab::EquilibriumLab => self.equilibrium.show(ui),
+                        Tab::DecayLab => self.decay.show(ui),
+                        Tab::Experiments => {
+                            if let Some(action) = experiments::show_experiments(ui) {
+                                match action {
+                                    ExperimentsAction::LoadBench(experiment) => {
+                                        self.bench.load_example(experiment, true);
+                                        self.tab = Tab::Bench;
+                                    }
+                                    ExperimentsAction::OpenDecayLab => {
+                                        self.tab = Tab::DecayLab;
+                                    }
+                                }
+                            }
+                        }
+                        Tab::PeriodicTable => self.periodic_table.show(ui),
+                        Tab::DataBrowser => self.browser.show(ui),
+                        Tab::Settings => {
+                            experiments::show_settings(ui, &mut self.experiments_effects_enabled);
+                            self.bench
+                                .set_effects_enabled(self.experiments_effects_enabled);
+                        }
+                        Tab::AddOns => experiments::show_addons(ui),
+                        Tab::View3d => experiments::show_3d_view(ui),
+                    }
+                    ui.add_space(24.0);
+                });
         });
     }
 }
@@ -122,5 +201,38 @@ impl DamaLabShell {
 impl Default for DamaLabShell {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn shell_loads_default_bench_and_renders_all_views_headlessly() {
+        let mut shell = DamaLabShell::new();
+        assert_eq!(shell.tab, Tab::UniversalLab);
+        assert!(shell.bench.snapshot().is_some());
+        assert!(shell.bench.snapshot().unwrap().ph().is_some());
+        let tabs = [
+            Tab::UniversalLab,
+            Tab::Bench,
+            Tab::EquilibriumLab,
+            Tab::DecayLab,
+            Tab::Experiments,
+            Tab::PeriodicTable,
+            Tab::DataBrowser,
+            Tab::Settings,
+            Tab::AddOns,
+            Tab::View3d,
+        ];
+        for tab in tabs {
+            shell.tab = tab;
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| shell.show(ui));
+            output.textures_delta.clear();
+        }
     }
 }

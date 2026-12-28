@@ -8,7 +8,9 @@
 pub mod accuracy;
 pub mod decay;
 pub mod equilibrium;
+pub mod gas_equilibrium;
 pub mod kinetics;
 pub mod units;
 
 pub use accuracy::AccuracyLabel;
+pub mod pitzer;

@@ -198,7 +198,7 @@ Interpretation and limits of this comparison:
   0.5 mol/kg.
 - Data tests: CHNOSZ CSV parser (quoted names, `NA`, line numbers), 640-record
   real file, acetic acid/acetate exact values and lines, reproducible curation
-  from both approved sources, schema v8 equilibrium validation failures, and
+  from both approved sources, schema v10 equilibrium validation failures, and
   import-record/hash verification.
 - GUI: embedded pack load, pure-water/HCl/acetic-acid computations; web build
   manually exercised in headless Chromium with zero console errors.

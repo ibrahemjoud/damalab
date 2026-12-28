@@ -31,6 +31,8 @@ pub struct DecayDisplay {
     pub initial_atoms: f64,
     /// Initial nuclide name.
     pub nuclide_name: String,
+    /// Cached parent-nuclide atom series over 0..=requested time for the graph.
+    pub parent_series: Vec<(f64, f64)>,
 }
 
 /// Parse inputs and run one decay calculation against the IAEA dataset.
@@ -69,6 +71,23 @@ pub fn run_decay(
     let state = network
         .solve(&[(nuclide.id, atoms)], seconds)
         .map_err(|error| format!("decay solve failed: {error}"))?;
+    let samples = 25usize;
+    let mut parent_series = Vec::with_capacity(samples);
+    for index in 0..samples {
+        let fraction = if samples > 1 {
+            index as f64 / (samples - 1) as f64
+        } else {
+            0.0
+        };
+        let time = seconds * fraction;
+        let sample_state = network
+            .solve(&[(nuclide.id, atoms)], time)
+            .map_err(|error| format!("decay graph solve failed: {error}"))?;
+        parent_series.push((
+            time,
+            sample_state.atoms.get(&nuclide.id).copied().unwrap_or(0.0),
+        ));
+    }
     Ok(DecayDisplay {
         network,
         state,
@@ -77,6 +96,7 @@ pub fn run_decay(
         time_label: format!("{time_text} {}", time_unit.symbol()),
         initial_atoms: atoms,
         nuclide_name: nuclide.name.clone(),
+        parent_series,
     })
 }
 
@@ -394,6 +414,8 @@ impl DecayLabState {
             result.state.total_atoms(),
             result.state.sink_atoms()
         ));
+        ui.separator();
+        draw_decay_time_graph(ui, &result.nuclide_name, &result.parent_series);
         egui::CollapsingHeader::new("Model and assumptions")
             .default_open(false)
             .show(ui, |ui| {
@@ -408,6 +430,97 @@ impl DecayLabState {
                 );
             });
     }
+}
+
+fn draw_decay_time_graph(ui: &mut Ui, nuclide_name: &str, series: &[(f64, f64)]) {
+    use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+    ui.label(RichText::new(format!("Graph over time: {nuclide_name} parent atoms")).strong());
+    let width = ui.available_width().clamp(260.0, 560.0);
+    let (response, painter) = ui.allocate_painter(vec2(width, 190.0), Sense::hover());
+    let rect = response.rect;
+    let plot = Rect::from_min_max(
+        pos2(rect.left() + 62.0, rect.top() + 10.0),
+        pos2(rect.right() - 12.0, rect.bottom() - 28.0),
+    );
+    painter.rect_filled(rect, 4.0, Color32::from_rgb(30, 34, 40));
+    painter.rect_stroke(
+        plot,
+        0.0,
+        Stroke::new(1.0, Color32::from_gray(110)),
+        StrokeKind::Inside,
+    );
+    if series.is_empty() {
+        return;
+    }
+    let x_min = series.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+    let x_max = series.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+    let y_min = series
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::INFINITY, f64::min)
+        .min(0.0);
+    let y_max = series
+        .iter()
+        .map(|p| p.1)
+        .fold(f64::NEG_INFINITY, f64::max)
+        .max(1.0e-30);
+    let x_span = if (x_max - x_min).abs() < 1.0e-30 {
+        1.0
+    } else {
+        x_max - x_min
+    };
+    let y_span = if (y_max - y_min).abs() < 1.0e-30 {
+        1.0
+    } else {
+        y_max - y_min
+    };
+    let x0 = x_min;
+    let x1 = x_max + x_span * 0.03;
+    let y0 = y_min;
+    let y1 = y_max + y_span * 0.08;
+    let map_x = |x: f64| -> f32 { plot.left() + ((x - x0) / (x1 - x0)) as f32 * plot.width() };
+    let map_y = |y: f64| -> f32 { plot.bottom() - ((y - y0) / (y1 - y0)) as f32 * plot.height() };
+    for index in 0..=4 {
+        let f = index as f32 / 4.0;
+        let y = plot.bottom() - f * plot.height();
+        painter.line_segment(
+            [pos2(plot.left(), y), pos2(plot.right(), y)],
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 130, 145, 70)),
+        );
+        let value = y0 + f as f64 * (y1 - y0);
+        painter.text(
+            pos2(plot.left() - 6.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{value:.3e}"),
+            FontId::monospace(10.0),
+            Color32::from_gray(180),
+        );
+    }
+    let color = Color32::from_rgb(120, 200, 255);
+    for pair in series.windows(2) {
+        painter.line_segment(
+            [
+                pos2(map_x(pair[0].0), map_y(pair[0].1)),
+                pos2(map_x(pair[1].0), map_y(pair[1].1)),
+            ],
+            Stroke::new(2.2, color),
+        );
+    }
+    painter.text(
+        pos2(plot.center().x, rect.bottom() - 4.0),
+        Align2::CENTER_BOTTOM,
+        "time (s)",
+        FontId::proportional(11.0),
+        Color32::from_gray(185),
+    );
+    painter.text(
+        pos2(rect.left() + 6.0, rect.top() + 3.0),
+        Align2::LEFT_TOP,
+        "parent atoms",
+        FontId::proportional(11.0),
+        Color32::from_gray(200),
+    );
+    ui.small("Cached parent-nuclide atom inventory vs time (0 to requested time); accuracy label unknown from IAEA ground-state records.");
 }
 
 #[cfg(test)]

@@ -259,7 +259,7 @@ fn validate_accepts_v7_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 8
+schema_version = 10
 
 [pack]
 id = "synthetic-cli-pack"
@@ -293,7 +293,7 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 8", "schema_version = 1"),
+        pack.replace("schema_version = 10", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
@@ -938,4 +938,190 @@ unit = "s"
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("contains no kinetics model"), "{stderr}");
+}
+
+#[test]
+fn curate_m6_lab_command_reproduces_committed_pack() {
+    let dir = TempDir::new("curate-m6-lab");
+    let output_path = dir.path().join("pack.json");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("curate")
+        .arg("m6-lab")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
+        .arg("data/generated/damalab-m4-agcl-davies-25c/pack.json")
+        .arg("data/generated/damalab-m4-co2-gas-davies-25c/pack.json")
+        .arg("data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json")
+        .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg(&output_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reproduced = fs::read_to_string(&output_path).unwrap();
+    let committed = fs::read_to_string(
+        repo_root.join("data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json"),
+    )
+    .unwrap();
+    assert_eq!(reproduced, committed);
+}
+
+#[test]
+fn catalog_model_coverage_and_molecule_commands_work_offline() {
+    let dir = TempDir::new("universal-commands");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog_path = dir.path().join("phreeqc-catalog.json");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("catalog")
+        .arg("build")
+        .arg("phreeqc")
+        .arg("data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json")
+        .arg(&catalog_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let committed =
+        fs::read_to_string(repo_root.join("data/generated/catalogs/catalog-phreeqc.json")).unwrap();
+    let reproduced = fs::read_to_string(&catalog_path).unwrap();
+    assert_eq!(reproduced, committed);
+
+    let pack_path = dir.path().join("auto_model.json");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("model")
+        .arg("build")
+        .arg(&catalog_path)
+        .arg("--elements")
+        .arg("H,O,Na,Cl")
+        .arg("--output")
+        .arg(&pack_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let validation = cli()
+        .current_dir(&repo_root)
+        .arg("validate")
+        .arg(&pack_path)
+        .output()
+        .unwrap();
+    assert!(validation.status.success());
+    let pack_text = fs::read_to_string(&pack_path).unwrap();
+    assert!(pack_text.contains("damalab-auto-"));
+    assert!(pack_text.contains("\"model_selection\""));
+
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("molecule")
+        .arg("CC(=O)C")
+        .arg("--catalog")
+        .arg(&catalog_path)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let analysis: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(analysis["tier"], "estimated");
+    assert_eq!(analysis["estimation"]["formula"], "C3H6O");
+    assert!(
+        (analysis["estimation"]["formation_gibbs_j_per_mol"]
+            .as_f64()
+            .unwrap()
+            - (-154_540.0))
+            .abs()
+            < 0.5
+    );
+
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("coverage")
+        .arg("--catalog")
+        .arg(&catalog_path)
+        .arg("--elements")
+        .arg("H,O,Na,Cl")
+        .arg("--molecule")
+        .arg("CC(=O)O")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["elements"].as_array().unwrap().len(), 118);
+    assert!(report["selection_species"].as_u64().unwrap() > 0);
+    assert_eq!(report["molecule_query"]["tier"], "estimated");
+}
+
+#[test]
+fn nasa_catalog_and_gas_equilibrium_commands_work_offline() {
+    let dir = TempDir::new("nasa-gas");
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let catalog_path = dir.path().join("nasa-catalog.json");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("catalog")
+        .arg("build")
+        .arg("nasa")
+        .arg("data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json")
+        .arg(&catalog_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let committed =
+        fs::read_to_string(repo_root.join("data/generated/catalogs/catalog-nasa-cea.json"))
+            .unwrap();
+    assert_eq!(fs::read_to_string(&catalog_path).unwrap(), committed);
+
+    let pack_path = dir.path().join("gas_model.json");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("model")
+        .arg("build")
+        .arg(&catalog_path)
+        .arg("--elements")
+        .arg("C,H,O")
+        .arg("--output")
+        .arg(&pack_path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("gas-equilibrium")
+        .arg("--database")
+        .arg(&pack_path)
+        .arg("--temperature")
+        .arg("1000")
+        .arg("--pressure")
+        .arg("100000")
+        .arg("--elements")
+        .arg("C=0.1,H=0.4,O=0.2")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report = String::from_utf8_lossy(&output.stdout);
+    assert!(report.contains("method: Ideal-gas/pure-condensed Gibbs equilibrium"));
+    assert!(report.contains("CO"));
+    assert!(report.contains("timing: Unknown"));
 }

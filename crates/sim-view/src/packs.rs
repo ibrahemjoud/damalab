@@ -17,6 +17,9 @@ pub const M4_GAS_PACK_KEY: &str = "damalab-m4-co2-gas-davies-25c";
 /// Key of the curated M4 Fe/O2 redox pack.
 pub const M4_REDOX_PACK_KEY: &str = "damalab-m4-fe-o2-redox-davies-25c";
 
+/// Key of the combined M6 full virtual lab equilibrium pack.
+pub const M6_LAB_PACK_KEY: &str = "damalab-m6-lab-aqueous-davies-25c";
+
 /// One generated pack embedded into the application binary.
 #[derive(Debug, Clone, Copy)]
 pub struct EmbeddedPack {
@@ -86,7 +89,58 @@ pub const EMBEDDED_PACKS: &[EmbeddedPack] = &[
         label: "DamaLab M4 — Fe/O2 redox with disabled slow couples (Davies, 25 °C)",
         json: include_str!("../../../data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json"),
     },
+    EmbeddedPack {
+        key: M6_LAB_PACK_KEY,
+        label: "DamaLab M6 — combined full virtual lab model (Davies, ideal gas, 25 °C)",
+        json: include_str!("../../../data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json"),
+    },
 ];
+
+/// One generated thermodynamic catalog embedded for offline GUI use.
+#[derive(Debug, Clone, Copy)]
+pub struct EmbeddedCatalog {
+    /// Stable catalog key.
+    pub key: &'static str,
+    /// Short display label.
+    pub label: &'static str,
+    /// Embedded JSON text.
+    pub json: &'static str,
+}
+
+/// Per-source thermodynamic catalogs embedded for automatic model assembly,
+/// coverage reports and molecule lookup.
+pub const EMBEDDED_CATALOGS: &[EmbeddedCatalog] = &[
+    EmbeddedCatalog {
+        key: "catalog-phreeqc",
+        label: "USGS PHREEQC 3.8.6 — phreeqc.dat full catalog",
+        json: include_str!("../../../data/generated/catalogs/catalog-phreeqc.json"),
+    },
+    EmbeddedCatalog {
+        key: "catalog-wateq4f",
+        label: "USGS PHREEQC 3.8.6 — wateq4f.dat full catalog",
+        json: include_str!("../../../data/generated/catalogs/catalog-wateq4f.json"),
+    },
+    EmbeddedCatalog {
+        key: "catalog-pitzer",
+        label: "USGS PHREEQC 3.8.6 — pitzer.dat full catalog (Pitzer)",
+        json: include_str!("../../../data/generated/catalogs/catalog-pitzer.json"),
+    },
+    EmbeddedCatalog {
+        key: "catalog-nasa",
+        label: "NASA CEA v3.3.4 — thermo.inp full gas/condensed catalog",
+        json: include_str!("../../../data/generated/catalogs/catalog-nasa-cea.json"),
+    },
+    EmbeddedCatalog {
+        key: "catalog-chnosz",
+        label: "CHNOSZ v2.3.0 — OBIGT organic aqueous catalog",
+        json: include_str!("../../../data/generated/catalogs/catalog-chnosz.json"),
+    },
+];
+
+/// Load an embedded catalog.
+pub fn load_embedded_catalog(catalog: &EmbeddedCatalog) -> Result<sim_data::ThermoCatalog, String> {
+    serde_json::from_str(catalog.json).map_err(|error| format!("{error}"))
+}
 
 /// Find an embedded pack by key.
 #[must_use]

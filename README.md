@@ -10,13 +10,18 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
-offline import verification), source-model dataset conversion (schema v8),
+offline import verification), source-model dataset conversion (schema v10),
 **M2** (decay engine and CLI), **M3** (aqueous acid/base equilibrium engine,
 curated data, CLI, and GUI tab), **M4** (precipitation, fixed-volume gases,
 Fe/O2 redox with disabled slow-couple metadata, and reaction heat/heat-loss
 estimates), and **M5** (time-dependent isothermal kinetics with Arrhenius
 mass-action rate laws, adaptive stiff integration, and synthetic analytic
-verification; production kinetic data remain gated). The owner-approved USGS PHREEQC
+verification; production kinetic data remain gated), **M6** (2D bench,
+effects, probes, panels, accuracy inspector, guided experiments, periodic
+table/isotopes and menu views), and the **universal chemistry layer**
+(per-source full PHREEQC/NASA CEA/CHNOSZ catalogs, automatic element-driven
+model assembly, Pitzer activity model, ideal-gas/pure-condensed equilibrium,
+coverage reports and tiered molecule pipeline; schema v10). The owner-approved USGS PHREEQC
 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
 (extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
 stored unmodified under `data/imported/` with completed, owner-approved import
@@ -33,19 +38,24 @@ approvals are recorded in `DATA_LICENSES.md`.
 
 | Crate | Purpose |
 | --- | --- |
-| `sim-core` | Typed SI quantities, `AccuracyLabel`, the M2 Bateman decay solver, the M3/M4 aqueous equilibrium solver (Gibbs minimisation/KKT, Davies activity trait, pure solid phase precip/dissolution, fixed-volume ideal-gas components and gas mass action, closed-system redox via balanced reactions, reaction enthalpy and heat/adiabatic/loss estimates), and the M5 kinetics solver (TR-BDF2 adaptive stiff integration, Arrhenius mass-action rate laws, conservation checks). No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Data-pack schema v8 (`DataPack`, source-model records, transformations, equilibrium model including pure solid phases, ideal-gas components, redox-couple metadata, reaction enthalpy and solvent heat capacity, kinetics model and validation), PHREEQC/CHNOSZ/NASA curation and solver-model adapter, CHNOSZ/PHREEQC/NASA CEA/IAEA parsers, formula parser, unit symbols, validator, SHA-256 helper, import-record schema and validator, JSON Schemas. |
+| `sim-core` | Typed SI quantities, `AccuracyLabel`, M2 Bateman decay, aqueous equilibrium solver (Gibbs minimisation/KKT, Davies and Pitzer activity models with composition-aware evaluation, pure solids, fixed-volume ideal gases, closed-system redox, reaction heat estimates), ideal-gas/pure-condensed element-potential equilibrium solver for NASA CEA data, and M5 TR-BDF2 kinetics. No graphics, file, or network dependencies; builds for native and WebAssembly. |
+| `sim-data` | Schema v10 (`DataPack` with Pitzer parameters, NASA-polynomial logK, gas/condensed model and model-selection provenance), separate per-source `ThermoCatalog` schema v1, full mechanical PHREEQC/NASA CEA/CHNOSZ catalog conversion with reconciliation/exclusion reports, automatic element-driven model builder, coverage report, tiered molecule pipeline (database lookup + pure-Rust Joback estimation + optional native xTB adapter), Pitzer/PHREEQC/NASA curation and solver adapters, parsers/validator/schema generator. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
-| `sim-view` | egui UI: M3 Equilibrium Lab, M2 Decay Lab, and Data Browser over embedded validated generated packs; future bench/panels. |
+| `sim-view` | egui UI: **Universal Lab** (catalog/element selection, automatic species list, model assembly, interactive 2D aqueous vessel, interactive 2D NASA gas/condensed chamber, coverage, molecule pipeline), M6 2D Bench, guided Experiments, Periodic table & isotopes, Settings/Add-ons/3D placeholders, M3 Equilibrium Lab, M2 Decay Lab, Data Browser over embedded packs/catalogs. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
-| `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, M3/M4 equilibrium curation and scenario runner (solids, gases, redox metadata, heat options), M5 kinetics scenario runner, decay scenario runner, schema printer. |
+| `sim-cli` | Headless CLI: validator, import verifier/converter, catalog builder, automatic model builder, aqueous/gas equilibrium runners, Pitzer/Davies reports, molecule pipeline, coverage report, kinetics/decay, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
 [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) ·
 [`docs/m5-kinetics-review.md`](docs/m5-kinetics-review.md) ·
+[`docs/m6-bench-review.md`](docs/m6-bench-review.md) ·
+[`docs/universal-chemistry-review.md`](docs/universal-chemistry-review.md) ·
 [`DATA_LICENSES.md`](DATA_LICENSES.md) ·
 [`data/README.md`](data/README.md) ·
 [`schema/data-pack.schema.json`](schema/data-pack.schema.json) ·
+[`schema/thermo-catalog.schema.json`](schema/thermo-catalog.schema.json) ·
+[`schema/coverage-report.schema.json`](schema/coverage-report.schema.json) ·
+[`schema/molecule-analysis.schema.json`](schema/molecule-analysis.schema.json) ·
 [`schema/import-record.schema.json`](schema/import-record.schema.json).
 
 The bundled UI font is DejaVu Sans (Bitstream Vera/DejaVu licence) in
@@ -78,8 +88,17 @@ cargo run -p sim-cli -- curate m4-agcl data/generated/usgs-phreeqc-3.8.6-17100-w
 cargo run -p sim-cli -- curate m4-co2-gas data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json data/generated/damalab-m4-co2-gas-davies-25c/pack.json
 cargo run -p sim-cli -- curate m4-fe-o2-redox data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json
 cargo run -p sim-cli -- equilibrium scenario.toml --database data/generated/damalab-m3-aqueous-davies-25c/pack.json
+cargo run -p sim-cli -- gas-equilibrium --database path/to/gas-pack.json --temperature 1000 --pressure 100000 --elements C=0.1,H=0.4,O=0.2
+cargo run -p sim-cli -- catalog build phreeqc data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/catalogs/catalog-phreeqc.json
+cargo run -p sim-cli -- catalog build nasa data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json data/generated/catalogs/catalog-nasa-cea.json
+cargo run -p sim-cli -- model build data/generated/catalogs/catalog-phreeqc.json --elements H,O,Na,Cl --output /tmp/auto_model.json
+cargo run -p sim-cli -- molecule "CC(=O)C" --catalog data/generated/catalogs/catalog-chnosz.json
+cargo run -p sim-cli -- coverage --catalog data/generated/catalogs/catalog-phreeqc.json --elements H,O,Na,Cl
 cargo run -p sim-cli -- kinetics scenario.toml --database path/to/kinetics-pack.json
 cargo run -p sim-cli -- schema > schema/data-pack.schema.json
+cargo run -p sim-cli -- schema catalog > schema/thermo-catalog.schema.json
+cargo run -p sim-cli -- schema coverage > schema/coverage-report.schema.json
+cargo run -p sim-cli -- schema molecule > schema/molecule-analysis.schema.json
 cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
 ```
 
@@ -156,7 +175,7 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v8):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v10):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
@@ -217,7 +236,7 @@ local Android debug keystore; no release keystore is committed.
   - `sim-view` adds an **Equilibrium Lab** tab for pure water, HCl, NaOH and
     acetic-acid presets plus free reagent/amount input at 25 °C, showing pH,
     species, residuals, warnings, and provenance. The Data Browser shows all
-    ten embedded packs, including M4 phases, gas components, redox-couple
+    eleven embedded packs, including M4 phases, gas components, redox-couple
     metadata and heat-capacity records.
   - **PHREEQC reference comparison:** PHREEQC 3.8.6-17100 was built from the
     USGS source archive and run as a local test tool against the approved
@@ -319,7 +338,7 @@ local Android debug keystore; no release keystore is committed.
     carbon/O2/energy conservation, adiabatic/lossy formulas, invalid heat
     options, and CLI reports including visible disabled-couple notes. The
     GUI Data Browser embeds and displays the new M4 packs and their redox/heat
-    metadata; the dedicated interactive bench is M6.
+    metadata; M6 adds the interactive Bench, panels and accuracy inspector.
   - **Owner review follow-ups (recorded 2026-12-28):**
     Fe/O2 + disabled N/S/C couples accepted as the equilibrium-only baseline
     (timing Unknown); heat scope accepted with every heat figure labelled
@@ -341,8 +360,8 @@ local Android debug keystore; no release keystore is committed.
     species list, balanced-reaction references, mass-action rate laws
     (integer orders 1 or 2), Arrhenius pre-exponential factors with
     order-matched units (`1/s`, `m3/(mol*s)`), activation energies and full
-    parameter provenance/uncertainty/temperature ranges. All generated packs
-    were regenerated at schema v8; no new data pack was added.
+    parameter provenance/uncertainty/temperature ranges. Generated packs are
+    now regenerated at schema v10; M5 added no new data pack.
   - `sim-core::kinetics` integrates constant-volume isothermal batch networks
     with TR-BDF2 (L-stable second-order), step-doubling Richardson
     extrapolation, Newton iterations with an analytic Jacobian, adaptive step
@@ -370,12 +389,148 @@ local Android debug keystore; no release keystore is committed.
     no activity-coefficient correction, equilibrium coupling, heat/energy
     coupling or variable volume; timing remains Unknown for equilibrium-only
     data packs; no Kinetics Lab GUI yet.
+- **M6 (2D full virtual lab bench and inspector; legacy curated combined model retained):**
+  - `sim-view::bench` is a single persistent **full virtual lab**, not a fixed
+    experiment selector: one beaker/flask accepts free-form reagents by
+    amount (mol) or concentration (mol/L + delivered volume mL), water mass,
+    gas headspace volume, initial CO2/O2 gas amounts, heat mode, stirrer and
+    heater controls. All approved curated chemistry is available together
+    through the combined pack
+    `data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json`
+    (`damalab-cli curate m6-lab` merging the approved M3 aqueous, M4 AgCl,
+    M4 CO2 gas/heat and M4 Fe/O2 redox packs, plus selected Ca/K/F species and
+    Calcite/Fluorite phases selected from the approved `phreeqc.dat` source
+    pack): acid/base, buffers, Ca/K/F chemistry (for example Ca(OH)2, KOH, HF),
+    AgCl/calcite/fluorite precipitation, CO2 gas/heat and Fe/O2 redox can
+    coexist in the same vessel.
+  - The combined model uses schema v10 `species_components` conservation
+    overrides for organic carbon: `CH3COOH`/`CH3COO-` conserve a separate
+    `C_org` component while inorganic C(+4) (CO2/HCO3-/CO3-2) uses `C`.
+    This preserves the approved disabled carbon-redox policy while allowing
+    organic acid and carbonate/CO2/Fe-O2 chemistry in one solution. The
+    package documents the only duplicate-reaction resolution (canonical
+    `phreeqc.dat` line 212 water autoprotolysis with derived enthalpy,
+    replacing the standalone wateq4f line 676 record in the combined pack).
+    Selected Ca/K/F additions are: species `Ca+2`, `K+`, `F-`, `CaOH+`,
+    `CaCO3`, `CaHCO3+`, `HF`, `HF2-`, `NaF`, `KHCO3`; phases `calcite` and
+    `fluorite` (46 aqueous species, 33 reactions, 13 basis species, 3 phases).
+  - The Bench draws a schematic beaker/flask with computed-state-driven
+    illustrative effects (pH-based liquid colour, white precipitate particles,
+    animated gas bubbles, stirrer mark, heater glow; explicitly schematic).
+    Probe buttons show pH, thermometer, gas pressure, solid phase and reaction
+    heat; clicking a value or species row opens the **Accuracy inspector**
+    (label, value, method, assumptions, sources, warnings). A filterable
+    **species table** and **history graph** (pH, estimated temperature, solid
+    or gas vs observation step; timing Unknown) sit below. The Decay Lab also
+    shows a cached parent-atoms-vs-time graph.
+  - **Coverage is finite and honest:** quick buttons include HCl, NaOH, KOH,
+    Ca(OH)2, HF, NaCl, NaF, CaCl2, AgNO3, CH3COOH, CO2, FeCl2 and FeCl3.
+    Arbitrary formulas can be typed, but any element or oxidation pool without
+    approved thermodynamic data (for example S in H2SO4, or carbon in glucose
+    C6H12O6) is rejected with an explicit unavailable/data error; DamaLab does
+    not invent missing species, element thermodynamics or reaction outcomes.
+    Universally available "any molecule/substance/element" equilibrium
+    simulation is therefore not claimed; coverage grows only through
+    owner-approved data curation.
+  - **Experiments** provides optional guided **recipes** loaded into the same
+    full lab (AgCl precipitation, acetic-acid/NaOH, CO2 gas+heat, Fe/O2 redox)
+    plus a Co-60 Decay Lab shortcut; they do not switch models. Other menu
+    views are Periodic table & isotopes (embedded IAEA ground-state data),
+    Data Browser, Settings (illustrative-effects toggle), Add-ons (M7
+    placeholder) and 3D view (coming later).
+  - **Interactive equipment:** four schematic vessel styles (beaker,
+    Erlenmeyer flask, test tube, round-bottom flask), stirrer/hotplate with
+    live 0–1500 rpm slider and animated stir bar/vortex, heater toggle with
+    0–100 °C setpoint control, solid-phase dosing (pure solids from the active
+    model), CO2/O2 + additional gas-component inputs, and a phase summary for
+    liquid/gas/solids. Heating re-solves equilibrium at the selected setpoint
+    on automatically assembled Davies models over a declared **estimated**
+    273.15–373.15 K range (Davies A fixed at 0.509; source analytical/delta_h
+    expressions used where available); legacy curated packs and Pitzer models
+    remain 298.15 K-only and return an explicit range error. Stirring RPM is an
+    operating/display record only: equilibrium assumes complete mixing and no
+    mixing-rate model is available. Concentration dosing computes moles = C × L
+    and does not add delivered solvent volume to model water mass. M5 has no
+    production rate pack, so no synthetic kinetic fixture is presented as a
+    production experiment.
+  - Tests cover full-lab recipes and mixed chemistry (AgCl + acetic acid +
+    CO2 + Fe/O2 in one vessel), Ca(OH)2/KOH/HF chemistry, calcite/fluorite
+    precipitation, organic-carbon separation, C_org/C/Ag/Fe balances, CO2
+    gas/heat, concentration dosing, heater range rejection, unsupported
+    reagent/formula rejection, periodic table/isotope extraction,
+    combined-pack reproducibility, and headless egui rendering of Bench plus
+    all menu views.
+    See [`docs/m6-bench-review.md`](docs/m6-bench-review.md).
+- **Universal chemistry (schema v10, per-source catalogs and automatic model builder):**
+  - Five machine-generated per-source catalogs under `data/generated/catalogs/`:
+    full approved `phreeqc.dat` (227 species, 201 reactions, 56 phases),
+    `wateq4f.dat` (347 species, 305 reactions, 217 phases), `pitzer.dat`
+    (30 species, 13 reactions, 29 phases, 264 Pitzer parameter records),
+    NASA CEA `thermo.inp` (2,005 species with NASA-9 Gibbs polynomial
+    intervals), and CHNOSZ OBIGT (617 organic aqueous species). Conversion is
+    deterministic and records every excluded source record with a reason
+    (pseudo-elements, unsupported hydrate formulas, exchange/surface/RATES
+    records, reactant-only entries); raw imported files remain untouched.
+  - `sim-data::model_builder` automatically selects species/reactions/phases
+    from selected elements, performs basis/reaction closure, eliminates the
+    electron with an O2/H2O reference, and reports unavailable elements or
+    omitted records. Aqueous models can use Davies or the new Pitzer activity
+    model (`ActivityModelRecord::Pitzer`, from `pitzer.dat` parameters;
+    unsymmetric-mixing `Etheta` not implemented, 298.15 K only). NASA CEA
+    selections build ideal-gas/pure-condensed models with a new element-
+    potential Newton solver; charged CEA species are converted and preserved in
+    the catalog but excluded from the neutral gas solver slice with reported
+    omissions.
+  - CLI: `catalog build`, `model build`, `molecule`, `quantum`, `coverage`,
+    `gas-equilibrium`, plus `schema catalog|coverage|molecule`. The GUI starts
+    in a new **Universal Lab** view with catalog chooser, all-118-element
+    selector, automatic species list, build/load-into-Bench action, coverage
+    summary, molecule pipeline panel, and **interactive 2D models inline**:
+    automatically assembled aqueous models embed the shared 2D vessel
+    (vessel styles, stirring RPM, heater setpoint, dosing, phase summary and
+    results), while NASA CEA models show an interactive 2D gas/condensed
+    chamber with animated species-coloured particles, condensed deposit
+    layers, live T/P sliders and drag temperature control. The Lab Bench
+    default model is now automatically built from embedded `wateq4f` catalog
+    elements (legacy M6 pack/recipes remain available for regression tests).
+  - Bench equipment includes beaker/Erlenmeyer/test-tube/round-bottom vessel
+    drawings, interactive stirring RPM and heater setpoint, solid-phase dosing,
+    extra gas components, liquid/solid/gas phase summary and a phase-rich
+    schematic vessel (solid layer/particles, gas headspace cloud/bubbles,
+    stirred vortex and heater glow). Automatically assembled Davies models
+    declare an estimated 273.15–373.15 K range for interactive heating; Pitzer
+    and legacy packs remain 298.15 K-only with explicit errors.
+  - Molecule pipeline implements database lookup across catalogs → structure-
+    based Joback-Reid estimation (pure Rust, MIT `thermo` JOBACK_GROUPS table;
+    explicitly `estimated`, gas/pure-component only, no aqueous solvation/pKa/
+    redox/kinetics) → optional native GFN2-xTB adapter (detect/run on explicit
+    XYZ only when external `xtb` exists; unavailable in WebAssembly and not
+    run automatically) → explicit `Unknown` with reasons.
+  - Coverage report (`generate_coverage_report`/`damalab-cli coverage`) gives
+    all 118 elements, catalog conversion/exclusion reconciliation, selection
+    species counts and molecule analysis. Coverage is finite: only elements/
+    species in approved catalogs or documented estimation groups are
+    available, never invented.
+  - Tests cover catalog reproducibility, automatic fluorite model from
+    elements, Pitzer NaCl activity coefficient ≈0.658 at 1 mol/kg, frozen-redox
+    fallback, NASA C/H/O gas equilibrium mass action/balance closure, Joback
+    acetone/ethanol/acetic-acid/benzene checks, molecule tier precedence,
+    coverage counts, CLI commands and headless Universal Lab rendering.
+    See [`docs/universal-chemistry-review.md`](docs/universal-chemistry-review.md).
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
-- **Not yet implemented:** temperature-dependent Davies `A` and validated
-  >25 °C ranges; Pitzer activity; production sourced kinetic rate data
-  (schema/solver exists, synthetic fixtures only); full 2D bench (M6); data
-  packs/scripting (M7). M3/M4 output accuracy is `unknown` because upstream
-  PHREEQC, NASA and CHNOSZ records carry no per-record accuracy labels.
+- **Not yet implemented / limits:** validated (non-estimated) temperature
+  dependence beyond 25 °C; Pitzer >25 °C and `Etheta` unsymmetric mixing;
+  charged gas ions in the neutral CEA solver slice; Pitzer/WATEQ/SIT activity
+  models beyond Davies and Pitzer; production sourced kinetic rate data
+  (schema/solver exists, synthetic fixtures only); mixing-rate/
+  diffusion-limited models (stirring is perfect-mixing only); aqueous
+  solvation/pKa/redox estimation from structure; bundled RDKit/Indigo native
+  integration (pure-Rust SMILES parser is used; optional quantum requires
+  external native xTB); interactive Kinetics Lab; add-ons/data packs (M7);
+  benchmarks/release (M8); 3D view. M3/M4/universal aqueous output accuracy
+  remains `unknown` where upstream PHREEQC/NASA/CHNOSZ records carry no
+  per-record accuracy labels; Joback and shifted-temperature extrapolations are
+  `estimated`.
