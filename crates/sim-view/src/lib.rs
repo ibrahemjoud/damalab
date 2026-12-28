@@ -1,11 +1,19 @@
-//! 2D bench and graph widgets for DamaLab.
+//! 2D/UI widgets and data views for DamaLab.
 //!
-//! M0 contains only the shell view. The bench, effects, panels, and
-//! accuracy inspector arrive in M6.
+//! The application currently provides the M2 Decay Lab and a Data Browser for
+//! the embedded generated packs. Future milestones add the 2D bench, panels,
+//! and accuracy inspector.
+
+pub mod browser;
+pub mod decay_lab;
+pub mod packs;
 
 use std::sync::Arc;
 
-use egui::{CentralPanel, FontData, FontDefinitions, FontFamily, RichText, Ui};
+use browser::DataBrowserState;
+use decay_lab::DecayLabState;
+use egui::{CentralPanel, FontData, FontDefinitions, FontFamily, Panel, RichText, Ui};
+use packs::{IAEA_PACK_KEY, embedded_pack, load_embedded_pack};
 
 /// Install DamaLab's bundled font (DejaVu Sans, Bitstream Vera/DejaVu licence).
 ///
@@ -28,28 +36,70 @@ pub fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-/// Placeholder application shell shown by every platform build.
-#[derive(Debug, Default)]
-pub struct DamaLabShell;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    DecayLab,
+    DataBrowser,
+}
+
+/// DamaLab application view shown by every platform build.
+#[derive(Debug)]
+pub struct DamaLabShell {
+    tab: Tab,
+    decay: DecayLabState,
+    browser: DataBrowserState,
+}
 
 impl DamaLabShell {
-    /// Create the shell.
+    /// Create the view and load the embedded IAEA ground-state pack.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        let (pack, error) = match embedded_pack(IAEA_PACK_KEY).map(load_embedded_pack) {
+            Some(Ok(pack)) => (Some(Arc::new(pack)), None),
+            Some(Err(error)) => (None, Some(error)),
+            None => (
+                None,
+                Some("embedded IAEA ground-state pack not found".to_owned()),
+            ),
+        };
+        Self {
+            tab: Tab::DecayLab,
+            decay: DecayLabState::new(pack.clone(), error),
+            browser: DataBrowserState::new(pack),
+        }
     }
 
-    /// Draw the shell inside the eframe root UI.
+    /// Draw the application inside the eframe root UI.
     pub fn show(&mut self, ui: &mut Ui) {
-        CentralPanel::default().show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(96.0);
-                ui.heading(RichText::new("DamaLab").strong().size(40.0));
-                ui.add_space(12.0);
-                ui.label("Offline chemistry lab simulator");
-                ui.add_space(24.0);
-                ui.label(RichText::new("M0 shell — no reactions or data loaded").weak());
+        Panel::top("damalab_top_bar").show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.heading(RichText::new("DamaLab").strong());
+                ui.separator();
+                if ui
+                    .selectable_label(self.tab == Tab::DecayLab, "Decay Lab")
+                    .clicked()
+                {
+                    self.tab = Tab::DecayLab;
+                }
+                if ui
+                    .selectable_label(self.tab == Tab::DataBrowser, "Data Browser")
+                    .clicked()
+                {
+                    self.tab = Tab::DataBrowser;
+                }
+                ui.separator();
+                ui.small("offline data + M2 decay engine");
             });
         });
+        CentralPanel::default().show(ui, |ui| match self.tab {
+            Tab::DecayLab => self.decay.show(ui),
+            Tab::DataBrowser => self.browser.show(ui),
+        });
+    }
+}
+
+impl Default for DamaLabShell {
+    fn default() -> Self {
+        Self::new()
     }
 }

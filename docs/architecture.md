@@ -32,7 +32,7 @@
   `thiserror`, and `sha2` (pinned `=0.11.3`, MIT OR Apache-2.0). Hashing is a
   pure byte function; `sim-data` has no filesystem, network, or UI
   dependencies and is checked for `wasm32-unknown-unknown`.
-- `sim-view` depends only on `egui`.
+- `sim-view` depends on `egui`, `sim-core`, and `sim-data`; it embeds the six validated generated packs at compile time and owns only presentation/interaction state.
 - `sim-app` has a native/web binary target (`damalab`, sharing `src/app.rs`)
   and a separate `cdylib` library target for Android (`android_main`). The
   binary does not depend on the Android `cdylib`.
@@ -351,6 +351,26 @@ completed, owner-approved import records exist under `data/imported/`
 - The IAEA ground-state pack is consumed by M2 decay scenarios; PHREEQC/NASA
   packs are not yet consumed by solvers.
 
+## GUI (`sim-view`)
+
+- `install_fonts` installs the bundled DejaVu Sans font.
+- `DamaLabShell` has two tabs: **Decay Lab** (`decay_lab.rs`) and **Data
+  Browser** (`browser.rs`). Both use embedded generated packs from
+  `packs.rs` (`include_str!` of the committed `data/generated/*/pack.json`
+  files), so native, web, and Android builds need no runtime filesystem or
+  network access.
+- Decay Lab builds an `IaeaGroundStateDataset` from the embedded IAEA pack
+  once, offers searchable nuclide selection (limited to 80 shown matches),
+  quick presets computed from the source half-life, atom/time inputs with
+  time-unit selection, and runs the shared `sim-core::decay` solver. Results
+  show a nuclide/atoms/activity table sorted by atom count, warnings, tracked
+  and unmodelled-sink totals, and model/assumption/accuracy details.
+- Data Browser selects any embedded pack, loads/validates it through
+  `sim_data::load_json`, shows pack/source/licence/attribution/transformation
+  metadata and per-kind record counts, and provides a searchable record list.
+- The GUI contains no scientific formulas or data constants; the IAEA adapter
+  (`sim_data::IaeaGroundStateDataset`) and `sim-core::decay` own the model.
+
 ## Decay engine (M2, `sim-core::decay`)
 
 - `NuclideId { protons, neutrons }`, `DecayBranch { daughter: Option<...>,
@@ -388,6 +408,9 @@ completed, owner-approved import records exist under `data/imported/`
   PHREEQC/NASA/IAEA parser tests, and integration tests against the approved
   imported files and generated packs (counts, representative values, source
   anomalies, hashes).
+- `sim-view`: all six embedded packs load/validate; embedded IAEA Decay Lab
+  Co-60 half-life computation. Web build manually verified in headless
+  Chromium (Decay Lab run + Data Browser, zero console errors).
 - `sim-cli`: schema command output, v3 validation/v1 rejection, offline file
   verification success/tamper/missing/path traversal/symlink escape/missing
   licence role, dataset conversion to a valid pack, real IAEA Co-60 and U-238
@@ -418,8 +441,9 @@ completed, owner-approved import records exist under `data/imported/`
   normalized per nuclide by the decay adapter, unsupported/cluster/SF modes
   are explicit sink branches reported as warnings, and decay heat/radiation
   transport are not implemented yet.
-- Equilibrium (M3), precipitation/gases/redox/heat (M4), kinetics (M5), full
-  2D bench (M6), and data packs/scripting (M7) are not implemented.
+- Equilibrium (M3), precipitation/gases/redox/heat (M4), kinetics (M5), the
+  full 2D bench/experiment UI (M6), and data packs/scripting (M7) are not
+  implemented. The current GUI is the Decay Lab and Data Browser only.
 - `sim-core` quantity newtypes still derive `Default`/manual defaults that can
   bypass constructor invariants (e.g. `Temperature::default()` is 0 K);
   revisit when state types are designed.

@@ -1,13 +1,11 @@
 //! Decay scenario files, IAEA ground-state adapter, and report formatting.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
-use sim_core::decay::{
-    DecayBranch, DecayNetwork, DecayState, Nuclide, NuclideId, daughter_from_mode,
-};
-use sim_data::{DataPack, Dimension, IaeaDecayMode, SourceModelRecord, Unit, validate_pack};
+use sim_core::decay::{DecayNetwork, DecayState, NuclideId};
+use sim_data::{DataPack, Dimension, IaeaGroundStateDataset, Unit, validate_pack};
 
 /// Decay scenario file schema version.
 pub const DECAY_SCENARIO_SCHEMA_VERSION: u32 = 1;
@@ -66,25 +64,6 @@ pub struct DecayRun {
     pub warnings: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
-struct IaeaNuclideData {
-    z: u16,
-    n: u16,
-    mass_number: u16,
-    symbol: String,
-    half_life_text: Option<String>,
-    half_life_operator: Option<String>,
-    half_life_seconds: Option<f64>,
-    stable: bool,
-    decay_modes: Vec<IaeaDecayMode>,
-}
-
-impl IaeaNuclideData {
-    fn display_name(&self) -> String {
-        format!("{}-{}", self.symbol, self.mass_number)
-    }
-}
-
 /// Parse a decay scenario from TOML text.
 pub fn parse_scenario_toml(input: &str) -> Result<DecayScenario, String> {
     toml::from_str(input).map_err(|error| format!("scenario TOML parse error: {error}"))
@@ -116,21 +95,8 @@ pub fn run_decay_scenario(scenario: &DecayScenario, pack: &DataPack) -> Result<D
         return Err("decay scenario must declare at least one observation time".to_owned());
     }
 
-    let records = collect_iaea_records(pack)?;
-    let mut by_name: BTreeMap<String, (u16, u16)> = BTreeMap::new();
-    for (&(z, n), data) in &records {
-        let name = data.display_name();
-        if let Some(existing) = by_name.insert(name.clone(), (z, n)) {
-            return Err(format!(
-                "duplicate IAEA ground-state name `{name}` for {:?} and {:?}",
-                existing,
-                (z, n)
-            ));
-        }
-    }
-
+    let dataset = IaeaGroundStateDataset::from_pack(pack)?;
     let mut initial = Vec::new();
-    let mut initial_ids = Vec::new();
     let mut seen = BTreeSet::new();
     for entry in &scenario.initial {
         if !entry.atoms.is_finite() || entry.atoms < 0.0 {
@@ -139,137 +105,18 @@ pub fn run_decay_scenario(scenario: &DecayScenario, pack: &DataPack) -> Result<D
                 entry.nuclide
             ));
         }
-        let &(z, n) = by_name.get(&entry.nuclide).ok_or_else(|| {
+        let nuclide = dataset.find_by_name(&entry.nuclide).ok_or_else(|| {
             format!(
                 "nuclide `{}` is not present in the IAEA ground-state database",
                 entry.nuclide
             )
         })?;
-        let id = NuclideId::new(z, n);
-        if !seen.insert(id) {
+        if !seen.insert(nuclide.id) {
             return Err(format!("duplicate initial nuclide `{}`", entry.nuclide));
         }
-        initial.push((id, entry.atoms));
-        initial_ids.push(id);
+        initial.push((nuclide.id, entry.atoms));
     }
-
-    let mut warnings = Vec::new();
-    let mut reachable: BTreeSet<NuclideId> = BTreeSet::new();
-    let mut queue: VecDeque<NuclideId> = VecDeque::new();
-    for id in &initial_ids {
-        if reachable.insert(*id) {
-            queue.push_back(*id);
-        }
-    }
-    let mut nuclides = Vec::new();
-    while let Some(id) = queue.pop_front() {
-        let data = records
-            .get(&(id.protons, id.neutrons))
-            .ok_or_else(|| format!("missing IAEA record for {id}"))?;
-        let name = data.display_name();
-        let mut branches = Vec::new();
-        if data.stable {
-            if data
-                .decay_modes
-                .iter()
-                .any(|mode| !mode.mode.trim().is_empty())
-            {
-                return Err(format!(
-                    "stable nuclide `{name}` unexpectedly carries decay modes in IAEA data"
-                ));
-            }
-        } else {
-            let Some(half_life) = data.half_life_seconds else {
-                return Err(format!(
-                    "unstable nuclide `{name}` has no half-life in seconds in IAEA data"
-                ));
-            };
-            if !half_life.is_finite() || half_life <= 0.0 {
-                return Err(format!(
-                    "unstable nuclide `{name}` has invalid half-life {half_life} s"
-                ));
-            }
-            if let Some(operator) = &data.half_life_operator {
-                warnings.push(format!(
-                    "{name} half-life has source operator `{operator}`; the IAEA central value in seconds is used"
-                ));
-            }
-            if data.decay_modes.is_empty() {
-                return Err(format!(
-                    "unstable nuclide `{name}` has no decay modes in IAEA data"
-                ));
-            }
-            let mut percentages = Vec::new();
-            for mode in &data.decay_modes {
-                let Some(percent) = mode.branch_percent else {
-                    return Err(format!(
-                        "nuclide `{name}` mode `{}` has no branching percentage in IAEA data",
-                        mode.mode
-                    ));
-                };
-                if !percent.is_finite() || !(0.0..=100.0).contains(&percent) {
-                    return Err(format!(
-                        "nuclide `{name}` mode `{}` has invalid branching percentage {percent}",
-                        mode.mode
-                    ));
-                }
-                percentages.push(percent);
-            }
-            let total_percent: f64 = percentages.iter().sum();
-            if !total_percent.is_finite() || total_percent <= 0.0 {
-                return Err(format!(
-                    "nuclide `{name}` has no positive branching percentages"
-                ));
-            }
-            for (mode, percent) in data.decay_modes.iter().zip(percentages) {
-                let fraction = percent / total_percent;
-                if fraction <= 0.0 {
-                    continue;
-                }
-                let daughter = daughter_from_mode(data.z, data.n, &mode.mode);
-                let tracked_daughter = daughter.and_then(|candidate| {
-                    let key = (candidate.protons, candidate.neutrons);
-                    if records.contains_key(&key) && candidate != id {
-                        Some(candidate)
-                    } else {
-                        None
-                    }
-                });
-                if tracked_daughter.is_none() {
-                    warnings.push(format!(
-                        "{name} mode `{}` ({percent}% of reported branches) has no tracked single daughter; treated as sink",
-                        mode.mode
-                    ));
-                }
-                if let Some(daughter) = tracked_daughter
-                    && reachable.insert(daughter)
-                {
-                    queue.push_back(daughter);
-                }
-                branches.push(DecayBranch {
-                    daughter: tracked_daughter,
-                    fraction,
-                    mode: mode.mode.clone(),
-                });
-            }
-        }
-        nuclides.push(Nuclide {
-            id,
-            name,
-            half_life_seconds: if data.stable {
-                None
-            } else {
-                data.half_life_seconds
-            },
-            stable: data.stable,
-            branches,
-        });
-    }
-    warnings.sort();
-    warnings.dedup();
-
-    let network = DecayNetwork::new(nuclides)
-        .map_err(|error| format!("invalid decay network built from IAEA data: {error}"))?;
+    let (network, warnings) = dataset.build_decay_network(&initial)?;
     let mut times = Vec::new();
     for time in &scenario.times {
         if time.unit.dimension() != Dimension::Time {
@@ -305,52 +152,6 @@ pub fn run_decay_scenario(scenario: &DecayScenario, pack: &DataPack) -> Result<D
         times,
         warnings,
     })
-}
-
-fn collect_iaea_records(pack: &DataPack) -> Result<BTreeMap<(u16, u16), IaeaNuclideData>, String> {
-    let mut records = BTreeMap::new();
-    for record in &pack.source_models {
-        if let SourceModelRecord::IaeaGroundState {
-            z,
-            n,
-            mass_number,
-            symbol,
-            half_life_text,
-            half_life_operator,
-            half_life_seconds,
-            stable,
-            decay_modes,
-            ..
-        } = record
-        {
-            let data = IaeaNuclideData {
-                z: *z,
-                n: *n,
-                mass_number: *mass_number,
-                symbol: symbol.clone(),
-                half_life_text: half_life_text.clone(),
-                half_life_operator: half_life_operator.clone(),
-                half_life_seconds: *half_life_seconds,
-                stable: *stable,
-                decay_modes: decay_modes.clone(),
-            };
-            if data.half_life_text.as_deref() != Some("STABLE") && data.stable {
-                return Err(format!(
-                    "inconsistent stable flag for {}",
-                    data.display_name()
-                ));
-            }
-            if records.insert((data.z, data.n), data).is_some() {
-                return Err(format!(
-                    "duplicate IAEA ground-state record for Z={z}, N={n}"
-                ));
-            }
-        }
-    }
-    if records.is_empty() {
-        return Err("decay database pack contains no IAEA ground-state records".to_owned());
-    }
-    Ok(records)
 }
 
 /// Format a human-readable decay report.
@@ -434,7 +235,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use sim_data::{Origin, load_json};
+    use sim_data::{Origin, SourceModelRecord, load_json};
 
     #[test]
     fn parses_and_validates_scenario_shape() {

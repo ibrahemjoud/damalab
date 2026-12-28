@@ -27,8 +27,9 @@ from the imported files with transformation records):
 - `data/generated/<pack-id>/` holds DamaLab-generated or calculated data,
   labelled with its method, accuracy, inputs, and transformation record. It is
   never mixed into or overwritten by imported originals. The IAEA ground-state
-  pack is consumed by M2 decay scenarios; the PHREEQC/NASA packs are not yet
-  consumed by solvers.
+  pack is consumed by M2 decay scenarios/CLI and the GUI Decay Lab; all six
+  packs are embedded in the GUI Data Browser at compile time. The
+  PHREEQC/NASA packs are not yet consumed by chemistry solvers.
 
 Both areas are marked `-text` in `.gitattributes` to preserve exact bytes for
 SHA-256 verification. Any import requires a completed dataset check and owner

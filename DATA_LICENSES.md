@@ -189,7 +189,9 @@ The generated packs are source-faithful model records (PHREEQC species,
 phases, Pitzer/gas/mean-gamma parameters and RATES programs; NASA CEA thermo
 and transport records; IAEA ground-state nuclide records with half-lives,
 decay modes/percentages and Q-values), not all solver-curated scalar
-quantities. They inherit
+quantities. All six generated packs are embedded in the GUI for offline
+browsing and the IAEA pack powers the Decay Lab; original licence/notice files
+remain in `data/imported/` for distribution. They inherit
 no new third-party rights; the underlying imported files remain under their
 original licences. Values are unchanged from the source text (for example,
 NASA's unusual non-monotonic thermo interval bounds are preserved, and the

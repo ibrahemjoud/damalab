@@ -1,0 +1,209 @@
+//! Data browser for the embedded generated data packs.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use egui::{Color32, ComboBox, RichText, ScrollArea, TextEdit, Ui};
+use sim_data::DataPack;
+
+use crate::packs::{EMBEDDED_PACKS, IAEA_PACK_KEY, kind_label, load_embedded_pack, record_summary};
+
+#[derive(Debug)]
+enum Loaded {
+    Pack {
+        index: usize,
+        pack: Arc<DataPack>,
+        records: Vec<(String, String, String)>,
+        counts: Vec<(String, usize)>,
+    },
+    Error {
+        index: usize,
+        message: String,
+    },
+}
+
+/// State for the Data Browser tab.
+#[derive(Debug)]
+pub struct DataBrowserState {
+    iaea_pack: Option<Arc<DataPack>>,
+    selected: usize,
+    loaded: Option<Loaded>,
+    filter: String,
+}
+
+impl DataBrowserState {
+    /// Create browser state with the IAEA pack optionally reused.
+    #[must_use]
+    pub fn new(iaea_pack: Option<Arc<DataPack>>) -> Self {
+        let selected = EMBEDDED_PACKS
+            .iter()
+            .position(|pack| pack.key == IAEA_PACK_KEY)
+            .unwrap_or(0);
+        Self {
+            iaea_pack,
+            selected,
+            loaded: None,
+            filter: String::new(),
+        }
+    }
+
+    fn load_selected(&mut self) {
+        let descriptor = EMBEDDED_PACKS[self.selected];
+        if let Some(Loaded::Pack { index, .. } | Loaded::Error { index, .. }) = &self.loaded
+            && *index == self.selected
+        {
+            return;
+        }
+        let pack = if descriptor.key == IAEA_PACK_KEY {
+            self.iaea_pack
+                .clone()
+                .map(Ok)
+                .unwrap_or_else(|| load_embedded_pack(&descriptor).map(Arc::new))
+        } else {
+            load_embedded_pack(&descriptor).map(Arc::new)
+        };
+        self.loaded = Some(match pack {
+            Ok(pack) => {
+                let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
+                let mut records = Vec::with_capacity(pack.source_models.len());
+                for record in &pack.source_models {
+                    let kind = kind_label(record);
+                    *counts.entry(kind).or_insert(0) += 1;
+                    let (title, detail) = record_summary(record);
+                    records.push((kind.to_owned(), title, detail));
+                }
+                Loaded::Pack {
+                    index: self.selected,
+                    pack,
+                    records,
+                    counts: counts
+                        .into_iter()
+                        .map(|(kind, count)| (kind.to_owned(), count))
+                        .collect(),
+                }
+            }
+            Err(message) => Loaded::Error {
+                index: self.selected,
+                message,
+            },
+        });
+    }
+
+    /// Draw the Data Browser tab.
+    pub fn show(&mut self, ui: &mut Ui) {
+        ui.heading("Data Browser");
+        ui.label(
+            "Embedded validated generated packs (schema v3) from the approved imported datasets.",
+        );
+        ui.separator();
+        let mut selected_label = EMBEDDED_PACKS[self.selected].label;
+        ComboBox::from_id_salt("data_browser_pack")
+            .selected_text(selected_label)
+            .width(420.0)
+            .show_ui(ui, |ui| {
+                for (index, pack) in EMBEDDED_PACKS.iter().enumerate() {
+                    if ui
+                        .selectable_value(&mut self.selected, index, pack.label)
+                        .changed()
+                    {
+                        selected_label = pack.label;
+                    }
+                }
+            });
+        self.load_selected();
+
+        match &self.loaded {
+            None => {
+                ui.label("Select a pack.");
+            }
+            Some(Loaded::Error { message, .. }) => {
+                ui.colored_label(
+                    Color32::from_rgb(220, 80, 80),
+                    format!("Could not load pack: {message}"),
+                );
+            }
+            Some(Loaded::Pack {
+                pack,
+                records,
+                counts,
+                ..
+            }) => {
+                ui.add_space(6.0);
+                ui.label(RichText::new(&pack.pack.name).strong());
+                ui.small(format!(
+                    "pack id: {} | origin: {:?} | schema v{}",
+                    pack.pack.id, pack.pack.origin, pack.schema_version
+                ));
+                if let Some(source) = pack.sources.first() {
+                    ui.small(format!(
+                        "source: {} | licence: {} | version: {}",
+                        source.title, source.licence, source.version
+                    ));
+                    ui.small(format!("attribution: {}", source.attribution));
+                }
+                if let Some(transformation) = pack.transformations.first() {
+                    ui.small(format!(
+                        "conversion: {} -> {} (input SHA-256 {})",
+                        transformation.input_file,
+                        transformation.method,
+                        transformation.input_sha256
+                    ));
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for (kind, count) in counts {
+                        ui.label(format!("{kind}: {count}"));
+                    }
+                });
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label("Filter records:");
+                    ui.add(
+                        TextEdit::singleline(&mut self.filter)
+                            .hint_text("nuclide, species, phase, reaction, reference...")
+                            .desired_width(320.0),
+                    );
+                    if ui.button("Clear").clicked() {
+                        self.filter.clear();
+                    }
+                });
+                let filter = self.filter.trim().to_ascii_lowercase();
+                let matching: Vec<&(String, String, String)> = records
+                    .iter()
+                    .filter(|(kind, title, detail)| {
+                        filter.is_empty()
+                            || kind.to_ascii_lowercase().contains(&filter)
+                            || title.to_ascii_lowercase().contains(&filter)
+                            || detail.to_ascii_lowercase().contains(&filter)
+                    })
+                    .take(150)
+                    .collect();
+                let total_matches = records
+                    .iter()
+                    .filter(|(kind, title, detail)| {
+                        filter.is_empty()
+                            || kind.to_ascii_lowercase().contains(&filter)
+                            || title.to_ascii_lowercase().contains(&filter)
+                            || detail.to_ascii_lowercase().contains(&filter)
+                    })
+                    .count();
+                ui.small(format!(
+                    "{} records total | showing {} of {total_matches} matching records",
+                    records.len(),
+                    matching.len()
+                ));
+                ScrollArea::vertical()
+                    .id_salt("data_browser_records")
+                    .show(ui, |ui| {
+                        for (kind, title, detail) in matching {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.monospace(RichText::new(format!("[{kind}]")).weak());
+                                ui.label(RichText::new(title).strong());
+                            });
+                            ui.small(detail);
+                            ui.separator();
+                        }
+                    });
+            }
+        }
+    }
+}

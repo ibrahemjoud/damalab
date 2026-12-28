@@ -27,7 +27,7 @@ decision and per-dataset approvals are recorded in `DATA_LICENSES.md`.
 | `sim-core` | Typed SI quantities, `AccuracyLabel` (with weakest-label propagation), and the M2 Bateman decay network solver. No graphics, file, or network dependencies; builds for native and WebAssembly. |
 | `sim-data` | Data-pack schema v3 (`DataPack`, including source-model records and transformations), formula parser, unit symbols, validator, PHREEQC/NASA CEA/IAEA source parsers, SHA-256 helper, import-record schema (`ImportRecord`) and validator, JSON Schemas. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
-| `sim-view` | egui views; currently the empty M0 shell. |
+| `sim-view` | egui UI: M2 Decay Lab and Data Browser over embedded validated generated packs; future bench/panels. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
 | `sim-cli` | Headless CLI: data-pack validator, import-record verifier, dataset converter, decay scenario runner, schema printer. |
 
@@ -51,7 +51,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Native application
+# Native application (Decay Lab + Data Browser tabs; embedded data)
 cargo run -p sim-app --bin damalab
 
 # Headless data-pack and import-record CLI
@@ -170,6 +170,7 @@ local Android debug keystore; no release keystore is committed.
   only allows it with the Android `game-activity` backend; the Android entry
   uses the `native-activity` backend. Revisit accessibility when the platform
   build setup is expanded.
-- The decay engine consumes the IAEA ground-state pack; no equilibrium
-  chemistry, precipitation, kinetics, or bench UI solver exists yet. M3 and
-  later milestones are not started.
+- The decay engine and the Decay Lab GUI consume the IAEA ground-state pack;
+  the Data Browser shows all six generated packs. No equilibrium chemistry,
+  precipitation, kinetics, or bench experiment UI exists yet. M3 and later
+  milestones are not started.

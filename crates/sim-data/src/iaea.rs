@@ -4,8 +4,247 @@
 //! Data Download API (`fields=ground_states&nuclides=all`), preserves source
 //! values and source line numbers, and does not normalize branching ratios.
 
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use sim_core::decay::{DecayBranch, DecayNetwork, Nuclide, NuclideId, daughter_from_mode};
+
 use crate::models::{IaeaDecayMode, ModelParseError, SourceModelRecord};
-use crate::schema::AccuracyLabel;
+use crate::schema::{AccuracyLabel, DataPack};
+
+/// One IAEA ground-state nuclide prepared for decay-network construction.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IaeaGroundStateNuclide {
+    /// Core nuclide identity.
+    pub id: NuclideId,
+    /// Canonical display name `Symbol-MassNumber`.
+    pub name: String,
+    /// Element/isotope symbol as written.
+    pub symbol: String,
+    /// Mass number A = Z + N.
+    pub mass_number: u16,
+    /// Half-life text as written, including `STABLE` when present.
+    pub half_life_text: Option<String>,
+    /// Half-life operator as written (`LT`, `GT`, `GE`, `AP`).
+    pub half_life_operator: Option<String>,
+    /// Half-life unit as written (for example `d`, `Y`, `s`).
+    pub half_life_unit: Option<String>,
+    /// Half-life in seconds from the source column.
+    pub half_life_seconds: Option<f64>,
+    /// True when the source marks the nuclide stable.
+    pub stable: bool,
+    /// Source decay modes/percentages (raw, not normalized).
+    pub decay_modes: Vec<IaeaDecayMode>,
+}
+
+/// Indexed IAEA ground-state dataset extracted from a generated pack.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct IaeaGroundStateDataset {
+    nuclides: BTreeMap<NuclideId, IaeaGroundStateNuclide>,
+    names: BTreeMap<String, NuclideId>,
+}
+
+impl IaeaGroundStateDataset {
+    /// Extract and index IAEA ground-state records from a validated data pack.
+    pub fn from_pack(pack: &DataPack) -> Result<Self, String> {
+        let mut nuclides = BTreeMap::new();
+        let mut names = BTreeMap::new();
+        for record in &pack.source_models {
+            if let SourceModelRecord::IaeaGroundState {
+                z,
+                n,
+                mass_number,
+                symbol,
+                half_life_text,
+                half_life_operator,
+                half_life_unit,
+                half_life_seconds,
+                stable,
+                decay_modes,
+                ..
+            } = record
+            {
+                let id = NuclideId::new(*z, *n);
+                let name = format!("{symbol}-{mass_number}");
+                if half_life_text.as_deref() != Some("STABLE") && *stable {
+                    return Err(format!("inconsistent stable flag for {name}"));
+                }
+                if nuclides.contains_key(&id) {
+                    return Err(format!("duplicate IAEA ground-state record for {id}"));
+                }
+                if names.insert(name.clone(), id).is_some() {
+                    return Err(format!("duplicate IAEA ground-state name `{name}`"));
+                }
+                nuclides.insert(
+                    id,
+                    IaeaGroundStateNuclide {
+                        id,
+                        name,
+                        symbol: symbol.clone(),
+                        mass_number: *mass_number,
+                        half_life_text: half_life_text.clone(),
+                        half_life_operator: half_life_operator.clone(),
+                        half_life_unit: half_life_unit.clone(),
+                        half_life_seconds: *half_life_seconds,
+                        stable: *stable,
+                        decay_modes: decay_modes.clone(),
+                    },
+                );
+            }
+        }
+        if nuclides.is_empty() {
+            return Err("decay database pack contains no IAEA ground-state records".to_owned());
+        }
+        Ok(Self { nuclides, names })
+    }
+
+    /// Iterate over all nuclides in id order.
+    pub fn nuclides(&self) -> impl Iterator<Item = &IaeaGroundStateNuclide> {
+        self.nuclides.values()
+    }
+
+    /// Look up a nuclide by core id.
+    #[must_use]
+    pub fn get(&self, id: NuclideId) -> Option<&IaeaGroundStateNuclide> {
+        self.nuclides.get(&id)
+    }
+
+    /// Look up a nuclide by `Symbol-MassNumber` name.
+    #[must_use]
+    pub fn find_by_name(&self, name: &str) -> Option<&IaeaGroundStateNuclide> {
+        self.names.get(name).and_then(|id| self.nuclides.get(id))
+    }
+
+    /// List canonical `Symbol-MassNumber` names in sorted order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.names.keys().map(String::as_str)
+    }
+
+    /// Build a validated `DecayNetwork` for the sub-network reachable from
+    /// the given initial nuclides, returning non-fatal adaptation warnings.
+    pub fn build_decay_network(
+        &self,
+        initial: &[(NuclideId, f64)],
+    ) -> Result<(DecayNetwork, Vec<String>), String> {
+        let mut warnings = Vec::new();
+        let mut reachable: BTreeSet<NuclideId> = BTreeSet::new();
+        let mut queue: VecDeque<NuclideId> = VecDeque::new();
+        for &(id, _) in initial {
+            if !self.nuclides.contains_key(&id) {
+                return Err(format!(
+                    "nuclide {id} is not present in the IAEA ground-state database"
+                ));
+            }
+            if reachable.insert(id) {
+                queue.push_back(id);
+            }
+        }
+        let mut nuclides = Vec::new();
+        while let Some(id) = queue.pop_front() {
+            let data = self
+                .nuclides
+                .get(&id)
+                .ok_or_else(|| format!("missing IAEA record for {id}"))?;
+            let name = data.name.clone();
+            let mut branches = Vec::new();
+            if data.stable {
+                if data
+                    .decay_modes
+                    .iter()
+                    .any(|mode| !mode.mode.trim().is_empty())
+                {
+                    return Err(format!(
+                        "stable nuclide `{name}` unexpectedly carries decay modes in IAEA data"
+                    ));
+                }
+            } else {
+                let Some(half_life) = data.half_life_seconds else {
+                    return Err(format!(
+                        "unstable nuclide `{name}` has no half-life in seconds in IAEA data"
+                    ));
+                };
+                if !half_life.is_finite() || half_life <= 0.0 {
+                    return Err(format!(
+                        "unstable nuclide `{name}` has invalid half-life {half_life} s"
+                    ));
+                }
+                if let Some(operator) = &data.half_life_operator {
+                    warnings.push(format!(
+                        "{name} half-life has source operator `{operator}`; the IAEA central value in seconds is used"
+                    ));
+                }
+                if data.decay_modes.is_empty() {
+                    return Err(format!(
+                        "unstable nuclide `{name}` has no decay modes in IAEA data"
+                    ));
+                }
+                let mut percentages = Vec::new();
+                for mode in &data.decay_modes {
+                    let Some(percent) = mode.branch_percent else {
+                        return Err(format!(
+                            "nuclide `{name}` mode `{}` has no branching percentage in IAEA data",
+                            mode.mode
+                        ));
+                    };
+                    if !percent.is_finite() || !(0.0..=100.0).contains(&percent) {
+                        return Err(format!(
+                            "nuclide `{name}` mode `{}` has invalid branching percentage {percent}",
+                            mode.mode
+                        ));
+                    }
+                    percentages.push(percent);
+                }
+                let total_percent: f64 = percentages.iter().sum();
+                if !total_percent.is_finite() || total_percent <= 0.0 {
+                    return Err(format!(
+                        "nuclide `{name}` has no positive branching percentages"
+                    ));
+                }
+                for (mode, percent) in data.decay_modes.iter().zip(percentages) {
+                    let fraction = percent / total_percent;
+                    if fraction <= 0.0 {
+                        continue;
+                    }
+                    let daughter = daughter_from_mode(id.protons, id.neutrons, &mode.mode);
+                    let tracked_daughter = daughter.filter(|candidate| {
+                        *candidate != id && self.nuclides.contains_key(candidate)
+                    });
+                    if tracked_daughter.is_none() {
+                        warnings.push(format!(
+                            "{name} mode `{}` ({percent}% of reported branches) has no tracked single daughter; treated as sink",
+                            mode.mode
+                        ));
+                    }
+                    if let Some(daughter) = tracked_daughter
+                        && reachable.insert(daughter)
+                    {
+                        queue.push_back(daughter);
+                    }
+                    branches.push(DecayBranch {
+                        daughter: tracked_daughter,
+                        fraction,
+                        mode: mode.mode.clone(),
+                    });
+                }
+            }
+            nuclides.push(Nuclide {
+                id,
+                name,
+                half_life_seconds: if data.stable {
+                    None
+                } else {
+                    data.half_life_seconds
+                },
+                stable: data.stable,
+                branches,
+            });
+        }
+        warnings.sort();
+        warnings.dedup();
+        let network = DecayNetwork::new(nuclides)
+            .map_err(|error| format!("invalid decay network built from IAEA data: {error}"))?;
+        Ok((network, warnings))
+    }
+}
 
 /// Parse an IAEA LiveChart `ground_states` CSV file into source-faithful
 /// records.

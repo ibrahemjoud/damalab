@@ -2270,6 +2270,8 @@ name = "sim-view"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "sim-core",
+ "sim-data",
 ]
 
 [[package]]

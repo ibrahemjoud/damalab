@@ -1,0 +1,257 @@
+//! Embedded generated data packs and display summaries for the GUI.
+
+use sim_data::{DataPack, SourceModelRecord};
+
+/// Key of the IAEA ground-state pack used by the decay lab.
+pub const IAEA_PACK_KEY: &str = "iaea-livechart-ground-states-2023-10-18-ground_states-csv";
+
+/// One generated pack embedded into the application binary.
+#[derive(Debug, Clone, Copy)]
+pub struct EmbeddedPack {
+    /// Stable key matching the generated pack id.
+    pub key: &'static str,
+    /// Short label shown in the data browser.
+    pub label: &'static str,
+    /// Embedded JSON text.
+    pub json: &'static str,
+}
+
+/// All generated packs embedded for offline GUI testing on every platform.
+pub const EMBEDDED_PACKS: &[EmbeddedPack] = &[
+    EmbeddedPack {
+        key: "usgs-phreeqc-3.8.6-17100-phreeqc-dat",
+        label: "USGS PHREEQC 3.8.6-17100 — phreeqc.dat",
+        json: include_str!(
+            "../../../data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json"
+        ),
+    },
+    EmbeddedPack {
+        key: "usgs-phreeqc-3.8.6-17100-wateq4f-dat",
+        label: "USGS PHREEQC 3.8.6-17100 — wateq4f.dat",
+        json: include_str!(
+            "../../../data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json"
+        ),
+    },
+    EmbeddedPack {
+        key: "usgs-phreeqc-3.8.6-17100-pitzer-dat",
+        label: "USGS PHREEQC 3.8.6-17100 — pitzer.dat",
+        json: include_str!("../../../data/generated/usgs-phreeqc-3.8.6-17100-pitzer-dat/pack.json"),
+    },
+    EmbeddedPack {
+        key: "nasa-cea-v3.3.4-thermo-inp",
+        label: "NASA CEA v3.3.4 — thermo.inp",
+        json: include_str!("../../../data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json"),
+    },
+    EmbeddedPack {
+        key: "nasa-cea-v3.3.4-trans-inp",
+        label: "NASA CEA v3.3.4 — trans.inp",
+        json: include_str!("../../../data/generated/nasa-cea-v3.3.4-trans-inp/pack.json"),
+    },
+    EmbeddedPack {
+        key: IAEA_PACK_KEY,
+        label: "IAEA LiveChart — ground_states (2023-10-18)",
+        json: include_str!(
+            "../../../data/generated/iaea-livechart-ground-states-2023-10-18/pack.json"
+        ),
+    },
+];
+
+/// Find an embedded pack by key.
+#[must_use]
+pub fn embedded_pack(key: &str) -> Option<&'static EmbeddedPack> {
+    EMBEDDED_PACKS.iter().find(|pack| pack.key == key)
+}
+
+/// Load and validate an embedded pack.
+pub fn load_embedded_pack(pack: &EmbeddedPack) -> Result<DataPack, String> {
+    sim_data::load_json(pack.json).map_err(|error| format!("{error}"))
+}
+
+/// Short kind label for a source model record.
+#[must_use]
+pub fn kind_label(record: &SourceModelRecord) -> &'static str {
+    match record {
+        SourceModelRecord::PhreeqcMasterSpecies { .. } => "phreeqc_master_species",
+        SourceModelRecord::PhreeqcSpecies { .. } => "phreeqc_species",
+        SourceModelRecord::PhreeqcPhase { .. } => "phreeqc_phase",
+        SourceModelRecord::PhreeqcGasBinaryParameter { .. } => "phreeqc_gas_binary_parameter",
+        SourceModelRecord::PhreeqcPitzerParameter { .. } => "phreeqc_pitzer_parameter",
+        SourceModelRecord::PhreeqcMeanGamma { .. } => "phreeqc_mean_gamma",
+        SourceModelRecord::PhreeqcRateProgram { .. } => "phreeqc_rate_program",
+        SourceModelRecord::NasaThermoHeader { .. } => "nasa_thermo_header",
+        SourceModelRecord::NasaThermoSpecies { .. } => "nasa_thermo_species",
+        SourceModelRecord::NasaTransportSpecies { .. } => "nasa_transport_species",
+        SourceModelRecord::IaeaGroundState { .. } => "iaea_ground_state",
+    }
+}
+
+/// Human-readable title and detail for one source model record.
+#[must_use]
+pub fn record_summary(record: &SourceModelRecord) -> (String, String) {
+    match record {
+        SourceModelRecord::PhreeqcMasterSpecies {
+            section,
+            element,
+            species,
+            ..
+        } => (
+            format!("{element} -> {species}"),
+            format!("master species ({section:?})"),
+        ),
+        SourceModelRecord::PhreeqcSpecies {
+            section,
+            reaction,
+            options,
+            source_line,
+            ..
+        } => (
+            reaction.clone(),
+            format!(
+                "{section:?} species, {} options, line {source_line}",
+                options.len()
+            ),
+        ),
+        SourceModelRecord::PhreeqcPhase {
+            name,
+            reaction,
+            options,
+            source_line,
+            ..
+        } => (
+            name.clone(),
+            format!(
+                "{reaction} | {} options | line {source_line}",
+                options.len()
+            ),
+        ),
+        SourceModelRecord::PhreeqcGasBinaryParameter {
+            gas_a,
+            gas_b,
+            value,
+            source_line,
+            ..
+        } => (
+            format!("{gas_a} + {gas_b}"),
+            format!("binary parameter {value} | line {source_line}"),
+        ),
+        SourceModelRecord::PhreeqcPitzerParameter {
+            parameter,
+            components,
+            values,
+            source_line,
+            ..
+        } => (
+            format!("{parameter} {}", components.join(" ")),
+            format!("{} values | line {source_line}", values.len()),
+        ),
+        SourceModelRecord::PhreeqcMeanGamma {
+            name,
+            components,
+            source_line,
+            ..
+        } => (
+            name.clone(),
+            format!("{} species pairs | line {source_line}", components.len()),
+        ),
+        SourceModelRecord::PhreeqcRateProgram {
+            name,
+            script_lines,
+            source_line,
+            ..
+        } => (
+            name.clone(),
+            format!("{} script lines | line {source_line}", script_lines.len()),
+        ),
+        SourceModelRecord::NasaThermoHeader {
+            global_temperatures_k,
+            date,
+            source_line,
+            ..
+        } => (
+            "thermo.inp header".to_owned(),
+            format!(
+                "breakpoints {:?} K | date {date} | line {source_line}",
+                global_temperatures_k
+            ),
+        ),
+        SourceModelRecord::NasaThermoSpecies {
+            name,
+            reference_text,
+            phase_code,
+            molecular_weight_g_per_mol,
+            interval_count,
+            source_line,
+            ..
+        } => (
+            name.clone(),
+            format!(
+                "phase_code={phase_code} M={molecular_weight_g_per_mol} g/mol, {interval_count} intervals | {reference_text} | line {source_line}"
+            ),
+        ),
+        SourceModelRecord::NasaTransportSpecies {
+            name,
+            secondary_name,
+            reference,
+            viscosity_interval_count,
+            conductivity_interval_count,
+            source_line,
+            ..
+        } => (
+            match secondary_name {
+                Some(second) => format!("{name} + {second}"),
+                None => name.clone(),
+            },
+            format!(
+                "V/{viscosity_interval_count} C/{conductivity_interval_count} | {reference} | line {source_line}"
+            ),
+        ),
+        SourceModelRecord::IaeaGroundState {
+            z,
+            n,
+            mass_number,
+            symbol,
+            half_life_text,
+            half_life_unit,
+            stable,
+            decay_modes,
+            source_line,
+            ..
+        } => {
+            let half_life = match half_life_text {
+                Some(text) => format!("{text} {}", half_life_unit.as_deref().unwrap_or("")),
+                None if *stable => "STABLE".to_owned(),
+                None => "half-life not given".to_owned(),
+            };
+            let modes = decay_modes
+                .iter()
+                .map(|mode| match mode.branch_percent {
+                    Some(percent) => format!("{} {percent}%", mode.mode),
+                    None => mode.mode.clone(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            (
+                format!("{symbol}-{mass_number} (Z={z}, N={n})"),
+                format!("{half_life} | modes: {modes} | line {source_line}"),
+            )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn all_embedded_packs_load_and_validate() {
+        for pack in EMBEDDED_PACKS {
+            let loaded = load_embedded_pack(pack).unwrap_or_else(|error| {
+                panic!("embedded pack {} failed to load: {error}", pack.key)
+            });
+            assert_eq!(loaded.pack.id, pack.key);
+            assert!(!loaded.source_models.is_empty());
+        }
+    }
+}

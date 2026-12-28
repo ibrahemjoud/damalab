@@ -12,3 +12,5 @@ workspace = true
 
 [dependencies]
 egui = { workspace = true }
+sim-core = { workspace = true }
+sim-data = { workspace = true }
