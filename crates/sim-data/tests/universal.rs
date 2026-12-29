@@ -638,10 +638,69 @@ fn copper_wateq4f_models_converge_and_close_balances_with_and_without_frozen_red
                         "{context} present phase {} has SI {si}",
                         phase.name
                     );
+                    if phase.name.to_ascii_lowercase().contains("tenorite") {
+                        assert!(
+                            solution.warnings.iter().any(|warning| {
+                                warning.contains("kinetic-selection note")
+                                    && warning.contains("Tenorite")
+                                    && warning.contains("Cu(OH)2")
+                            }),
+                            "{context} missing Tenorite kinetic note: {:?}",
+                            solution.warnings
+                        );
+                    }
                 }
             }
         }
     }
+}
+
+#[test]
+fn hematite_equilibrium_reports_kinetic_selection_note() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-wateq4f.json");
+    let built = build_model_from_catalog(
+        &catalog,
+        &["H", "O", "Fe", "Na", "Cl"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>(),
+        &ModelBuildOptions {
+            activity_model_override: Some("davies".to_owned()),
+            ..ModelBuildOptions::default()
+        },
+    )
+    .unwrap();
+    let prepared = prepare_equilibrium_pack(&built.pack).unwrap();
+    let input = sim_data::build_aqueous_input_for_pack(
+        &built.pack,
+        298.15,
+        100_000.0,
+        1.0,
+        &[("FeCl3".to_owned(), 0.01), ("NaOH".to_owned(), 0.03)],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap();
+    let solution = solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input).unwrap();
+    assert!(
+        solution
+            .phases
+            .iter()
+            .any(|phase| phase.final_amount_mol > 1.0e-12
+                && phase.name.to_ascii_lowercase().contains("hematite")),
+        "expected Hematite precipitate: {:?}",
+        solution.phases
+    );
+    assert!(
+        solution.warnings.iter().any(|warning| {
+            warning.contains("kinetic-selection note")
+                && warning.contains("Hematite")
+                && warning.contains("ferrihydrite")
+        }),
+        "missing Hematite kinetic note: {:?}",
+        solution.warnings
+    );
 }
 
 #[test]

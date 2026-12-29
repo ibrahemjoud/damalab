@@ -73,3 +73,15 @@ Outside-validity check: 0.6 mol HCl (ionic strength above the 0.5 mol/kg
 Davies warning threshold) reports `estimated` (previously `unknown`).
 Synthetic fixtures (source origin `synthetic_fixture`) still report `unknown`
 because they have no evaluated source basis.
+
+### Ionic-strength boundary examples (M3 pack, NaCl additions)
+
+The solver compares ionic strength to the activity warning threshold with a
+`1e-6 mol/kg` numerical tolerance so nominal boundary solutions are not
+downgraded by tiny water autoionization contributions (`H+`/`OH-`).
+
+| Nominal NaCl (mol/kg) | Computed ionic strength (mol/kg) | Warning emitted | Accuracy label |
+| ---: | ---: | --- | --- |
+| 0.45 | 4.500001e-1 | no | `calculated` |
+| 0.50 | 5.000001e-1 | no | `calculated` |
+| 0.60 | 6.000001e-1 | yes | `estimated` |

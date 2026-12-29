@@ -239,6 +239,41 @@ accuracy is now evaluated separately:
 No uncertainty propagation through the nonlinear equilibrium solve is
 implemented; no uncertainty was invented from source standard deviations.
 
+### Neutralization heat source derivation (`-56.35` vs literature `-55.8` kJ/mol)
+
+`phreeqc.dat` line 212 defines water autoprotolysis with analytical log K
+coefficients:
+
+`H2O = OH- + H+`
+`-analytic 293.29227 0.1360833 -10576.913 -123.73158 0 -6.996455e-5`
+
+At `T = 298.15 K`:
+
+`d(log10 K)/dT = A2 - A3/T^2 + A4/(T ln 10) - 2 A5/T^3 + 2 A6 T`
+`= 0.1360833 - (-10576.913)/298.15^2 + (-123.73158)/(298.15 ln 10) + 2(-6.996455e-5)(298.15)`
+`= 0.033116407471643954 K^-1`
+
+`Delta H = R T^2 ln(10) d(log10 K)/dT = 56,358.927339 J/mol`
+(`+56.358927 kJ/mol` for `H2O = H+ + OH-`).
+
+The reverse neutralization `H+ + OH- = H2O` is therefore
+`-56.358927 kJ/mol` at standard state. For `0.001 mol NaOH + 0.001 mol HCl`
+in 1 kg water, finite-concentration speciation/association changes the
+reported value slightly to `-56.353051 J` (`-56.353051 kJ/mol equivalent`),
+the value DamaLab reports.
+
+The approved `wateq4f.dat` reaction line 676 / `-delta_h` line 678 instead
+gives an explicit `-delta_h 13.362 kcal/mol` for water autoprotolysis:
+`13.362 * 4.184 = 55.906608 kJ/mol` endothermic, i.e. `-55.9066 kJ/mol`
+neutralization. The commonly quoted literature neutralization enthalpy
+around `-55.8 kJ/mol` is close to this explicit `wateq4f.dat` value. The
+difference from DamaLab's `-56.35 kJ/mol` is therefore primarily the
+PHREEQC analytical-expression derivative (`56.3589 kJ/mol`) versus the
+explicit `delta_h`/literature value (`~55.9/55.8 kJ/mol`), not an arithmetic
+error or activity-model artifact. DamaLab uses `phreeqc.dat` line 212 for
+M3/M4/M6 water autoprotolysis consistently and does not silently replace it
+with the alternate `wateq4f.dat` value.
+
 ## 5. Validity range and known gaps
 
 Enabled and verified:

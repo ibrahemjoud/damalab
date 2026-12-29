@@ -959,6 +959,28 @@ mod tests {
         )
         .unwrap();
         assert_eq!(high_acid.accuracy, CoreAccuracyLabel::Estimated);
+        for (mol, expected) in [
+            (0.45, CoreAccuracyLabel::Calculated),
+            (0.5, CoreAccuracyLabel::Calculated),
+            (0.6, CoreAccuracyLabel::Estimated),
+        ] {
+            let solution = run_equilibrium_scenario(
+                &EquilibriumScenario {
+                    additions: vec![ReagentAddition {
+                        formula: "NaCl".to_owned(),
+                        amount_mol: mol,
+                    }],
+                    ..neutral.clone()
+                },
+                &pack,
+            )
+            .unwrap();
+            assert_eq!(
+                solution.accuracy, expected,
+                "NaCl {mol} mol/kg: I = {}",
+                solution.ionic_strength_mol_per_kg
+            );
+        }
         assert_eq!(
             solution.excluded_species,
             vec!["CH3COOH".to_owned(), "CH3COO-".to_owned()]

@@ -139,6 +139,56 @@ divided by four. Nitrogen, sulfur and carbon redox couples are explicitly
 disabled in the curated pack with visible notes and are not included in the
 solver.
 
+## Fe/O2 ion-specific Debye-Huckel (`-gamma`) sensitivity
+
+The PHREEQC manual states that species with `-gamma a b` use the WATEQ
+Debye-Huckel equation
+`log10 gamma = -A z^2 sqrt(I)/(1 + B a sqrt(I)) + b I`; species without
+`-gamma` use Davies, and neutral species default to `log10 gamma = 0.1 I`.
+
+The approved `phreeqc.dat` specifies `-gamma` values for Fe species:
+
+| Species | `-gamma a b` source values |
+| --- | --- |
+| Fe+3 | `9 0` (line 523; applies to Fe+3 from reaction `Fe+2 = Fe+3 + e-` line 520) |
+| Fe+2 | `6 0` (line 124) |
+| FeOH+2, FeOH+, Fe(OH)3-, FeCl+2, FeCl2+ | `5 0` (lines 527, 492, 496, 551, 554) |
+| Fe(OH)2+, Fe(OH)4- | `5.4 0` (lines 531, 538) |
+| H+ | `9 0` (line 68) |
+| OH- | `3.5 0` (line 214) |
+| Cl- | `3.5 0.015` and alternate `3.63 0.017` (lines 139-140) |
+
+Species without `-gamma` (for example Fe(OH)3 neutral, FeCl+,
+Fe2(OH)2+4, Fe3(OH)4+5) use Davies charged / `0.1 I` neutral defaults in
+PHREEQC. At the Fe/O2 scenario ionic strength `I = 0.0027185 mol/kg`, the
+WATEQ/Davies gamma ratio relative to all-Davies is:
+
+- Fe+3: `0.621184` vs `0.597560` (`+3.95 %`, `+0.01684` log units)
+- Fe+2: `0.801347` vs `0.795452` (`+0.74 %`)
+- FeOH+2: `0.798555` vs `0.795452` (`+0.39 %`)
+- Fe(OH)2+: `0.945647` vs `0.944395` (`+0.13 %`)
+- H+: `0.948472` vs `0.944395` (`+0.43 %`)
+- OH-: `0.944028` vs `0.944395` (`-0.04 %`)
+
+A diagnostic solve using a custom PHREEQC-compatible WATEQ/Davies activity
+model (`A = 0.5085`, `B = 0.3281`, neutral `0.1 I`) gives:
+
+| Output | DamaLab all-Davies | WATEQ/Davies diagnostic | PHREEQC reference |
+| --- | ---: | ---: | ---: |
+| pH | 3.452177 | 3.449634 | 3.449926 |
+| O2(g) mol | 5.710099e-4 | 5.710952e-4 | 5.712117e-4 |
+| O2(aq) mol/kg | 1.789935e-4 | 1.789082e-4 | 1.789028e-4 |
+| Fe+3 mol/kg | 3.792494e-5 | 3.691961e-5 | 3.691626e-5 |
+| FeOH+2 mol/kg | 5.209735e-4 | 5.221271e-4 | 5.220653e-4 |
+| Fe(OH)2+ mol/kg | 4.115379e-4 | 4.111081e-4 | 4.111341e-4 |
+
+Thus using PHREEQC's ion-specific Fe/H/Cl `-gamma` terms explains most of the
+residual: Fe+3 moves from 2.73 % high to 0.009 % high, pH from +0.00225 to
+-0.00029, and the other Fe species move within ~0.01 %. The production solver
+retains the declared Davies activity model; the WATEQ/Davies diagnostic above
+was run with a temporary custom activity implementation to quantify the
+effect and was not committed as a production activity model.
+
 ## CO2 heat reference (`co2_heat.pqi`, `co2_heat.tsv`)
 
 - Database: `phreeqc.dat` (SHA-256

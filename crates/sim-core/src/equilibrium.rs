@@ -3677,7 +3677,7 @@ fn finalize_solution(
     let mut accuracy = model.result_accuracy_basis.weakest(activity.accuracy());
     let mut warnings = Vec::new();
     if let Some(threshold) = activity.ionic_strength_warning_threshold()
-        && state.ionic_strength > threshold
+        && state.ionic_strength > threshold + 1.0e-6
     {
         warnings.push(format!(
             "ionic strength {:.6} mol/kg exceeds the {} model warning threshold {:.6} mol/kg; results are outside the model's intended validity range",
@@ -3700,6 +3700,7 @@ fn finalize_solution(
         &phase_results,
         gas_phase.as_ref(),
     ));
+    warnings.extend(kinetic_selection_notes(&phase_results));
     if let Some(result) = &mut heat {
         // Owner-approved M4 heat scope: every heat figure is labelled
         // Estimated (approximate heat model: constant reaction enthalpy,
@@ -3869,6 +3870,28 @@ fn oxidation_state_warnings(
         ));
     }
     warnings
+}
+
+fn kinetic_selection_notes(phase_results: &[PhaseResult]) -> Vec<String> {
+    let present = |needle: &str| {
+        phase_results.iter().any(|phase| {
+            phase.final_amount_mol > PHASE_ABSENCE_TOLERANCE_MOL
+                && (phase.name.to_ascii_lowercase().contains(needle)
+                    || phase.id.to_ascii_lowercase().contains(needle))
+        })
+    };
+    let mut notes = Vec::new();
+    if present("tenorite") {
+        notes.push(
+            "kinetic-selection note: equilibrium solid is Tenorite (CuO); Cu(OH)2 is often kinetically favoured at low temperature, but this equilibrium calculation does not model precipitation kinetics or phase-selection barriers (timing Unknown)".to_owned(),
+        );
+    }
+    if present("hematite") {
+        notes.push(
+            "kinetic-selection note: equilibrium solid is Hematite (Fe2O3); ferrihydrite/amorphous Fe(OH)3(a) is often kinetically favoured at low temperature, but this equilibrium calculation does not model precipitation kinetics or phase-selection barriers (timing Unknown)".to_owned(),
+        );
+    }
+    notes
 }
 
 fn vector_norm(vector: &[f64]) -> f64 {
