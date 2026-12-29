@@ -514,6 +514,44 @@ fn frozen_redox_fecl3_naoh_refuses_silent_oxidation_state_change() {
 }
 
 #[test]
+fn frozen_redox_ca_c_model_omits_trace_o2() {
+    for catalog_path in [
+        "data/generated/catalogs/catalog-wateq4f.json",
+        "data/generated/catalogs/catalog-phreeqc.json",
+    ] {
+        let catalog = load_catalog(catalog_path);
+        let built = build_model_from_catalog(
+            &catalog,
+            &["H", "O", "Ca", "C"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            &ModelBuildOptions {
+                redox_policy: RedoxPolicy::FrozenRedox,
+                ..ModelBuildOptions::default()
+            },
+        )
+        .unwrap();
+        assert!(
+            !built
+                .pack
+                .species
+                .iter()
+                .any(|species| species.id == "O2" || species.formula == "O2"),
+            "{catalog_path}: isolated O2(aq) must be omitted from frozen-redox Ca/C models"
+        );
+        let equilibrium = built.pack.equilibrium.as_ref().unwrap();
+        assert!(
+            equilibrium
+                .gases
+                .iter()
+                .all(|gas| gas.formula != "O2" && gas.id != "o2_gas"),
+            "{catalog_path}: O2 gas must be omitted from frozen-redox Ca/C models"
+        );
+    }
+}
+
+#[test]
 fn copper_wateq4f_models_converge_and_close_balances_with_and_without_frozen_redox() {
     let catalog = load_catalog("data/generated/catalogs/catalog-wateq4f.json");
     for redox_policy in [

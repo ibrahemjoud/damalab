@@ -1129,3 +1129,88 @@ fn nasa_catalog_and_gas_equilibrium_commands_work_offline() {
     assert!(report.contains("CO"));
     assert!(report.contains("timing: Unknown"));
 }
+
+#[test]
+fn equilibrium_command_reports_reagent_formula_neutralization_heat_with_source() {
+    let dir = TempDir::new("eq-naoh-hcl-heat");
+    let scenario = dir.path().join("neutral.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "NaOH"
+amount_mol = 0.001
+
+[[additions]]
+formula = "HCl"
+amount_mol = 0.001
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m3-aqueous-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("heat accuracy = estimated"), "{stdout}");
+    assert!(stdout.contains("enthalpy sources:"), "{stdout}");
+    assert!(stdout.contains("usgs-phreeqc-3.8.6-17100"), "{stdout}");
+    let delta_h = stdout
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("system delta H = "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or_else(|| panic!("delta H line missing:\n{stdout}"));
+    assert!(
+        (delta_h - (-56.353_051)).abs() < 0.2,
+        "neutralization delta H = {delta_h} J\n{stdout}"
+    );
+}
+
+#[test]
+fn equilibrium_command_prints_human_readable_phase_name_next_to_id() {
+    let dir = TempDir::new("eq-phase-name");
+    let scenario = dir.path().join("caco3.toml");
+    write_equilibrium_scenario(
+        &scenario,
+        r#"
+[[additions]]
+formula = "CaCl2"
+amount_mol = 0.001
+
+[[additions]]
+formula = "Na2CO3"
+amount_mol = 0.001
+"#,
+    );
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = cli()
+        .current_dir(&repo_root)
+        .arg("equilibrium")
+        .arg(&scenario)
+        .arg("--database")
+        .arg("data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout
+            .lines()
+            .any(|line| line.contains("calcite") && line.contains("Calcite")),
+        "Calcite name missing next to phase id:\n{stdout}"
+    );
+}

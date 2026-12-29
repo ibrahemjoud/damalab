@@ -1175,6 +1175,8 @@ pub struct HeatResult {
     /// Note explaining an unavailable temperature estimate or modelling
     /// restriction.
     pub note: Option<String>,
+    /// Provenance of the species/reaction enthalpies used for heat.
+    pub enthalpy_source_note: Option<String>,
 }
 
 /// Input state for one equilibrium calculation.
@@ -1199,6 +1201,14 @@ pub struct EquilibriumInput {
     /// element symbol. Used only for oxidation-state change warnings; solver
     /// equations use `added_elements_mol`.
     pub added_oxidation_state_amounts: BTreeMap<String, Vec<OxidationStateAmount>>,
+    /// Initial aqueous species decomposition of added reagent formulas
+    /// (species id -> moles) used to calculate reagent contribution to
+    /// reaction enthalpy. Empty when decomposition is unavailable.
+    pub initial_reagent_species_mol: BTreeMap<String, f64>,
+    /// Provenance note for initial reagent enthalpy mapping.
+    pub initial_reagent_source_note: Option<String>,
+    /// Explicit reason reagent enthalpy mapping is unavailable.
+    pub initial_reagent_heat_unavailable_reason: Option<String>,
     /// Heat-exchange mode requested for this calculation.
     pub heat_mode: HeatMode,
 }
@@ -1216,6 +1226,9 @@ impl EquilibriumInput {
             gas_volume_m3: 0.0,
             initial_gases_mol: BTreeMap::new(),
             added_oxidation_state_amounts: BTreeMap::new(),
+            initial_reagent_species_mol: BTreeMap::new(),
+            initial_reagent_source_note: None,
+            initial_reagent_heat_unavailable_reason: None,
             heat_mode: HeatMode::Isothermal,
         }
     }
@@ -3197,18 +3210,47 @@ fn compute_heat(
     phase_results: &[PhaseResult],
     gas_phase: Option<&GasPhaseResult>,
 ) -> Result<(Option<HeatResult>, Option<String>), EquilibriumError> {
-    if input
+    let has_added_elements = input
         .added_elements_mol
         .values()
-        .any(|amount| *amount > 0.0)
-    {
-        return Ok((
-            None,
-            Some(
-                "initial reagent additions are specified only as element totals; their initial species and enthalpies are not defined, so reaction heat is not calculated (use explicit initial solids/gases or solvent-only input)"
-                    .to_owned(),
-            ),
-        ));
+        .any(|amount| *amount > 0.0);
+    let mut initial_enthalpy_j = 0.0_f64;
+    if has_added_elements {
+        if let Some(reason) = &input.initial_reagent_heat_unavailable_reason {
+            return Ok((None, Some(reason.clone())));
+        }
+        if input.initial_reagent_species_mol.is_empty() {
+            return Ok((
+                None,
+                Some(
+                    "initial reagent additions are specified only as element totals; their initial species and enthalpies are not defined, so reaction heat is not calculated (use explicit initial solids/gases or solvent-only input)"
+                        .to_owned(),
+                ),
+            ));
+        }
+        for (species_id, amount_mol) in &input.initial_reagent_species_mol {
+            if *amount_mol <= 0.0 {
+                continue;
+            }
+            let Some(species) = model
+                .species
+                .iter()
+                .find(|species| species.id == *species_id)
+            else {
+                return Err(EquilibriumError::InvalidModel(format!(
+                    "initial reagent species `{species_id}` is absent from the equilibrium model"
+                )));
+            };
+            let Some(enthalpy) = species.standard_enthalpy_j_per_mol else {
+                return Ok((
+                    None,
+                    Some(format!(
+                        "standard enthalpy is unavailable for initial reagent species `{species_id}`; reaction heat is not calculated"
+                    )),
+                ));
+            };
+            initial_enthalpy_j += *amount_mol * enthalpy;
+        }
     }
     let mut final_species_enthalpy_j = 0.0_f64;
     for (local, &original_index) in system.active_species.iter().enumerate() {
@@ -3224,7 +3266,6 @@ fn compute_heat(
         };
         final_species_enthalpy_j += species_results[local].amount_mol * enthalpy;
     }
-    let mut initial_enthalpy_j = 0.0_f64;
     for (phase_id, amount) in &input.initial_solids_mol {
         if *amount <= 0.0 {
             continue;
@@ -3397,6 +3438,12 @@ fn compute_heat(
             estimated_final_temperature_k,
             accuracy: model.accuracy,
             note,
+            enthalpy_source_note: input.initial_reagent_source_note.clone().or_else(|| {
+                Some(
+                    "standard enthalpies derived from active data-pack species/phase/gas records"
+                        .to_owned(),
+                )
+            }),
         }),
         None,
     ))

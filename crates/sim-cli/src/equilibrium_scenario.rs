@@ -588,6 +588,9 @@ pub fn format_equilibrium_report(
             out,
             "  heat assumptions: constant reaction enthalpy and solvent-only heat capacity at 298.15 K; solute partial molar heat capacities not included; adiabatic/lossy estimates do not re-solve equilibrium at the shifted temperature"
         );
+        if let Some(source_note) = &heat.enthalpy_source_note {
+            let _ = writeln!(out, "  enthalpy sources: {source_note}");
+        }
     } else {
         let reason = solution
             .heat_unavailable_reason
@@ -600,8 +603,8 @@ pub fn format_equilibrium_report(
         let _ = writeln!(out, "solid phases:");
         let _ = writeln!(
             out,
-            "  {:<16} {:>12} {:>12} {:>12} {:>12}",
-            "id", "initial/mol", "final/mol", "change/mol", "SI"
+            "  {:<16} {:<24} {:>12} {:>12} {:>12} {:>12}",
+            "id", "name", "initial/mol", "final/mol", "change/mol", "SI"
         );
         for phase in &solution.phases {
             let si = phase
@@ -610,8 +613,13 @@ pub fn format_equilibrium_report(
                 .unwrap_or_else(|| "n/a".to_owned());
             let _ = writeln!(
                 out,
-                "  {:<16} {:>12.6e} {:>12.6e} {:>12.6e} {:>12}",
-                phase.id, phase.initial_amount_mol, phase.final_amount_mol, phase.change_mol, si
+                "  {:<16} {:<24} {:>12.6e} {:>12.6e} {:>12.6e} {:>12}",
+                phase.id,
+                phase.name,
+                phase.initial_amount_mol,
+                phase.final_amount_mol,
+                phase.change_mol,
+                si
             );
         }
     }

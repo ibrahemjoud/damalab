@@ -338,12 +338,13 @@ impl BenchSnapshot {
         };
         let assumptions = match &self.solution.heat {
             Some(heat) => format!(
-                "{} Heat mode {:?}; delta H = {:.6} J [{}]; heat capacity = {:?} J/K. Solute heat capacities are not included.",
+                "{} Heat mode {:?}; delta H = {:.6} J [{}]; heat capacity = {:?} J/K. Solute heat capacities are not included. Enthalpy sources: {}.",
                 self.assumptions_text(),
                 heat.mode,
                 heat.delta_h_j,
                 heat.accuracy.as_str(),
-                heat.heat_capacity_j_per_k
+                heat.heat_capacity_j_per_k,
+                heat.enthalpy_source_note.as_deref().unwrap_or("not stated")
             ),
             None => format!(
                 "{} Heat calculation unavailable: {}",
@@ -377,8 +378,9 @@ impl BenchSnapshot {
             method: "M4 reaction enthalpy + solvent heat capacity; isothermal/adiabatic estimate"
                 .to_owned(),
             assumptions: format!(
-                "{} Heat assumptions: constant reaction enthalpy and solvent-only heat capacity at 298.15 K; solute partial molar heat capacities are not included; adiabatic/lossy estimates do not re-solve equilibrium at the shifted temperature.",
-                self.assumptions_text()
+                "{} Heat assumptions: constant reaction enthalpy and solvent-only heat capacity at 298.15 K; solute partial molar heat capacities are not included; adiabatic/lossy estimates do not re-solve equilibrium at the shifted temperature. Enthalpy sources: {}.",
+                self.assumptions_text(),
+                heat.enthalpy_source_note.as_deref().unwrap_or("not stated")
             ),
             sources: self.source_text(),
             warnings: self.warnings_text(),
@@ -395,7 +397,8 @@ impl BenchSnapshot {
             .iter()
             .map(|phase| {
                 format!(
-                    "{}: {:.6e} mol (change {:+.6e}, SI {})",
+                    "{} [{}]: {:.6e} mol (change {:+.6e}, SI {})",
+                    phase.name,
                     phase.id,
                     phase.final_amount_mol,
                     phase.change_mol,
@@ -1117,7 +1120,7 @@ impl BenchState {
                     let phases = equilibrium
                         .phases
                         .iter()
-                        .map(|phase| phase.id.as_str())
+                        .map(|phase| format!("{} [{}]", phase.name, phase.id))
                         .collect::<Vec<_>>();
                     let gases = equilibrium
                         .gases
@@ -1853,8 +1856,8 @@ impl BenchState {
                     .iter()
                     .map(|phase| {
                         format!(
-                            "{}: initial {:.4e} → final {:.4e} mol (Δ {:+.4e}, SI {})",
-                            phase.name,
+                            "{} [{}]: initial {:.4e} → final {:.4e} mol (Δ {:+.4e}, SI {})",
+                            phase.name, phase.id,
                             phase.initial_amount_mol,
                             phase.final_amount_mol,
                             phase.change_mol,
@@ -1956,7 +1959,8 @@ impl BenchState {
         if !snapshot.solution.phases.is_empty() {
             for phase in &snapshot.solution.phases {
                 ui.small(format!(
-                    "Solid {}: initial {:.6e} mol, final {:.6e} mol, change {:+.6e} mol, SI {}",
+                    "Solid {} [{}]: initial {:.6e} mol, final {:.6e} mol, change {:+.6e} mol, SI {}",
+                    phase.name,
                     phase.id,
                     phase.initial_amount_mol,
                     phase.final_amount_mol,

@@ -845,11 +845,23 @@ derived, never hand-written.
   basis-species gauge (basis enthalpy = 0) from optional reaction enthalpies
   (`reaction_enthalpy` on logK records; `delta H_rxn = sum nu_i H_i`), then
   phase/gas enthalpies from dissolution reaction enthalpy
-  (`H_phase/gas = sum terms_i H_i - delta H_dissolution`). At equilibrium the
-  solver computes system `delta H = H_final - H_initial` only when initial
-  added reagent elements are absent (or initial solids/gases are explicit) and
-  all active species/phases/gases have complete sourced enthalpy data; else
-  heat is unavailable with an explicit reason. Heat-capacity estimates use
+  (`H_phase/gas = sum terms_i H_i - delta H_dissolution`). Neutral reagent
+  formulas whose composition has an exact neutral basis component or a
+  conservative charged-ion decomposition (for example NaOH -> Na+ + OH-,
+  HCl -> H+ + Cl-) are mapped to initial aqueous species for heat, using the
+  model's sourced reaction enthalpies (M3 now stores the PHREEQC-derived
+  water autoprotolysis and HCl analytical enthalpies). The solver computes
+  system `delta H = H_final - H_initial` only when all initial reagent/solid/
+  gas species and all active final species/phases/gases have complete sourced
+  enthalpy data; otherwise heat is unavailable with an explicit reason (for
+  example molecular CO2 additions that do not uniquely dissociate into the
+  available ions, or acetic acid whose species enthalpy is not sourced). Every
+  heat result reports an enthalpy source note and is labelled `estimated`.
+  For 0.001 mol NaOH + 0.001 mol HCl in 1 kg water the isothermal delta H is
+  -56.353 J (approximately -56 kJ/mol neutralization; weak-acid/base
+  association and equilibrium speciation account for the small difference
+  from the pure water-autoprotolysis enthalpy -56.3589 kJ/mol), with USGS
+  PHREEQC source attribution and `estimated` accuracy. Heat-capacity estimates use
   `solvent_moles * solvent_molar_heat_capacity`; adiabatic estimate is
   `T_ad = T - delta H / C`; lossy mode applies
   `T(t) = T_room + (T_ad - T_room) exp(-k t / C)` with user-supplied room

@@ -1521,7 +1521,22 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 228,
-        "note": "Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens."
+        "note": "Selected source -analytical_expression expression [0.334 -2.684e-3 1.015] from PHREEQC record; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens.",
+        "reaction_enthalpy": {
+          "value": -4587.17863,
+          "unit": "J/mol",
+          "uncertainty": {
+            "kind": "not_stated"
+          },
+          "temperature_range": {
+            "kind": "valid",
+            "min_k": 298.15,
+            "max_k": 298.15
+          },
+          "source": "usgs-phreeqc-3.8.6-17100",
+          "accuracy": "unknown",
+          "note": "Derived at 298.15 K from PHREEQC analytical log10 K expression on line 228 via delta H = R T^2 ln(10) d(log10 K)/dT for `H+ + Cl- = HCl`, reported at 1e-6 J/mol precision; source has no explicit -delta_h; source lacks per-record uncertainty."
+        }
       },
       {
         "reaction": "acetic_acid_dissociation",

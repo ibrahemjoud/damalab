@@ -289,11 +289,15 @@ local Android debug keystore; no release keystore is committed.
     enthalpy data, solvent-only heat capacity, isothermal/adiabatic/lossy
     modes). Every heat figure (delta H, heat released, modelled heat
     capacity, estimated final temperature, heat accuracy) is labelled
-    **Estimated** under the owner-approved M4 scope. Adiabatic/lossy
-    temperature estimates use a lumped Newton-cooling model with
-    user-supplied room temperature, coefficient and duration; they ignore
-    re-equilibration at the shifted temperature. Missing thermochemical data
-    returns heat unavailable with a reason, never a guessed value.
+    **Estimated** under the owner-approved M4 scope. Neutral strong-electrolyte
+    reagent formulas such as NaOH and HCl are mapped to initial aqueous
+    ions/basis species so sourced reaction enthalpies give reaction heat
+    (0.001 mol NaOH + 0.001 mol HCl gives -56.353 J with USGS PHREEQC source
+    attribution); formulas without a conservative decomposition or missing
+    species enthalpies return heat unavailable with an explicit reason, never
+    a guessed value. Adiabatic/lossy temperature estimates use a lumped
+    Newton-cooling model with user-supplied room temperature, coefficient and
+    duration; they ignore re-equilibration at the shifted temperature.
     Peng-Robinson nonideality, water vapour, kinetic rate laws, solute partial
     molar heat capacities, pressure dependence and temperatures beyond
     298.15 K remain out of scope.
@@ -354,9 +358,12 @@ local Android debug keystore; no release keystore is committed.
     heat figure is labelled Estimated.
     Adiabatic and lossy temperature estimates follow the documented
     constant-enthalpy/solvent-heat-capacity formulas, ignore re-equilibration,
-    and are checked against independent closure tests; additions specified
-    only as element totals report heat unavailable with a reason. Reference
-    decks and outputs are in `docs/reference/m4-phreeqc/`; tests are in
+    and are checked against independent closure tests; reagent formulas that
+    do not have a conservative initial-species decomposition report heat
+    unavailable with a reason. M3 now also stores PHREEQC-analytical-derived
+    water autoprotolysis and HCl association reaction enthalpies for
+    formula-reagent heat (M6/M3 NaOH + HCl check -56.353 J). Reference decks
+    and outputs are in `docs/reference/m4-phreeqc/`; tests are in
     `crates/sim-cli/tests/m4_reference.rs`.
   - **Tests:** `sim-data` covers M4 pack provenance/reproducibility, phase/
     gas/redox/heat fields and validation; `sim-cli` covers PHREEQC
@@ -560,8 +567,11 @@ local Android debug keystore; no release keystore is committed.
   - Frozen-redox models preserve input oxidation state: unrepresented states
     (for example FeCl3 Fe(+3) with a Fe(+2)-only frozen model) are refused with
     a clear error instead of being silently reduced, and isolated O2 is omitted
-    so it cannot be created from nothing. Active redox runs emit a visible
-    oxidation-state-change warning naming element, from/to state, and reason.
+    so it cannot be created from nothing. In particular Ca/C frozen-redox
+    models omit O2(aq) (the earlier ~6e-14 trace was an artifact of retaining
+    an isolated O2 basis species under frozen-redox filtering) and O2(g).
+    Active redox runs emit a visible oxidation-state-change warning naming
+    element, from/to state, and reason.
   - Tests cover catalog reproducibility, automatic fluorite model from
     elements, Pitzer NaCl activity coefficient ≈0.658 at 1 mol/kg, frozen-redox
     fallback and FeCl3/NaOH oxidation-state refusal, wateq4f Cu sulfate/chloride

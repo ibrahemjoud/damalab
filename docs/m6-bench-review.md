@@ -76,8 +76,10 @@
 - Concentration dosing computes moles = concentration × delivered volume and
   does not add delivered solvent volume to model water mass.
 - Heat figures are labelled `estimated`; heat is unavailable where complete
-  enthalpy data are missing (for example many Fe complexes/additions-only
-  initial states), with an explicit reason. Adiabatic estimates do not
+  enthalpy data are missing (for example many Fe complexes), with an explicit
+  reason. Neutral reagent formulas with a basis/charged-ion decomposition and
+  sourced reaction enthalpies (such as NaOH + HCl) compute reaction heat;
+  0.001 mol each gives -56.353 J in the M3/M6 packs. Adiabatic estimates do not
   re-equilibrate at the shifted temperature.
 - M5 kinetics has no approved production rate pack; no synthetic kinetic
   fixture is presented as a production lab experiment.

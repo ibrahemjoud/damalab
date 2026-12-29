@@ -230,6 +230,9 @@ pub fn build_aqueous_input_full(
         gas_volume_m3,
         initial_gases_mol,
         added_oxidation_state_amounts,
+        initial_reagent_species_mol: BTreeMap::new(),
+        initial_reagent_source_note: None,
+        initial_reagent_heat_unavailable_reason: None,
         heat_mode: sim_core::equilibrium::HeatMode::Isothermal,
     })
 }
@@ -470,6 +473,206 @@ fn addition_components_for_pack(
     Ok(parsed_map)
 }
 
+#[derive(Debug, Clone)]
+struct IonCandidate {
+    id: String,
+    composition: BTreeMap<String, u32>,
+    charge: i32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_ionic_decomposition(
+    index: usize,
+    remaining: &mut BTreeMap<String, u32>,
+    charge_sum: i32,
+    coefficient_sum: u32,
+    used: &mut BTreeMap<String, u32>,
+    candidates: &[IonCandidate],
+    best: &mut Option<(u32, BTreeMap<String, u32>)>,
+    calls: &mut u32,
+) {
+    if remaining.values().all(|count| *count == 0) {
+        if charge_sum == 0
+            && best
+                .as_ref()
+                .is_none_or(|(best_sum, _)| coefficient_sum > *best_sum)
+        {
+            *best = Some((coefficient_sum, used.clone()));
+        }
+        return;
+    }
+    if index >= candidates.len() {
+        return;
+    }
+    *calls += 1;
+    if *calls > 200_000 {
+        return;
+    }
+    let candidate = &candidates[index];
+    let Some(max_coefficient) = candidate
+        .composition
+        .iter()
+        .map(|(element, count)| {
+            remaining
+                .get(element)
+                .map_or(0, |available| available / count)
+        })
+        .min()
+    else {
+        return;
+    };
+    for coefficient in (0..=max_coefficient).rev() {
+        if coefficient > 0 {
+            for (element, count) in &candidate.composition {
+                if let Some(value) = remaining.get_mut(element) {
+                    *value -= coefficient * count;
+                }
+            }
+            *used.entry(candidate.id.clone()).or_insert(0) += coefficient;
+        }
+        search_ionic_decomposition(
+            index + 1,
+            remaining,
+            charge_sum + candidate.charge * i32::try_from(coefficient).unwrap_or(i32::MAX),
+            coefficient_sum + coefficient,
+            used,
+            candidates,
+            best,
+            calls,
+        );
+        if coefficient > 0 {
+            for (element, count) in &candidate.composition {
+                if let Some(value) = remaining.get_mut(element) {
+                    *value += coefficient * count;
+                }
+            }
+            let mut remove = false;
+            if let Some(entry) = used.get_mut(&candidate.id) {
+                *entry -= coefficient;
+                remove = *entry == 0;
+            }
+            if remove {
+                used.remove(&candidate.id);
+            }
+        }
+    }
+}
+
+fn decompose_reagent_formula(pack: &DataPack, formula: &Formula) -> Option<BTreeMap<String, f64>> {
+    let target = formula_component_map(formula);
+    if target.is_empty() {
+        return None;
+    }
+    if let Some(equilibrium) = &pack.equilibrium {
+        // Prefer an exact neutral basis component (for example CH3COOH).
+        for basis_id in &equilibrium.basis_species {
+            let Some(species) = pack.species.iter().find(|species| &species.id == basis_id) else {
+                continue;
+            };
+            if species.phase != Phase::Aqueous || species.charge != 0 {
+                continue;
+            }
+            let Ok(species_formula) = Formula::parse(&species.formula) else {
+                continue;
+            };
+            if formula_component_map(&species_formula) == target {
+                return Some(BTreeMap::from([(basis_id.clone(), 1.0)]));
+            }
+        }
+        // Otherwise find a conservative integer decomposition into charged
+        // aqueous ions, preferring maximal ionic dissociation.
+        let mut candidates = Vec::new();
+        for species in &pack.species {
+            if species.phase != Phase::Aqueous || species.charge == 0 {
+                continue;
+            }
+            let Ok(species_formula) = Formula::parse(&species.formula) else {
+                continue;
+            };
+            let composition = formula_component_map(&species_formula);
+            if composition.is_empty()
+                || composition.iter().any(|(element, count)| {
+                    target
+                        .get(element)
+                        .is_none_or(|available| count > available)
+                })
+            {
+                continue;
+            }
+            candidates.push(IonCandidate {
+                id: species.id.clone(),
+                composition,
+                charge: species.charge,
+            });
+        }
+        candidates.sort_by(|left, right| {
+            let left_atoms: u32 = left.composition.values().sum();
+            let right_atoms: u32 = right.composition.values().sum();
+            left_atoms
+                .cmp(&right_atoms)
+                .then_with(|| left.id.cmp(&right.id))
+        });
+        let mut remaining = target;
+        let mut used = BTreeMap::new();
+        let mut best = None;
+        let mut calls = 0u32;
+        search_ionic_decomposition(
+            0,
+            &mut remaining,
+            0,
+            0,
+            &mut used,
+            &candidates,
+            &mut best,
+            &mut calls,
+        );
+        if let Some((_, solution)) = best {
+            return Some(
+                solution
+                    .into_iter()
+                    .map(|(id, coefficient)| (id, f64::from(coefficient)))
+                    .collect(),
+            );
+        }
+    }
+    None
+}
+
+fn reagent_enthalpy_source_note(pack: &DataPack, mapping: &BTreeMap<String, f64>) -> String {
+    let mapped = mapping
+        .iter()
+        .map(|(species, amount)| format!("{species}={amount:.6e} mol"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let enthalpy_sources: BTreeSet<String> = pack
+        .equilibrium
+        .as_ref()
+        .into_iter()
+        .flat_map(|equilibrium| equilibrium.log_k_models.iter())
+        .filter_map(|record| {
+            record
+                .reaction_enthalpy
+                .as_ref()
+                .map(|enthalpy| enthalpy.source.clone())
+        })
+        .collect();
+    let source_text = pack
+        .sources
+        .iter()
+        .filter(|source| enthalpy_sources.contains(&source.id))
+        .map(|source| format!("{} [{}]", source.title, source.id))
+        .collect::<Vec<_>>();
+    format!(
+        "initial reagent species mapped from neutral formula decomposition ({mapped}); standard enthalpies derived from sourced reaction enthalpy records in pack {} from source(s): {}",
+        pack.pack.id,
+        if source_text.is_empty() {
+            "none declared".to_owned()
+        } else {
+            source_text.join("; ")
+        }
+    )
+}
+
 /// Convert neutral reagent additions, optional initial solids and an optional
 /// fixed-volume gas phase into a solver input, using the equilibrium pack's
 /// optional species-component overrides when a neutral reagent formula matches
@@ -488,6 +691,8 @@ pub fn build_aqueous_input_for_pack(
     let mut added_elements_mol: BTreeMap<String, f64> = BTreeMap::new();
     let mut added_oxidation_state_amounts: BTreeMap<String, Vec<OxidationStateAmount>> =
         BTreeMap::new();
+    let mut initial_reagent_species_mol: BTreeMap<String, f64> = BTreeMap::new();
+    let mut initial_reagent_heat_unavailable_reason: Option<String> = None;
     for (index, (formula_text, amount_mol)) in additions.iter().enumerate() {
         if !amount_mol.is_finite() || *amount_mol < 0.0 {
             return Err(format!(
@@ -510,7 +715,37 @@ pub fn build_aqueous_input_for_pack(
             *added_elements_mol.entry(component).or_insert(0.0) += contribution;
         }
         merge_formula_oxidation_states(&formula, *amount_mol, &mut added_oxidation_state_amounts);
+        if *amount_mol > 0.0 {
+            match decompose_reagent_formula(pack, &formula) {
+                Some(parts) => {
+                    for (species, coefficient) in parts {
+                        *initial_reagent_species_mol.entry(species).or_insert(0.0) +=
+                            coefficient * amount_mol;
+                    }
+                }
+                None => {
+                    if initial_reagent_heat_unavailable_reason.is_none() {
+                        initial_reagent_heat_unavailable_reason = Some(format!(
+                            "initial reagent additions cannot be mapped to initial aqueous species for heat: formula `{formula_text}` has no unique dissociated-ion/basis decomposition in this model; reaction heat is not calculated"
+                        ));
+                    }
+                }
+            }
+        }
     }
+    if initial_reagent_heat_unavailable_reason.is_some() {
+        initial_reagent_species_mol.clear();
+    }
+    let initial_reagent_source_note = if initial_reagent_heat_unavailable_reason.is_none()
+        && !initial_reagent_species_mol.is_empty()
+    {
+        Some(reagent_enthalpy_source_note(
+            pack,
+            &initial_reagent_species_mol,
+        ))
+    } else {
+        None
+    };
     let mut initial_solids_mol = BTreeMap::new();
     for (index, (phase, amount_mol)) in initial_solids.iter().enumerate() {
         if phase.trim().is_empty() {
@@ -544,6 +779,9 @@ pub fn build_aqueous_input_for_pack(
         gas_volume_m3,
         initial_gases_mol,
         added_oxidation_state_amounts,
+        initial_reagent_species_mol,
+        initial_reagent_source_note,
+        initial_reagent_heat_unavailable_reason,
         heat_mode: sim_core::equilibrium::HeatMode::Isothermal,
     })
 }
@@ -1185,6 +1423,20 @@ pub fn curate_m3_equilibrium_pack(
 
     let water_log_k = selected_log_k(water_options, "H2O = OH- + H+")?;
     let hcl_log_k = selected_log_k(hcl_options, "H+ + Cl- = HCl")?;
+    let water_reaction_enthalpy = phreeqc_reaction_enthalpy(
+        water_options,
+        "H2O = OH- + H+",
+        &phreeqc_source_id,
+        *water_line,
+        &water_log_k.model,
+    )?;
+    let hcl_reaction_enthalpy = phreeqc_reaction_enthalpy(
+        hcl_options,
+        "H+ + Cl- = HCl",
+        &phreeqc_source_id,
+        *hcl_line,
+        &hcl_log_k.model,
+    )?;
     let hcl_precedence_note = if hcl_options.iter().any(|option| option.name == "log_k") {
         "; source also lists -log_k, superseded by -analytical_expression per PHREEQC precedence"
     } else {
@@ -1391,7 +1643,7 @@ pub fn curate_m3_equilibrium_pack(
                 "{}; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens.",
                 water_log_k.note
             )),
-            reaction_enthalpy: None,
+            reaction_enthalpy: water_reaction_enthalpy,
         },
         EquilibriumLogKRecord {
             reaction: "hcl_association".to_owned(),
@@ -1408,7 +1660,7 @@ pub fn curate_m3_equilibrium_pack(
                 "{}{}; source does not state a per-reaction validity temperature range; only 298.15 K is validated in M3. Values are copied unchanged from the source tokens.",
                 hcl_log_k.note, hcl_precedence_note
             )),
-            reaction_enthalpy: None,
+            reaction_enthalpy: hcl_reaction_enthalpy,
         },
         EquilibriumLogKRecord {
             reaction: "acetic_acid_dissociation".to_owned(),

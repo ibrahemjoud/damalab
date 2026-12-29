@@ -13,8 +13,11 @@ Status: implementation complete for owner review; not committed.
    also selectable explicitly; frozen-redox models omit isolated O2 and refuse
    reagent formulas whose element oxidation state is not represented in the
    model (e.g. FeCl3 Fe(+3) in a Fe(+2)-only model) instead of silently
-   changing oxidation state. Active redox runs emit visible oxidation-state
-   change warnings with element, from/to states and reason.
+   changing oxidation state. The former ~6e-14 mol/kg O2(aq) trace in Ca/C
+   frozen-redox models came from retaining O2 as an isolated basis species
+   even after the O2/H2O redox reference was removed; it is now omitted from
+   frozen-redox Ca/C species and gas lists. Active redox runs emit visible
+   oxidation-state-change warnings with element, from/to states and reason.
 3. **Pitzer activity model implemented now** — from `pitzer.dat` parameter
    records; restricted to 298.15 K because the approved source does not state
    a validated temperature range; `Etheta` unsymmetric mixing is not implemented
