@@ -87,13 +87,18 @@ fn curated_m4_co2_gas_pack_is_valid_and_has_expected_provenance() {
     );
     assert!(matches!(gas.model, Log10KModelRecord::Analytical { .. }));
     let log10_k = gas.model.log10_k(298.15).unwrap();
+    // Source PHREEQC log10 K is defined for the 1 atm gas standard state;
+    // the curated pack converts it to DamaLab's 1 bar standard state.
+    let bar_log10_k = -1.468_166_248_870_655_5 - 1.01325_f64.log10();
     assert!(
-        (log10_k - (-1.468_166_248_870_655_5)).abs() < 1.0e-12,
+        (log10_k - bar_log10_k).abs() < 1.0e-12,
         "CO2(g) log10 K = {log10_k}"
     );
     let note = gas.note.as_deref().unwrap_or("");
     assert!(note.contains("Peng-Robinson"), "{note}");
     assert!(note.contains("not used"), "{note}");
+    assert!(note.contains("1 atm gas standard state"), "{note}");
+    assert!(note.contains("log10 K_bar"), "{note}");
 
     let source_ids: Vec<&str> = pack
         .sources

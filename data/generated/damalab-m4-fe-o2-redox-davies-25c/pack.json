@@ -1001,7 +1001,7 @@
         "model": {
           "kind": "analytical",
           "coefficients": [
-            -7.5001,
+            -7.505816612413731,
             0.0078981,
             0.0,
             0.0,
@@ -1019,7 +1019,7 @@
         "source": "usgs-phreeqc-3.8.6-17100",
         "accuracy": "unknown",
         "source_line": 1217,
-        "note": "PHREEQC phreeqc.dat phase `O2(g)` line 1217: O2(g) = O2(aq); Selected source -analytic expression [-7.5001 7.8981e-3 0 0 2.0027e5] from PHREEQC record. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+        "note": "PHREEQC phreeqc.dat phase `O2(g)` line 1217: O2(g) = O2(aq); Selected source -analytic expression [-7.5001 7.8981e-3 0 0 2.0027e5] from PHREEQC record. PHREEQC gas log K uses the 1 atm gas standard state (gas activity = partial pressure in atm); converted to DamaLab's 1 bar standard state by log10 K_bar = log10 K_atm - log10(1.01325); NASA CEA gas data use the 1 bar standard state directly. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
         "reaction_enthalpy": {
           "value": -12278.080688,
           "unit": "J/mol",

@@ -296,6 +296,18 @@ fn m4_co2_fixed_volume_gas_matches_phreeqc_reference() {
         co2_gas.final_amount_mol,
         PHREEQC_GAS_CO2_MOL
     );
+    // Tighter owner-requested gas-standard-state check (PHREEQC is atm-based;
+    // DamaLab converts the curated gas logK to the 1 bar standard state).
+    assert!(
+        gas_relative <= 0.002,
+        "CO2(g) {:.9e} mol vs PHREEQC {:.9e} mol (relative {gas_relative:.3e}, limit 0.2%)",
+        co2_gas.final_amount_mol,
+        PHREEQC_GAS_CO2_MOL
+    );
+    assert!(
+        (ph - PHREEQC_GAS_PH).abs() <= 0.003,
+        "CO2 gas pH {ph:.6} vs PHREEQC {PHREEQC_GAS_PH:.6} (limit 0.003)"
+    );
     let pressure_relative =
         (gas_phase.total_pressure_pa - PHREEQC_GAS_PRESSURE_PA).abs() / PHREEQC_GAS_PRESSURE_PA;
     assert!(
@@ -327,7 +339,7 @@ fn m4_co2_fixed_volume_gas_matches_phreeqc_reference() {
         .iter()
         .find(|item| item.id == "CO2(aq)")
         .unwrap();
-    let log10_k = -1.468_166_248_870_655_5;
+    let log10_k = -1.468_166_248_870_655_5 - 1.01325_f64.log10();
     let k = 10_f64.powf(log10_k);
     let quotient = dissolved_co2.activity / co2_gas.fugacity_bar;
     assert!(
@@ -463,6 +475,13 @@ fn m4_fe_o2_redox_matches_phreeqc_reference() {
         o2_gas.final_amount_mol,
         PHREEQC_REDOX_O2_GAS_MOL
     );
+    // Tighter owner-requested gas-standard-state checks.
+    assert!(
+        gas_relative <= 0.005,
+        "O2(g) {:.9e} mol vs PHREEQC {:.9e} mol (relative {gas_relative:.3e}, limit 0.5%)",
+        o2_gas.final_amount_mol,
+        PHREEQC_REDOX_O2_GAS_MOL
+    );
     let o2_aq = solution_species(&solution, "O2(aq)");
     let o2_aq_relative = (o2_aq.molality_mol_per_kg - PHREEQC_REDOX_O2_AQ_MOLALITY).abs()
         / PHREEQC_REDOX_O2_AQ_MOLALITY;
@@ -471,6 +490,16 @@ fn m4_fe_o2_redox_matches_phreeqc_reference() {
         "O2(aq) {:.9e} mol/kg vs PHREEQC {:.9e} mol/kg (relative {o2_aq_relative:.3e})",
         o2_aq.molality_mol_per_kg,
         PHREEQC_REDOX_O2_AQ_MOLALITY
+    );
+    assert!(
+        o2_aq_relative <= 0.005,
+        "O2(aq) {:.9e} mol/kg vs PHREEQC {:.9e} mol/kg (relative {o2_aq_relative:.3e}, limit 0.5%)",
+        o2_aq.molality_mol_per_kg,
+        PHREEQC_REDOX_O2_AQ_MOLALITY
+    );
+    assert!(
+        (ph - PHREEQC_REDOX_PH).abs() <= 0.003,
+        "Fe/O2 redox pH {ph:.6} vs PHREEQC {PHREEQC_REDOX_PH:.6} (limit 0.003)"
     );
     for (id, expected) in PHREEQC_REDOX_MAJOR_SPECIES {
         let actual = solution_species(&solution, id).molality_mol_per_kg;

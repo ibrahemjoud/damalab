@@ -29,6 +29,48 @@ use crate::validate::{validate_import_record, validate_pack};
 
 const THERMOCHEMICAL_CALORIE_J: f64 = 4.184;
 
+/// Exact conversion factor: 1 atm = 1.01325 bar.
+const ATM_TO_BAR: f64 = 1.01325;
+
+/// PHREEQC gas log K values use the 1 atm gas standard state (PHREEQC
+/// manual: gas activity is partial pressure in atm). DamaLab uses fugacity
+/// `f = p / (1 bar)`. For `a = K_atm f_atm = K_bar f_bar` and
+/// `f_bar = 1.01325 f_atm`, the conversion is
+/// `log10 K_bar = log10 K_atm - log10(1.01325)`.
+pub(crate) fn phreeqc_gas_log_k_to_bar(
+    model: &Log10KModelRecord,
+) -> Result<Log10KModelRecord, String> {
+    let shift = -ATM_TO_BAR.log10();
+    match model {
+        Log10KModelRecord::Constant { log10_k } => Ok(Log10KModelRecord::Constant {
+            log10_k: log10_k + shift,
+        }),
+        Log10KModelRecord::VanTHoff {
+            log10_k_298,
+            delta_h_j_per_mol,
+        } => Ok(Log10KModelRecord::VanTHoff {
+            log10_k_298: log10_k_298 + shift,
+            delta_h_j_per_mol: *delta_h_j_per_mol,
+        }),
+        Log10KModelRecord::Analytical { coefficients } => {
+            let mut converted = coefficients.clone();
+            let constant = converted.first_mut().ok_or_else(|| {
+                "PHREEQC analytical gas log K has no constant coefficient".to_owned()
+            })?;
+            *constant += shift;
+            Ok(Log10KModelRecord::Analytical {
+                coefficients: converted,
+            })
+        }
+        Log10KModelRecord::NasaPolynomial { .. } => Err(
+            "cannot apply PHREEQC atm-to-bar gas conversion to a NASA polynomial log K".to_owned(),
+        ),
+    }
+}
+
+/// Documentation string for PHREEQC gas log K standard-state conversion.
+pub(crate) const PHREEQC_GAS_STANDARD_STATE_NOTE: &str = "PHREEQC gas log K uses the 1 atm gas standard state (gas activity = partial pressure in atm); converted to DamaLab's 1 bar standard state by log10 K_bar = log10 K_atm - log10(1.01325); NASA CEA gas data use the 1 bar standard state directly.";
+
 /// Summary of one data source shown in equilibrium reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EquilibriumSourceSummary {
@@ -2103,6 +2145,7 @@ pub fn curate_m4_co2_gas_pack(
         _ => return Err("internal curation error: expected a PHREEQC phase record".to_owned()),
     };
     let gas_log_k = selected_log_k(gas_options, "CO2(g) = CO2(aq)")?;
+    let gas_model_bar = phreeqc_gas_log_k_to_bar(&gas_log_k.model)?;
     let gas_reaction_enthalpy = phreeqc_reaction_enthalpy(
         gas_options,
         "CO2(g) = CO2(aq)",
@@ -2116,7 +2159,7 @@ pub fn curate_m4_co2_gas_pack(
         formula: "CO2".to_owned(),
         lhs: Vec::new(),
         rhs: species_terms(&[("CO2(aq)", 1.0)]),
-        model: gas_log_k.model,
+        model: gas_model_bar,
         uncertainty: Uncertainty::NotStated,
         temperature_range: TemperatureRange::Valid {
             min_k: REFERENCE_TEMPERATURE_K,
@@ -2126,8 +2169,8 @@ pub fn curate_m4_co2_gas_pack(
         accuracy: AccuracyLabel::Unknown,
         source_line: Some(gas_line),
         note: Some(format!(
-            "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: CO2(g) = CO2(aq); {}. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
-            gas_log_k.note
+            "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: CO2(g) = CO2(aq); {}. {} Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+            gas_log_k.note, PHREEQC_GAS_STANDARD_STATE_NOTE
         )),
         reaction_enthalpy: gas_reaction_enthalpy,
     }];
@@ -2799,6 +2842,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         _ => return Err("internal curation error: expected a PHREEQC phase record".to_owned()),
     };
     let gas_log_k = selected_log_k(gas_options, "O2(g) = O2(aq)")?;
+    let gas_model_bar = phreeqc_gas_log_k_to_bar(&gas_log_k.model)?;
     let gas_reaction_enthalpy = phreeqc_reaction_enthalpy(
         gas_options,
         "O2(g) = O2(aq)",
@@ -2812,7 +2856,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         formula: "O2".to_owned(),
         lhs: Vec::new(),
         rhs: species_terms(&[("O2(aq)", 1.0)]),
-        model: gas_log_k.model,
+        model: gas_model_bar,
         uncertainty: Uncertainty::NotStated,
         temperature_range: TemperatureRange::Valid {
             min_k: REFERENCE_TEMPERATURE_K,
@@ -2822,8 +2866,8 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         accuracy: AccuracyLabel::Unknown,
         source_line: Some(gas_line),
         note: Some(format!(
-            "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: O2(g) = O2(aq); {}. Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
-            gas_log_k.note
+            "PHREEQC phreeqc.dat phase `{gas_name}` line {gas_line}: O2(g) = O2(aq); {}. {} Ideal gas f = p/(1 bar) in fixed-volume headspace; source Peng-Robinson parameters (t_c, p_c, omega) are not used; only 298.15 K validated.",
+            gas_log_k.note, PHREEQC_GAS_STANDARD_STATE_NOTE
         )),
         reaction_enthalpy: gas_reaction_enthalpy,
     }];

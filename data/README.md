@@ -52,14 +52,17 @@ with transformation records):
   PHREEQC `-delta_h` reaction enthalpies, water autoprotolysis enthalpy derived
   from the analytical logK, and solvent H2O(L) molar heat capacity from NASA CEA
   `thermo.inp` at 298.15 K (75.350557 J/(mol K), interval 273.15–373.15 K).
-  Ideal gas at f = p/(1 bar); no Peng-Robinson/water vapour; 298.15 K only.
+  Ideal gas at f = p/(1 bar); the PHREEQC atm-standard gas logK is converted
+  to 1 bar (`log10 K_bar = log10 K_atm - log10(1.01325)`) with the conversion
+  recorded in the gas note; no Peng-Robinson/water vapour; 298.15 K only.
   Reproducible via `damalab-cli curate m4-co2-gas <phreeqc-pack>
   <nasa-thermo-pack> <output>`.
 - `data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json` — curated M4
   redox model selecting `phreeqc.dat` water, O2(aq), O2(g), chloride and
   20 aqueous Fe(II)/Fe(III) hydrolysis/chloride species, plus the derived
   balanced reaction `4Fe+2 + O2(aq) + 4H+ = 4Fe+3 + 2H2O` (log10 K = 34.0
-  from lines 520 and 218). No electron species is introduced. Metadata marks
+  from lines 520 and 218), with O2(g) gas logK converted from PHREEQC's 1 atm
+  standard state to 1 bar. No electron species is introduced. Metadata marks
   Fe/O2 enabled (equilibrium only; timing Unknown) and nitrogen, sulfur and
   carbon couples disabled with visible notes. Reproducible via `damalab-cli
   curate m4-fe-o2-redox <phreeqc-pack> <output>`. Approved `wateq4f.dat` also

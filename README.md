@@ -313,13 +313,18 @@ local Android debug keystore; no release keystore is committed.
     enthalpies retained, water autoprotolysis enthalpy derived from the
     PHREEQC analytical logK expression, and solvent H2O(L) molar heat
     capacity evaluated from NASA CEA `thermo.inp` at 298.15 K
-    (75.350557 J/(mol K), NASA interval 273.15–373.15 K). **PHREEQC gas
-    check passes:** 0.01 mol CO2 with 1 L fixed headspace at 25 °C gives
-    DamaLab pH 4.3467, gas CO2 5.399760e-3 mol, dissolved C 4.600240e-3 mol
-    and total pressure 13385.77 Pa vs PHREEQC pH 4.3484, gas CO2
+    (75.350557 J/(mol K), NASA interval 273.15–373.15 K). PHREEQC gas logK
+    values are defined at the 1 atm standard state (PHREEQC manual:
+    `GAS_PHASE` pressure and CO2 Henry constant use atm); curated PHREEQC gas
+    records convert `log10 K_bar = log10 K_atm - log10(1.01325)` to DamaLab's
+    1 bar standard state, while NASA CEA gas data already use bar. **PHREEQC
+    gas check passes:** 0.01 mol CO2 with 1 L fixed headspace at 25 °C gives
+    DamaLab pH 4.3483, gas CO2 5.432352e-3 mol, dissolved C 4.567649e-3 mol
+    and total pressure 13466.57 Pa vs PHREEQC pH 4.3484, gas CO2
     5.435531e-3 mol, dissolved C 4.564469e-3 mol and 13464.91 Pa
-    (differences 0.0017 pH / 0.66% gas / 0.78% dissolved C / 0.59% pressure;
-    tolerances 0.01 pH / 2%).
+    (differences 0.00013 pH / 0.058% gas / 0.070% dissolved C / 0.012%
+    pressure; original tolerance 0.01 pH / 2%, tighter gas-standard-state
+    check 0.003 pH / 0.2% gas).
   - Curated Fe/O2 redox pack:
     `data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json`
     (`damalab-cli curate m4-fe-o2-redox` from approved `phreeqc.dat`):
@@ -333,19 +338,20 @@ local Android debug keystore; no release keystore is committed.
     couples with visible `DISABLED` notes (no sourced rate laws; the
     specification's N2/nitrate example is recorded). **PHREEQC redox check
     passes:** FeCl2 0.001 mol + Cl 0.002 mol with 0.1 L O2 headspace
-    (0.001 mol initial) gives DamaLab pH 3.4521, O2(g) 5.6921e-4 mol,
-    O2(aq) 1.807934e-4 mol/kg, Fe+3 3.7915e-5, FeOH+2 5.2097e-4,
-    Fe(OH)2+ 4.1157e-4 vs PHREEQC pH 3.4499, O2(g) 5.7121e-4 mol,
+    (0.001 mol initial) gives DamaLab pH 3.4522, O2(g) 5.710099e-4 mol,
+    O2(aq) 1.789935e-4 mol/kg, Fe+3 3.7925e-5, FeOH+2 5.2097e-4,
+    Fe(OH)2+ 4.1154e-4 vs PHREEQC pH 3.4499, O2(g) 5.7121e-4 mol,
     O2(aq) 1.78903e-4, Fe+3 3.6916e-5, FeOH+2 5.2207e-4,
-    Fe(OH)2+ 4.1113e-4 (tolerances 0.01 pH / 2% O2 / 5% major Fe species;
-    all observed differences <3%). O2 consumption also matches Fe(III)/4
-    stoichiometry to <0.1%.
+    Fe(OH)2+ 4.1113e-4 (original tolerances 0.01 pH / 2% O2 / 5% major Fe
+    species; tighter gas-standard-state check 0.003 pH / 0.5% O2, observed
+    O2 differences 0.035% gas / 0.051% aqueous, pH 0.0023). O2 consumption
+    also matches Fe(III)/4 stoichiometry to <0.1%.
   - **CO2 heat check passes:** for explicit initial CO2 gas (0.01 mol in
     1 L headspace, 1 kg water, 25 °C) DamaLab isothermal
-    `delta H = -91.5124 J` (heat released 91.5124 J) vs a PHREEQC 3.8.6-17100
-    reference enthalpy balance of `-90.8895 J` (0.69% difference; tolerance
-    2%; dominated by 1 bar vs 1 atm gas standard pressure and the gas/
-    aqueous split). Every reported heat figure is labelled Estimated.
+    `delta H = -90.8626 J` (heat released 90.8626 J) vs a PHREEQC 3.8.6-17100
+    reference enthalpy balance of `-90.8895 J` (0.030% difference; tolerance
+    2% after converting the PHREEQC gas logK from atm to bar). Every reported
+    heat figure is labelled Estimated.
     Adiabatic and lossy temperature estimates follow the documented
     constant-enthalpy/solvent-heat-capacity formulas, ignore re-equilibration,
     and are checked against independent closure tests; additions specified
@@ -369,7 +375,9 @@ local Android debug keystore; no release keystore is committed.
     unavailable; the previously completed decay items remain in `161d3e8`.
     M5 was subsequently started by the owner and is documented below.
   - Limits/open items: only 298.15 K / 1 bar; ideal gas at 1 bar standard
-    state (no Peng-Robinson/water vapour); Davies for all ions; equilibrium
+    state (PHREEQC-sourced gas logK converted from atm to bar; NASA CEA gas
+    data use bar natively; no Peng-Robinson/water vapour); Davies for all
+    ions; equilibrium
     only (timing Unknown, no kinetic rates); redox packs omit disabled N/S/C
     species; heat uses solvent water heat capacity only (solute partial molar
     heat capacities not included) and constant reaction enthalpy; adiabatic/

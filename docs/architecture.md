@@ -378,7 +378,10 @@ The optional `equilibrium` block is validated with the rest of the pack:
   `Cp = R sum c_i T^e_i` = 75.350557 J/(mol K). It validates the gas
   dissolution reaction as `gas + lhs = rhs` against its formula and charge,
   and documents that the ideal gas uses `f = p/(1 bar)` in a fixed-volume
-  headspace with no Peng-Robinson or water-vapour model. Source Peng-Robinson
+  headspace with no Peng-Robinson or water-vapour model. Because PHREEQC gas
+  logK values use the 1 atm standard state (PHREEQC manual), the curated gas
+  logK is converted by `log10 K_bar = log10 K_atm - log10(1.01325)`; NASA CEA
+  gas data use the 1 bar standard state directly. Source Peng-Robinson
   parameters remain in the raw/source-faithful data but are not used. The
   NASA source (Apache-2.0, thermo.inp hash retained) is included in the
   curated pack with a second transformation record.
@@ -803,9 +806,11 @@ derived, never hand-written.
   unknowns, gas mass action is `Σν ln a_i − ln f_g − ln10 log10K = 0` with
   `f_g = p/(1 bar)` and ideal gas `p_g = n_g R T / V`, gas elements enter
   element totals/balances, and gas Gibbs contributions and
-  `max_gas_equilibrium_log10_residual` are reported. No Peng-Robinson
-  nonideality, water vapour, pressure dependence, or kinetic rate law is
-  included.
+  `max_gas_equilibrium_log10_residual` are reported. Curated PHREEQC gas
+  records convert source logK from the 1 atm standard state to 1 bar
+  (`log10 K_bar = log10 K_atm - log10(1.01325)`); NASA CEA gas data already
+  use 1 bar. No Peng-Robinson nonideality, water vapour, pressure dependence,
+  or kinetic rate law is included.
 - M4 redox is expressed entirely by balanced reactions and conserved elements/
   charge (for example `4Fe+2 + O2(aq) + 4H+ = 4Fe+3 + 2H2O`); no separate
   electron species or fixed pe reservoir is introduced. Redox metadata marks
@@ -961,8 +966,9 @@ derived, never hand-written.
   assumption labelled `estimated`; water activity is ideal mole-fraction; the
   PHREEQC cross-check uses stock inorganic activity parameters rather than an
   identical Davies model; M4 precipitation/gas packs apply Davies rather than
-  source `-gamma` parameters (and gas packs use ideal gas at 1 bar, not
-  PHREEQC Peng-Robinson/1 atm); redox is equilibrium-only (no kinetic rates,
+  source `-gamma` parameters (gas packs use ideal gas at 1 bar with PHREEQC
+  gas logK converted from atm to bar, not PHREEQC Peng-Robinson fugacity);
+  redox is equilibrium-only (no kinetic rates,
   timing Unknown) and disabled N/S/C couples are not modelled; heat figures
   are labelled `estimated` and use solvent water heat capacity only (NASA CEA
   H2O(L) at 298.15 K; no solute partial molar heat capacities), constant

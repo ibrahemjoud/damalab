@@ -831,21 +831,21 @@ mode = "adiabatic"
     assert!(stdout.contains("heat:"), "{stdout}");
     assert!(stdout.contains("mode = adiabatic"), "{stdout}");
     assert!(
-        stdout.contains("system delta H = -91.512417 J (final - initial) [estimated]"),
+        stdout.contains("system delta H = -90.862613 J (final - initial) [estimated]"),
         "{stdout}"
     );
     assert!(
         stdout.contains(
-            "heat released at constant T = 91.512417 J (positive = exothermic) [estimated]"
+            "heat released at constant T = 90.862613 J (positive = exothermic) [estimated]"
         ),
         "{stdout}"
     );
     assert!(
-        stdout.contains("modelled heat capacity = 4182.420952 J/K [estimated]"),
+        stdout.contains("modelled heat capacity = 4182.420964 J/K [estimated]"),
         "{stdout}"
     );
     assert!(
-        stdout.contains("estimated final temperature = 298.171880 K [estimated]"),
+        stdout.contains("estimated final temperature = 298.171725 K [estimated]"),
         "{stdout}"
     );
     assert!(stdout.contains("heat accuracy = estimated"), "{stdout}");

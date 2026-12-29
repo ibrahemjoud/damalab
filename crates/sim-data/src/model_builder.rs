@@ -9,7 +9,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::catalog::{CatalogKind, CatalogReaction, CatalogSpecies, ThermoCatalog};
-use crate::equilibrium::prepare_equilibrium_pack;
+use crate::equilibrium::{
+    PHREEQC_GAS_STANDARD_STATE_NOTE, phreeqc_gas_log_k_to_bar, prepare_equilibrium_pack,
+};
 use crate::formula::normalize_element_symbol;
 use crate::schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumGasRecord, EquilibriumLogKRecord,
@@ -765,19 +767,27 @@ fn build_aqueous_model(
                 "{}_gas",
                 phase.formula.to_ascii_lowercase().replace(['(', ')'], "")
             );
+            let gas_model = phreeqc_gas_log_k_to_bar(&log_k.model)?;
+            let gas_note = format!(
+                "{} {}",
+                log_k.note.as_deref().unwrap_or(""),
+                PHREEQC_GAS_STANDARD_STATE_NOTE
+            )
+            .trim()
+            .to_owned();
             pack_gases.push(EquilibriumGasRecord {
                 id: gas_id,
                 name: phase.name.clone(),
                 formula: phase.formula.clone(),
                 lhs,
                 rhs,
-                model: log_k.model,
+                model: gas_model,
                 uncertainty: log_k.uncertainty,
                 temperature_range: log_k.temperature_range,
                 source: log_k.source,
                 accuracy: log_k.accuracy,
                 source_line: log_k.source_line,
-                note: log_k.note,
+                note: Some(gas_note),
                 reaction_enthalpy: phase.reaction_enthalpy.clone(),
             });
         } else {

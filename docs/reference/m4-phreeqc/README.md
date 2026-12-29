@@ -15,6 +15,16 @@ Reference inputs and selected outputs for the M4 precipitation and gas checks.
   activity, and an ideal gas with standard pressure 1 bar, whereas PHREEQC
   uses its database activity models, water-activity treatment, and
   Peng-Robinson gas fugacity at 1 atm standard pressure.
+- **Gas standard-state convention:** the PHREEQC 3 manual documents gas-phase
+  pressure in atm and states that the CO2 Henry's-law constant `10^-1.468`
+  has units of atm (partial pressure/fugacity in atm). PHREEQC-sourced gas
+  logK values therefore use the 1 atm standard state. DamaLab's solver uses
+  `f = p/(1 bar)`, so the curated PHREEQC gas records convert
+  `log10 K_bar = log10 K_atm - log10(1.01325) = log10 K_atm - 0.005717...`.
+  NASA CEA gas data already use the 1 bar standard state and are not
+  converted. Source-faithful PHREEQC packs keep the original atm-based logK
+  values; curated packs store the converted bar-based model and document the
+  conversion in each gas record note.
 
 ## AgCl precipitation (`agcl.pqi`, `agcl.tsv`)
 
@@ -69,13 +79,15 @@ equilibrated aqueous + gas state. Final values used by the test:
 
 DamaLab's curated M4 CO2 pack applies Davies activity to all ions, ideal
 mole-fraction water activity, and the ideal gas law at `p/(1 bar)` with
-fixed headspace volume. The 1 bar versus 1 atm gas standard pressure alone
-is a ~1.3 % effect on the gas/aqueous split, and PHREEQC's Peng-Robinson
-compressibility factor here is 0.999. The test therefore compares gas and
-dissolved CO2 amounts and total pressure within 2 % relative, and pH
-within 0.01 units. Observed DamaLab values for the same inputs are pH
-`4.3467`, gas CO2 `5.399760e-03` mol, dissolved C `4.600240e-03` mol,
-ionic strength `4.536163e-05` mol/kg, and total pressure `1.338577e+04` Pa.
+fixed headspace volume, after converting the PHREEQC atm-based gas logK to
+the bar standard state as described above. PHREEQC's Peng-Robinson
+compressibility factor here is 0.999. The original regression check compares
+gas and dissolved CO2 amounts and total pressure within 2 % relative and pH
+within 0.01 units; the gas-standard-state check additionally requires gas CO2
+within 0.2 % and pH within 0.003. Observed DamaLab values for the same inputs
+are pH `4.3483`, gas CO2 `5.432352e-03` mol, dissolved C
+`4.567649e-03` mol, ionic strength `4.519979e-05` mol/kg, and total pressure
+`1.346657e+04` Pa (gas difference `0.058 %`, pH difference `0.00013`).
 
 ## Fe/O2 redox equilibrium (`fe_o2_redox.pqi`, `fe_o2_redox.tsv`)
 
@@ -112,16 +124,20 @@ redox with O2(g) and produces the final state. Key values from
 
 DamaLab's curated Fe/O2 redox pack uses the same Fe/O2/H2O reaction derived
 from `phreeqc.dat` lines 520 and 218, Davies activity for all ions, and an
-ideal gas at `p/(1 bar)`. The test compares pH within 0.01, ionic strength
-within 2 %, gas and dissolved O2 within 2 %, and major Fe species within 5 %
-(observed differences: pH 0.0022, ionic strength 0.04 %, gas O2 0.35 %,
-O2(aq) 1.06 %, Fe+3 2.7 %, FeOH+2 0.21 %, Fe(OH)2+ 0.11 %). The differences
-come from PHREEQC's extended Debye-Huckel ion parameters and 1 atm gas
-standard pressure versus DamaLab's Davies model and 1 bar gas standard.
-The test also checks closed-system redox stoichiometry: O2 consumed equals
-Fe(III) formed divided by four. Nitrogen, sulfur and carbon redox couples
-are explicitly disabled in the curated pack with visible notes and are not
-included in the solver.
+ideal gas at `p/(1 bar)`, with the PHREEQC gas logK converted from 1 atm to
+1 bar. The original regression check compares pH within 0.01, ionic strength
+within 2 %, gas and dissolved O2 within 2 %, and major Fe species within 5 %;
+the gas-standard-state check additionally requires O2(g) and O2(aq) within
+0.5 % and pH within 0.003. Observed DamaLab values are pH `3.4522` (difference
+`0.0023`), ionic strength `2.719729e-03` mol/kg (`0.04 %`), O2(g)
+`5.710099e-04` mol (`0.035 %`), O2(aq) `1.789935e-04` mol/kg (`0.051 %`),
+Fe+3 `3.7925e-05` (`2.7 %`), FeOH+2 `5.2097e-04` (`0.21 %`) and Fe(OH)2+
+`4.1154e-04` (`0.11 %`). Remaining differences come from PHREEQC's extended
+Debye-Huckel ion parameters versus DamaLab's Davies model. The test also
+checks closed-system redox stoichiometry: O2 consumed equals Fe(III) formed
+divided by four. Nitrogen, sulfur and carbon redox couples are explicitly
+disabled in the curated pack with visible notes and are not included in the
+solver.
 
 ## CO2 heat reference (`co2_heat.pqi`, `co2_heat.tsv`)
 
@@ -158,9 +174,9 @@ expression (`+56.3589273386` kJ/mol). Only the solvent water heat capacity
 (75.3505574529 J/(mol K)) is evaluated from NASA CEA `thermo.inp` H2O(L) at
 298.15 K; solute partial molar heat capacities are not included. For the
 same 0.01 mol initial gas in 1 L at 25 C, DamaLab gives
-`delta H = -91.512416` J (0.69 % from the PHREEQC reference; the difference
-is dominated by 1 bar versus 1 atm gas standard pressure shifting the gas/
-aqueous split). The test tolerance is 2 % relative, and additionally checks
+`delta H = -90.862613` J (0.030 % from the PHREEQC reference after converting
+the PHREEQC gas logK from the 1 atm to the 1 bar standard state). The test
+tolerance is 2 % relative, and additionally checks
 adiabatic and heat-loss temperature estimates against the independent
 formula using the reported heat capacity. Every DamaLab heat figure is
 labelled **estimated** per owner-approved M4 scope; adiabatic/lossy estimates
