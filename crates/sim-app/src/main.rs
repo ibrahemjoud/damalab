@@ -8,7 +8,9 @@ fn main() -> eframe::Result {
     let native_options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 820.0])
-            .with_min_inner_size([640.0, 480.0]),
+            .with_min_inner_size([640.0, 480.0])
+            .with_app_id("org.damalab.app")
+            .with_icon(app::app_icon()),
         ..Default::default()
     };
     eframe::run_native(

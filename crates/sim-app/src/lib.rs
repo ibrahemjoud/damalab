@@ -16,6 +16,9 @@ mod app;
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     let options = eframe::NativeOptions {
         android_app: Some(app),
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_app_id("org.damalab.app")
+            .with_icon(app::app_icon()),
         ..Default::default()
     };
     if let Err(error) = eframe::run_native(

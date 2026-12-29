@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="DamaLab.png" width="128" height="128" alt="DamaLab icon" />
+</p>
+
 # DamaLab
 
 **Live web app (GitHub Pages):** <https://ibrahemjoud.github.io/damalab/>  
@@ -8,6 +12,10 @@ DamaLab is an open-source, offline chemistry lab simulator written in Rust with
 properties rather than storing reaction outcomes.
 
 Licence: **GPL-3.0-or-later** (see `LICENSE`).
+
+Project icon: source artwork is `DamaLab.svg` / `DamaLab.png`; web, desktop
+window, Windows executable, Android launcher, and social-preview assets are
+generated with `scripts/generate-icons.py`.
 
 This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,

@@ -25,6 +25,10 @@ eframe = { workspace = true }
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { workspace = true }
 
+[build-dependencies]
+# MIT; Windows-only build script embeds the DamaLab .exe icon resource.
+embed-resource = "=3.0.12"
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = [
@@ -37,9 +41,11 @@ web-sys = { workspace = true, features = [
 [package.metadata.android]
 package = "org.damalab.app"
 build_targets = ["aarch64-linux-android", "x86_64-linux-android"]
+resources = "res"
 
 [package.metadata.android.application]
 label = "DamaLab"
+icon = "@mipmap/ic_launcher"
 
 [package.metadata.android.sdk]
 min_sdk_version = 23
