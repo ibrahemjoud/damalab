@@ -803,9 +803,18 @@ derived, never hand-written.
 - Results report pH = `-log10(a_H+)`, ionic strength, water activity, species
   molality/coefficient/activity/moles, relative `G/(RT)` in the declared
   standard-state gauge, per-element/charge residuals, iterations, warnings,
-  and weakest-label accuracy. Ionic strength above the Davies threshold warns
-  and weakens accuracy to at most `Estimated`; PHREEQC-derived inputs remain
-  `Unknown`. M3 scope is aqueous acid/base only: no phases, gases, redox,
+  and result-level accuracy under the written policy in
+  [`accuracy-policy.md`](accuracy-policy.md). Raw source records keep their
+  upstream `accuracy` labels (PHREEQC/CHNOSZ raw records remain `unknown`
+  because the files omit per-record labels), while result accuracy is
+  `Calculated` when converged inside all declared ranges and at or below the
+  activity warning threshold using evaluated imported sources with checked
+  reference comparisons, `Estimated` when outside validity (for example
+  ionic strength above the Davies threshold) or when an input/model is
+  estimated, and `Unknown` only when no evaluated/accuracy-bearing source
+  basis exists (for example synthetic fixtures). Heat carries its own
+  separate `Estimated` label and does not downgrade the equilibrium result
+  label. M3 scope is aqueous acid/base only: no phases, gases, redox,
   pressure dependence, or heat. (M4 adds pure solids and ideal gases in
   separate curated packs; see below.)
 - M4 precipitation extends the same solver with pure solid phases. Aqueous
@@ -997,8 +1006,11 @@ derived, never hand-written.
   parameter has at least two coefficients; any single-value parameter forces
   298.15 K-only and an explicit range error elsewhere. `Etheta`
   unsymmetric-mixing remains unimplemented and is a separate follow-up.
-  PHREEQC- and CHNOSZ-derived inputs and all results carry `accuracy =
-  unknown`; the 0.5 mol/kg Davies warning threshold is a project-specification
+  PHREEQC- and CHNOSZ-derived raw records carry `accuracy = unknown`
+  (source files omit per-record labels); result-level labels follow
+  [`accuracy-policy.md`](accuracy-policy.md) (`calculated` inside declared
+  ranges and ionic-strength validity, `estimated` outside, `unknown` only for
+  unverified/synthetic source bases); the 0.5 mol/kg Davies warning threshold is a project-specification
   assumption labelled `estimated`; water activity is ideal mole-fraction; the
   PHREEQC cross-check uses stock inorganic activity parameters rather than an
   identical Davies model; M4 precipitation/gas packs apply Davies rather than

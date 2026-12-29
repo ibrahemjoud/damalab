@@ -2193,7 +2193,7 @@ mod tests {
         assert!((ph - 7.02).abs() < 0.05, "pH = {ph}");
         assert_eq!(
             snapshot.precipitate_inspector_entry().unwrap().accuracy,
-            "unknown"
+            "calculated"
         );
     }
 

@@ -946,6 +946,19 @@ mod tests {
         assert!(solution.residuals.converged);
         let ph = solution.ph.unwrap();
         assert!((ph - 7.0).abs() < 0.05, "neutralized pH = {ph}");
+        assert_eq!(solution.accuracy, CoreAccuracyLabel::Calculated);
+        let high_acid = run_equilibrium_scenario(
+            &EquilibriumScenario {
+                additions: vec![ReagentAddition {
+                    formula: "HCl".to_owned(),
+                    amount_mol: 0.6,
+                }],
+                ..neutral.clone()
+            },
+            &pack,
+        )
+        .unwrap();
+        assert_eq!(high_acid.accuracy, CoreAccuracyLabel::Estimated);
         assert_eq!(
             solution.excluded_species,
             vec!["CH3COOH".to_owned(), "CH3COO-".to_owned()]

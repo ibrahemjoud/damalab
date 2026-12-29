@@ -421,7 +421,7 @@ fn equilibrium_command_matches_pure_water_acceptance_check() {
     let ph = extract_ph_report(&stdout);
     assert!((ph - 7.00).abs() <= 0.02, "pure water pH = {ph}\n{stdout}");
     assert!(stdout.contains("converged = true"), "{stdout}");
-    assert!(stdout.contains("accuracy label: unknown"), "{stdout}");
+    assert!(stdout.contains("accuracy label: calculated"), "{stdout}");
     assert!(stdout.contains("USGS User Rights Notice"), "{stdout}");
     assert!(stdout.contains("excluded species"), "{stdout}");
 }

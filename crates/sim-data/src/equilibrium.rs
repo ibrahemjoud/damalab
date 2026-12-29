@@ -836,6 +836,27 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         })?;
 
     let mut model_accuracy = CoreAccuracyLabel::Measured;
+    let evaluated_source_basis = pack.pack.origin == Origin::Generated
+        && pack
+            .sources
+            .iter()
+            .any(|source| source.origin == Origin::Imported)
+        && pack
+            .sources
+            .iter()
+            .all(|source| source.origin != Origin::SyntheticFixture);
+    let result_label = |accuracy: AccuracyLabel, note: Option<&str>| -> CoreAccuracyLabel {
+        if accuracy == AccuracyLabel::Unknown && evaluated_source_basis {
+            if note.is_some_and(|text| text.to_ascii_lowercase().contains("estimated")) {
+                CoreAccuracyLabel::Estimated
+            } else {
+                CoreAccuracyLabel::Calculated
+            }
+        } else {
+            accuracy.to_core()
+        }
+    };
+    let mut result_accuracy_basis = CoreAccuracyLabel::Measured;
     let mut species = Vec::with_capacity(pack.species.len());
     for record in &pack.species {
         if record.phase != Phase::Aqueous {
@@ -919,6 +940,10 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         reaction_nets.push(terms.clone());
         let accuracy = log_k_record.accuracy.to_core();
         model_accuracy = model_accuracy.weakest(accuracy);
+        result_accuracy_basis = result_accuracy_basis.weakest(result_label(
+            log_k_record.accuracy,
+            log_k_record.note.as_deref(),
+        ));
         reactions.push(ReactionEquilibrium {
             id: reaction.id.clone(),
             terms,
@@ -973,6 +998,8 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             .collect();
         let accuracy = phase.accuracy.to_core();
         model_accuracy = model_accuracy.weakest(accuracy);
+        result_accuracy_basis =
+            result_accuracy_basis.weakest(result_label(phase.accuracy, phase.note.as_deref()));
         phases.push(SolidPhase {
             id: phase.id.clone(),
             name: phase.name.clone(),
@@ -1031,6 +1058,8 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             .collect();
         let accuracy = gas.accuracy.to_core();
         model_accuracy = model_accuracy.weakest(accuracy);
+        result_accuracy_basis =
+            result_accuracy_basis.weakest(result_label(gas.accuracy, gas.note.as_deref()));
         gases.push(GasSpecies {
             id: gas.id.clone(),
             name: gas.name.clone(),
@@ -1175,6 +1204,10 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         .filter(|value| value.is_finite());
 
     model_accuracy = model_accuracy.weakest(equilibrium.solvent_molar_mass.accuracy.to_core());
+    result_accuracy_basis = result_accuracy_basis.weakest(result_label(
+        equilibrium.solvent_molar_mass.accuracy,
+        equilibrium.solvent_molar_mass.note.as_deref(),
+    ));
     let solvent_molar_mass = equilibrium
         .solvent_molar_mass
         .unit
@@ -1189,6 +1222,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
             temperature_range,
             accuracy,
             ionic_strength_warning_threshold,
+            note,
             ..
         } => {
             let range = match temperature_range {
@@ -1204,6 +1238,8 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
                 .unit
                 .to_si(ionic_strength_warning_threshold.value);
             model_accuracy = model_accuracy.weakest(accuracy.to_core());
+            result_accuracy_basis =
+                result_accuracy_basis.weakest(result_label(*accuracy, note.as_deref()));
             Box::new(
                 DaviesActivity::new(range, threshold, accuracy.to_core())
                     .map_err(|error| format!("invalid Davies activity data: {error}"))?,
@@ -1239,6 +1275,8 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
                 .map(|species| (species.id.clone(), species.charge))
                 .collect();
             model_accuracy = model_accuracy.weakest(model.accuracy.to_core());
+            result_accuracy_basis =
+                result_accuracy_basis.weakest(result_label(model.accuracy, model.note.as_deref()));
             Box::new(
                 sim_core::pitzer::PitzerActivity::new(
                     b,
@@ -1257,7 +1295,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         WaterActivityModelRecord::IdealMoleFraction => {}
     }
 
-    let model = AqueousModel::new(
+    let mut model = AqueousModel::new(
         equilibrium.id.clone(),
         equilibrium.name.clone(),
         species,
@@ -1272,6 +1310,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         equilibrium.standard_state_note.clone(),
     )
     .map_err(|error| format!("invalid equilibrium model: {error}"))?;
+    model.result_accuracy_basis = result_accuracy_basis;
 
     let sources = pack
         .sources

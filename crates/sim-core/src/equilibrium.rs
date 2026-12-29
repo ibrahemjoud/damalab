@@ -326,6 +326,10 @@ pub struct AqueousModel {
     pub solvent_molar_heat_capacity_j_per_mol_k: Option<f64>,
     /// Weakest accuracy label among the model's data inputs.
     pub accuracy: AccuracyLabel,
+    /// Result-level accuracy basis from evaluated-source provenance, before
+    /// applying runtime validity checks (for example the ionic-strength
+    /// warning threshold). Raw upstream record labels remain in `accuracy`.
+    pub result_accuracy_basis: AccuracyLabel,
     /// Standard-state and convention notes from the data pack.
     pub standard_state_note: String,
 }
@@ -711,6 +715,7 @@ impl AqueousModel {
             solvent_molar_mass_kg_per_mol,
             solvent_molar_heat_capacity_j_per_mol_k,
             accuracy,
+            result_accuracy_basis: accuracy,
             standard_state_note,
         };
         // Verify that the standard-state potential equations are solvable.
@@ -3669,7 +3674,7 @@ fn finalize_solution(
         gas_phase.as_ref(),
     )?;
 
-    let mut accuracy = model.accuracy.weakest(activity.accuracy());
+    let mut accuracy = model.result_accuracy_basis.weakest(activity.accuracy());
     let mut warnings = Vec::new();
     if let Some(threshold) = activity.ionic_strength_warning_threshold()
         && state.ionic_strength > threshold
@@ -3699,10 +3704,10 @@ fn finalize_solution(
         // Owner-approved M4 heat scope: every heat figure is labelled
         // Estimated (approximate heat model: constant reaction enthalpy,
         // solvent-only heat capacity, adiabatic/lossy estimates ignore
-        // re-equilibration at the shifted temperature).
-        let heat_accuracy = AccuracyLabel::Estimated;
-        result.accuracy = heat_accuracy;
-        accuracy = accuracy.weakest(heat_accuracy);
+        // re-equilibration at the shifted temperature). This label is
+        // reported on the heat result and does not downgrade the separately
+        // reported equilibrium state accuracy.
+        result.accuracy = AccuracyLabel::Estimated;
     }
 
     Ok(EquilibriumSolution {

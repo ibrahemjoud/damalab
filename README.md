@@ -49,6 +49,7 @@ approvals are recorded in `DATA_LICENSES.md`.
 | `sim-cli` | Headless CLI: validator, import verifier/converter, catalog builder, automatic model builder, aqueous/gas equilibrium runners, Pitzer/Davies reports, molecule pipeline, coverage report, kinetics/decay, schema printer. |
 
 Docs: [`docs/architecture.md`](docs/architecture.md) ·
+[`docs/accuracy-policy.md`](docs/accuracy-policy.md) ·
 [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) ·
 [`docs/m5-kinetics-review.md`](docs/m5-kinetics-review.md) ·
 [`docs/m6-bench-review.md`](docs/m6-bench-review.md) ·

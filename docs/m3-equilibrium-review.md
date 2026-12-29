@@ -218,19 +218,26 @@ Interpretation and limits of this comparison:
 
 ## 4. Accuracy labels and uncertainty
 
-- PHREEQC and CHNOSZ raw files do not provide per-record accuracy labels or
-  per-value uncertainties for these records. Curated records therefore keep
-  `accuracy = unknown` and `uncertainty = not_stated`; the solver reports the
-  weakest input label, so M3 numeric results display **`unknown`**.
-- `A = 0.509` and the 0.5 mol/kg warning threshold are project-specification
-  assumptions labelled `estimated`; they do not improve the weakest-label
-  result above `unknown`.
-- If ionic strength exceeds 0.5 mol/kg, DamaLab warns and weakens accuracy to
-  at most `estimated` (still `unknown` when unknown inputs dominate). The
-  solver continues for diagnostic/test purposes rather than silently
-  extrapolating.
-- No uncertainty propagation through the nonlinear equilibrium solve is
-  implemented; no uncertainty was invented from source standard deviations.
+**Update — accuracy labeling policy implemented:** see
+[`docs/accuracy-policy.md`](accuracy-policy.md). Raw PHREEQC/CHNOSZ records
+still retain `accuracy = unknown` and `uncertainty = not_stated` because the
+raw files state no per-record labels/uncertainties. Result-level equilibrium
+accuracy is now evaluated separately:
+
+- **Calculated**: converged inside all declared temperature/pressure/range
+  constraints and at or below the activity warning threshold, using approved
+  evaluated imported sources (PHREEQC/CHNOSZ) with documented reference checks.
+  M3 pH results for pure water, HCl, NaOH, NaOH + HCl neutralization and
+  acetic acid now report `calculated`.
+- **Estimated**: outside validity (ionic strength above the 0.5 mol/kg Davies
+  warning threshold, extrapolated/estimated model inputs) or heat estimates.
+  High acid above the threshold reports `estimated`; heat retains its separate
+  `estimated` label.
+- **Unknown**: only when no evaluated/accuracy-bearing source basis exists
+  (for example synthetic fixtures); raw record labels remain untouched.
+
+No uncertainty propagation through the nonlinear equilibrium solve is
+implemented; no uncertainty was invented from source standard deviations.
 
 ## 5. Validity range and known gaps
 

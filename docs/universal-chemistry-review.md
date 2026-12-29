@@ -64,6 +64,11 @@ record kind, record name and reason. Common exclusions:
 
 Raw imported files are unchanged. Every catalog record keeps source id, source
 line and accuracy (`unknown` where upstream records do not state accuracy).
+Equilibrium result-level labels follow
+[`accuracy-policy.md`](accuracy-policy.md): evaluated imported sources with
+checked reference comparisons give `calculated` inside declared ranges and
+activity validity, `estimated` outside validity or with estimated inputs, and
+`unknown` only when no evaluated source basis exists.
 
 ## Automatic element-driven model assembly (`sim-data::model_builder`)
 
