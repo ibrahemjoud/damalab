@@ -61,6 +61,12 @@ impl SolverEngine {
             .filter(|addition| addition.amount_mol > 0.0)
             .map(|addition| (addition.formula.clone(), addition.amount_mol))
             .collect();
+        let initial_gases: Vec<(String, f64)> = input
+            .initial_gases
+            .iter()
+            .filter(|gas| gas.amount_mol > 0.0)
+            .map(|gas| (gas.gas_id.clone(), gas.amount_mol))
+            .collect();
         let core_input = build_aqueous_input_for_pack(
             &self.pack,
             input.temperature_k,
@@ -68,8 +74,8 @@ impl SolverEngine {
             input.water_mass_kg,
             &additions,
             &[],
-            0.0,
-            &[],
+            input.gas_volume_m3,
+            &initial_gases,
         )
         .map_err(|error| format!("engine input rejected: {error}"))?;
         let solution = sim_core::equilibrium::solve_equilibrium(
@@ -97,9 +103,33 @@ impl SolverEngine {
                     }],
                     temperature_k: data.bench_temperature_k,
                     pressure_pa: data.bench_pressure_pa,
+                    gas_volume_m3: 0.0,
+                    initial_gases: Vec::new(),
                 };
                 let outcome = self.solve(&trial).map(|_| ());
                 (bottle.id.clone(), outcome)
+            })
+            .collect()
+    }
+
+    /// Check every solid jar recipe against the actual engine.
+    pub fn check_solids(&self, data: &GameData) -> Vec<(String, Result<(), String>)> {
+        data.solids
+            .iter()
+            .map(|solid| {
+                let trial = EngineInput {
+                    water_mass_kg: 1.0,
+                    additions: vec![super::protocol::ReagentAddition {
+                        formula: solid.formula.clone(),
+                        amount_mol: 1.0e-6,
+                    }],
+                    temperature_k: data.bench_temperature_k,
+                    pressure_pa: data.bench_pressure_pa,
+                    gas_volume_m3: 0.0,
+                    initial_gases: Vec::new(),
+                };
+                let outcome = self.solve(&trial).map(|_| ());
+                (solid.id.clone(), outcome)
             })
             .collect()
     }
@@ -239,6 +269,20 @@ fn validate_input(input: &EngineInput) -> Result<(), String> {
     if !input.pressure_pa.is_finite() || input.pressure_pa <= 0.0 {
         return Err("engine input pressure must be finite and positive".to_owned());
     }
+    if !input.gas_volume_m3.is_finite() || input.gas_volume_m3 < 0.0 {
+        return Err("engine input gas volume must be finite and non-negative".to_owned());
+    }
+    for gas in &input.initial_gases {
+        if gas.gas_id.trim().is_empty() {
+            return Err("engine input contains an empty gas id".to_owned());
+        }
+        if !gas.amount_mol.is_finite() || gas.amount_mol < 0.0 {
+            return Err(format!(
+                "engine input gas `{}` has an invalid amount",
+                gas.gas_id
+            ));
+        }
+    }
     for addition in &input.additions {
         if addition.formula.trim().is_empty() {
             return Err("engine input contains an empty reagent formula".to_owned());
@@ -289,6 +333,7 @@ pub fn run_job(engine: &SolverEngine, job: &EngineJob) -> EngineReply {
             )),
             solve_ms: None,
             bottle_checks: Vec::new(),
+            solid_checks: Vec::new(),
         };
     }
     // `std::time::Instant` is not implemented on wasm32-unknown-unknown.
@@ -301,19 +346,23 @@ pub fn run_job(engine: &SolverEngine, job: &EngineJob) -> EngineReply {
     let solve_ms = Some(started.elapsed().as_secs_f64() * 1000.0);
     #[cfg(target_arch = "wasm32")]
     let solve_ms = None;
-    let bottle_checks = if job.check_bottles {
+    let (bottle_checks, solid_checks) = if job.check_bottles {
         match GameData::load_embedded() {
-            Ok(data) => engine.check_bottles(&data),
-            Err(error) => vec![("_data".to_owned(), Err(error))],
+            Ok(data) => (engine.check_bottles(&data), engine.check_solids(&data)),
+            Err(error) => (
+                vec![("_data".to_owned(), Err(error.clone()))],
+                vec![("_data".to_owned(), Err(error))],
+            ),
         }
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     EngineReply {
         seq: job.seq,
         result,
         solve_ms,
         bottle_checks,
+        solid_checks,
     }
 }
 
@@ -336,6 +385,8 @@ mod tests {
                 .collect(),
             temperature_k: 298.15,
             pressure_pa: 100_000.0,
+            gas_volume_m3: 0.0,
+            initial_gases: Vec::new(),
         }
     }
 
@@ -373,6 +424,21 @@ mod tests {
         assert!((ph - 7.0).abs() < 0.1, "pH {ph}");
         assert!(!science.accuracy.is_empty());
         assert!(science.residuals.converged);
+        assert_eq!(science.valid_temperature_range_k, Some((298.15, 298.15)));
+    }
+
+    #[test]
+    fn heater_temperature_request_outside_curated_range_is_refused_by_engine() {
+        let engine = SolverEngine::load_embedded().unwrap();
+        let mut hot = input(&[]);
+        hot.temperature_k = 303.15;
+        let error = engine.solve(&hot).unwrap_err();
+        assert!(
+            error.contains("range") || error.contains("outside"),
+            "{error}"
+        );
+        assert!(error.contains("298.15"), "{error}");
+        let science = engine.solve(&input(&[])).unwrap();
         assert_eq!(science.valid_temperature_range_k, Some((298.15, 298.15)));
     }
 

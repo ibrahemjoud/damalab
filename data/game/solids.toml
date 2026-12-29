@@ -1,0 +1,63 @@
+# Solid jars and spatula heaps.
+# set_by: DamaLab game design (recipe settings, 2026-12-30).
+# The heap amount in moles is the authoritative recipe amount sent to the
+# engine. The nominal molar mass is used only to show the balance's true mass
+# for this game recipe; it is an author-supplied weighing constant and is not
+# sent to the solver or presented as sourced thermodynamic data.
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Spatula heap moles are game recipe settings. Balance mass = heap moles * nominal molar mass. Molar masses are author estimates for the weighing display only."
+
+[[solid]]
+id = "cacl2"
+label = "CaCl2"
+formula = "CaCl2"
+heap_mol = 0.001
+nominal_molar_mass_g_per_mol = 110.98
+colour = "#dbe8ef"
+note = "One spatula heap is 1 mmol CaCl2; nominal mass 0.111 g."
+
+[[solid]]
+id = "na2co3"
+label = "Na2CO3"
+formula = "Na2CO3"
+heap_mol = 0.001
+nominal_molar_mass_g_per_mol = 105.99
+colour = "#e9eef2"
+note = "One spatula heap is 1 mmol Na2CO3; nominal mass 0.106 g."
+
+[[solid]]
+id = "nacl"
+label = "NaCl"
+formula = "NaCl"
+heap_mol = 0.01
+nominal_molar_mass_g_per_mol = 58.44
+colour = "#f1f4f6"
+note = "One spatula heap is 10 mmol NaCl; nominal mass 0.584 g."
+
+[[solid]]
+id = "agno3"
+label = "AgNO3"
+formula = "AgNO3"
+heap_mol = 0.001
+nominal_molar_mass_g_per_mol = 169.87
+colour = "#eef2f5"
+note = "One spatula heap is 1 mmol AgNO3; nominal mass 0.170 g."
+
+[[solid]]
+id = "fecl2"
+label = "FeCl2"
+formula = "FeCl2"
+heap_mol = 0.001
+nominal_molar_mass_g_per_mol = 126.75
+colour = "#b9d6c2"
+note = "One spatula heap is 1 mmol FeCl2; nominal mass 0.127 g. Illustrative solid tint."
+
+[[solid]]
+id = "fecl3"
+label = "FeCl3"
+formula = "FeCl3"
+heap_mol = 0.001
+nominal_molar_mass_g_per_mol = 162.20
+colour = "#d8b37a"
+note = "One spatula heap is 1 mmol FeCl3; nominal mass 0.162 g. Illustrative solid tint."

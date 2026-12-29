@@ -44,6 +44,7 @@ pub fn solve_job(job_json: &str) -> String {
                 result: Err(error),
                 solve_ms: None,
                 bottle_checks: Vec::new(),
+                solid_checks: Vec::new(),
             };
             serde_json::to_string(&fallback).unwrap_or_else(|_| {
                 "{\"seq\":0,\"result\":{\"Err\":\"worker serialization failure\"},\"solve_ms\":null,\"bottle_checks\":[]}".to_owned()

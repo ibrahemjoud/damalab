@@ -1,0 +1,92 @@
+# Mystery solution cases. Hidden compositions are scenario data; the player
+# identifies them using tests the engine can actually run (pH, precipitation,
+# gas). No stored outcome is used to fake a test.
+# set_by: DamaLab game design (mystery scenarios, 2026-12-30).
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Each mystery fixes a hidden initial solution and a candidate list. Correct identification compares the selected candidate id to the stored answer id; all evidence comes from solver runs of the player's tests."
+
+[[mystery]]
+id = "unknown_1"
+title = "Unknown solution 1"
+brief = "A colourless solution is already in the beaker. Use the pH probe and reagent additions to identify it."
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "HCl", moles = 0.001 }]
+answer_id = "hcl"
+available_bottles = ["agno3_0_001", "cacl2_0_1", "naoh_1_0"]
+available_tools = ["ph_probe"]
+note = "0.01 M HCl candidate scenario."
+
+[[mystery]]
+id = "unknown_2"
+title = "Unknown solution 2"
+brief = "A colourless solution is already in the beaker. Use the pH probe and reagent additions to identify it."
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "CH3COOH", moles = 0.001 }]
+answer_id = "acetic"
+available_bottles = ["agno3_0_001", "cacl2_0_1", "naoh_1_0"]
+available_tools = ["ph_probe"]
+note = "0.01 M acetic acid candidate scenario."
+
+[[mystery]]
+id = "unknown_3"
+title = "Unknown solution 3"
+brief = "A colourless solution is already in the beaker. Use the pH probe and reagent additions to identify it."
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "NaCl", moles = 0.001 }]
+answer_id = "nacl"
+available_bottles = ["agno3_0_001", "cacl2_0_1", "naoh_1_0"]
+available_tools = ["ph_probe"]
+note = "0.01 M NaCl candidate scenario."
+
+[[mystery]]
+id = "unknown_4"
+title = "Unknown solution 4"
+brief = "A colourless solution is already in the beaker. Use the pH probe and reagent additions to identify it."
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "Na2CO3", moles = 0.001 }]
+answer_id = "sodium_carbonate"
+available_bottles = ["agno3_0_001", "cacl2_0_1", "naoh_1_0"]
+available_tools = ["ph_probe"]
+note = "0.01 M Na2CO3 candidate scenario."
+
+[[mystery]]
+id = "unknown_5"
+title = "Unknown solution 5"
+brief = "A colourless solution is already in the beaker. Use the pH probe and reagent additions to identify it."
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "NaOH", moles = 0.001 }]
+answer_id = "sodium_hydroxide"
+available_bottles = ["agno3_0_001", "cacl2_0_1", "naoh_1_0"]
+available_tools = ["ph_probe"]
+note = "0.01 M NaOH candidate scenario."
+
+[[candidate]]
+id = "hcl"
+label = "Hydrochloric acid, HCl"
+formula = "HCl"
+
+[[candidate]]
+id = "acetic"
+label = "Acetic acid, CH3COOH"
+formula = "CH3COOH"
+
+[[candidate]]
+id = "nacl"
+label = "Sodium chloride, NaCl"
+formula = "NaCl"
+
+[[candidate]]
+id = "sodium_carbonate"
+label = "Sodium carbonate, Na2CO3"
+formula = "Na2CO3"
+
+[[candidate]]
+id = "sodium_hydroxide"
+label = "Sodium hydroxide, NaOH"
+formula = "NaOH"

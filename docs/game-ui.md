@@ -1,203 +1,283 @@
 # DamaLab game bench
 
-This document describes the direct-manipulation game bench. It is updated at
-each milestone; this revision covers **M-A** (vessel, pouring, pH probe and live
-pH curve). Later milestones add the burette, solids, heating, effects,
-challenges, notebook, science view and mystery mode.
+This document describes the direct-manipulation game bench, its challenges,
+notebook, science view and mystery mode. It covers M-A through M-F.
 
 ## Non-negotiable rule
 
 The engine decides what happens. pH, species, activities, phases, gas pressure,
-temperature, convergence and accuracy labels are computed by `sim-core` from
-the active validated data pack. If the engine refuses an input, the interface
-shows that refusal. There are no stored reaction outcomes and no scripted
-reaction animations.
+temperature/heat availability, convergence and accuracy labels are computed by
+`sim-core` from the active validated data pack. If the engine refuses an input,
+the interface shows that refusal. There are no stored reaction outcomes and no
+scripted reaction animations.
 
-Bench mode has **no sliders, no numeric input fields and no +/- steppers**.
-Every control is a drag, tilt, hold, tap, drop or rewind.
+Bench, Challenge and Mystery modes have **no sliders, no numeric input fields
+and no +/- steppers**. Every control is a drag, tilt, hold, tap, drop or
+rewind.
 
-## Current controls (M-A)
+## Bench controls
 
-- **Reagent bottle:** press and drag a bottle by its body from the shelf toward
-  the vessel. When its centre enters the docking zone above the vessel it
-  snaps upright. Continue the same drag sideways/upward in an arc around the
-  vessel rim: the tilt angle selected the flow rate, and the bottle pours while
-  held. Release to stop and return the bottle to its shelf. The band under the
-  bottle shows the recipe concentration with a `Scripted` badge.
-- **Wash bottle:** the blue bottle at the far right uses the same gesture and
-  adds pure solvent water. Engine solvent mass increases by volume times the
-  IAPWS liquid-water density at 298.15 K (`sim_core::water`).
-- **pH probe:** drag the round probe handle from its stand into the vessel
-  liquid. The tip must end below the liquid surface and above the vessel
-  bottom. The meter then shows the solver pH. Drag it out again to park it.
-- **pH curve:** each successful solver reply for a poured increment adds one
-  point at the tracked dispensed volume and computed pH. A new increment is
-  requested only after the previous solve returns, so a slow solver pauses
-  simulation time instead of queuing unbounded work.
-- **Inspect:** tap the pH meter, the pH/volume readouts, a bottle (tap without
-  dragging) or a locked bottle to open the inspector. It shows value, unit,
-  badge, why that badge was assigned, method, source/licence/attribution,
-  declared range, assumptions and warnings.
+- **Reagent bottle:** press and drag a bottle toward the vessel. When its centre
+  enters the docking zone it snaps upright above the vessel. Continue the same
+  drag sideways/upward in an arc: tilt selects flow from the game curve, and
+  the bottle pours while held. Release to stop and return the bottle. Tap
+  without dragging to open its Scripted recipe inspector.
+- **Wash bottle:** same gesture; adds pure solvent water using the IAPWS
+  liquid-water density at 298.15 K (`sim_core::water`).
+- **Burette:** loaded by dragging a reagent bottle onto the burette tube/stand.
+  Press the gold stopcock handle and drag in an arc to turn it; release to
+  close. One drop is 0.05 mL (`data/game/flow.toml`). Drops are queued as
+  individual 0.05 mL engine inputs, one at a time, and fall visually at a rate
+  read from the stopcock curve (max 30 drops/s). Loading defaults to 1.0 M NaOH.
+  Delivered drops add solute moles = concentration × delivered volume exactly
+  like a pour. Burette fill is 50 mL; refill by dragging a bottle onto it.
+- **Solid jar + spatula + balance:** tap a jar to scoop one declared heap onto
+  the spatula and balance. The balance displays the heap's true game-recipe
+  mass in grams (`heap_mol × nominal molar mass`). Tap the vessel to add that
+  heap to the engine (which receives moles, not mass), or tap the waste bin to
+  discard it.
+- **Pipettes:** drag an empty pipette from the rack to an unlocked reagent
+  bottle to fill it; drag the filled pipette to the vessel to deliver its fixed
+  volume (1, 5 or 10 mL from `tools.toml`). Drop a filled pipette on the waste
+  bin to discard its contents.
+- **pH probe / thermometer:** drag the round handle into the liquid. The tip
+  must end below the liquid surface and above the vessel bottom. The pH meter
+  shows solver pH. The thermometer shows a solver heat-estimate temperature
+  only when the engine provides one; otherwise the interface says "Heat
+  unavailable" and shows no temperature number.
+- **Hotplate flame:** press and hold the flame knob. The game requests a higher
+  equilibrium-temperature boundary in 5 K increments (max once per 0.6 s) only
+  while held. The engine may refuse values outside the active model's declared
+  range. With the current 298.15 K-only curated pack the refusal is immediate
+  and names the range. External heat input, vessel heat capacity and boiling
+  are not modelled.
+- **Stirrer:** tap the stir button to toggle a cosmetic stir bar/vortex. It
+  does not change the solver input; equilibrium always assumes perfect mixing.
+  The UI says so.
+- **CO2 valve:** press and hold to add CO2 to the fixed headspace at the
+  declared game flow (0.01 mol/s, one fixed 100 ms step at a time). The solver
+  calculates dissolution, acid-base equilibria and ideal-gas pressure. Bubbles
+  are driven by the computed increase in gas moles.
+- **Vessel:** tap the vessel (or its label) in Sandbox to cycle
+  beaker/flask/sealed 1 L flask. This is a real input change (`SetVessel`)
+  because free headspace changes; it is appended to history and re-solved.
+  Overflow beyond vessel capacity is refused. The vessel is fixed in
+  Challenges and Mysteries.
+- **Waste bin:** discards a carried solid heap (tap) or filled pipette
+  (drop). Discarding tool contents is not a chemical input.
 - **Rewind / Redo / Reset bench:** history stores engine inputs (discrete fixed
   steps), not animation frames. Rewind removes one applied input and restores
-  the cached solver result for that state; redo re-applies it; new input after
-  rewind discards the redo branch. Reset bench starts again from the initial
-  100 mL water fill. Headless tests replay the same commands through the solver
-  and require exactly equal results.
-- **Vessel:** tap the vessel (or its name under it) to switch between the
-  beaker and Erlenmeyer flask when the tracked volume fits the next capacity.
-  This changes only the vessel drawing; it is not a chemistry input.
-- **Locked bottle:** if the engine rejects a recipe during startup trial
-  solves, the bottle is drawn grey with a padlock and `LOCKED`. It cannot be
-  poured; tapping it shows the engine's own refusal. The 0.1 M H2SO4 recipe is
-  deliberately present as such an example: the active curated pack has no
-  approved sulfur data.
+  its cached solver result; redo re-applies; new input after rewind discards
+  the redo branch. Reset bench restores the initial setup for the current mode.
+- **Sound:** optional local button, off by default. Cosmetic clink/fizz/hiss
+  cues use original CC0-dedicated WAVs; see `DATA_LICENSES.md`.
 
-## What is computed and what is cosmetic
+## Modes
+
+### Sandbox (Bench tab)
+
+All unlocked reagents, solid jars, tools and vessels are available.
+
+### Challenges
+
+Each challenge in `data/game/challenges.toml` defines title, brief, initial
+vessel loading, allowed reagent bottles/tools, target, tolerance and star
+tiers. Unavailable bottles are greyed and unusable; disallowed tools do not
+respond. Challenges are scored from the real solver state:
+
+1. **Neutralise hydrochloric acid:** 100 mL 0.1 M HCl; 1.0 M NaOH by burette;
+   target pH 6.9–7.1. 200 drops = 10.000 mL = 0.01000 mol OH⁻ reaches exact
+   equivalence; one drop fewer or more fails.
+2. **Make an acetate buffer:** 100 mL 0.1 M acetic acid; 1.0 M NaOH by burette;
+   target pH 4.6–4.8.
+3. **Recover silver as AgCl:** 100 mL 0.001 M AgNO3; 0.01 M NaCl by burette;
+   require ≥ 90% of input silver as cerargyrite and excess chloride
+   `max(0, Cl_added − Ag_initial) / Ag_initial ≤ 5%`.
+4. **Precipitate calcite and report pH:** 50 mL 0.1 M CaCl2; 0.1 M Na2CO3;
+   require ≥ 90% of input calcium as calcite, then insert the pH probe and tap
+   Submit so the displayed solver pH is recorded with the score.
+5. **Reach a CO2 pressure target:** 500 mL water in the sealed 1 L flask;
+   hold the CO2 valve to reach 2.00 bar ± 2% total computed pressure.
+
+Stars are 1 for passing, 2/3 for tighter thresholds in the data file. The card
+shows actual engine values and accuracy badges beside Scripted target text.
+Submitting records the evaluation; it never changes the engine state.
+
+### Mystery mode
+
+`data/game/mystery.toml` defines five hidden colourless solutions and a shared
+candidate list (HCl, acetic acid, NaCl, Na2CO3, NaOH at 0.01 M). Only selected
+test reagents and the pH probe are usable. The friendly bench does not reveal
+hidden species; Science view and notebook entries stay locked until a correct
+identification. Tests are ordinary engine operations (pH reading, adding
+AgNO3 to test chloride, adding CaCl2 to test carbonate). Headless tests verify
+that those engine-test signatures distinguish every candidate, and the UI only
+compares the selected candidate id with the scenario's stored answer id.
+
+### Lab notebook
+
+Every solved engine input (after the initial state) appends a notebook entry:
+command, conditions, derived net species-change equation, pH, phases, gas
+pressure, heat availability, warnings and the solver accuracy badge. Equations
+are computed as after minus before amounts for aqueous species, `(s)` solid
+phases and `(g)` gas components with a 1e-12 mol display cutoff. They are
+**net stoichiometric changes, not claimed mechanisms**. `Export Markdown` saves
+`damalab-notebook.md` natively or downloads it in the browser; Copy Markdown
+uses the clipboard. In Challenge/Mystery modes the Notebook tab shows the
+active mode's notebook (mystery locked until solved).
+
+### Science view
+
+The `Science view →` button swaps the friendly Bench panel/scene for the
+solver's species table (molality, activity coefficient, activity, amount),
+illustrative colour assignment per species, phases, gas components, convergence
+flags, mass-action/phase/gas residuals, element and charge balances, heat
+availability, sources/licences and pack provenance. It states that equilibrium
+state has reaction timing Unknown and lists presentation-only items.
+
+## Computed versus cosmetic
 
 | Display | Source | Badge / honesty |
 | --- | --- | --- |
-| pH number, meter, pH curve points | `sim-core` equilibrium solve after each applied increment | Solver label (`Calculated` when the active pack/range checks pass; otherwise the engine's `Estimated`/`Unknown`) |
-| Bottle concentration and units | `data/game/bottles.toml` recipe | `Scripted`; inspector says it is a recipe input, not a solver result |
-| Dispensed volume and vessel scale | Initial fill plus flow-curve × fixed-step increments | `Scripted`; tracked accounting, **not** an equilibrium solution volume |
-| Locked/unlocked state and reason | Engine trial solve for each bottle in the worker | No hardcoded lock list; exact engine refusal text is shown |
-| Liquid level, vessel shape, bottle fill, probe pose, glass, shadows, highlights | Painter geometry driven by tracked fill/pose | Cosmetic presentation; liquid tint in M-A is a neutral illustrative water hue, not a chemistry result |
-| Flow curves, fixed step, easing, tool-return animation, graph layout | `data/game/flow.toml`, `data/game/sim.toml`, painter code | Game conventions, not measured flow/timing |
-| Ripple on the liquid surface | Decays over `transition_ms` after a solver reply | Cosmetic timing; does not alter any value |
-| Bottle cap colours | `data/game/bottles.toml` | Cosmetic identification only |
+| pH, species, activities, phases, gas pressure, residuals, convergence | `sim-core` solve after each input increment | Solver label (`Calculated` when checks pass; otherwise `Estimated`/`Unknown` as returned) |
+| Thermometer temperature | Solver heat estimate when present | Heat accuracy (`Estimated`); no number when heat unavailable |
+| Liquid colour | `data/game/species_colours.toml`: illustrative species RGB, threshold molality and linear visual weight, weighted blend over the declared base hue | `Scripted`/illustrative; absent species contribute colourless and are listed in Science view |
+| Precipitate particles | `particle_count(solid moles)` from `effects.toml`; zero at zero solid; non-decreasing to a visual cap | Cosmetic count/size/settling; colour illustrative per phase |
+| Gas bubbles | `bubble_count(positive gas-mole increase)` from `effects.toml`; zero for zero/negative change | Cosmetic rate/count; engine supplies no kinetic timescale |
+| Glass thermal tint | Computed heat-estimate temperature mapped to cool/warm colours | Cosmetic tint; absent when no computed heat temperature |
+| Dispensed volume / vessel level | Initial fill plus flow-curve × fixed-step increments | `Scripted` accounting, not computed equilibrium solution volume |
+| Bottle concentration labels | `data/game/bottles.toml` | `Scripted` recipe; engine trial solve decides locked/unlocked and refusal text |
+| Balance mass | Heap moles × author-supplied nominal molar mass from `solids.toml` | `Scripted` weighing recipe; solver receives moles only |
+| Burette volume, pipette/burette fill, stirrer, sound | Game/tool state | `Scripted`/cosmetic; only delivered moles enter engine history |
+| Flow curves, fixed step, drop size, pipe/pipette sizes, easing, particle/bubble mappings | `data/game/*.toml`, set_by DamaLab game design | Game conventions, not measured physical rates or kinetics |
+| Challenge targets/star tiers and mystery answer ids | `challenges.toml`, `mystery.toml` | `Scripted` game rules; all scores/evidence come from solver states |
 
-The pH inspector always states **"Equilibrium state. Reaction timing:
-Unknown."** Easing and tool-return timings are presentation only.
-
-## Accuracy badges
-
-The five badge classes are `Measured`, `Calculated`, `Estimated`, `Scripted`
-and `Unknown`.
-
-- Engine results copy the solver's result-level label verbatim.
-- `Measured` is reserved for direct experimental observations; the equilibrium
-  solver does not emit it.
-- `Scripted` is used for game rules, recipes, targets and interaction
-  accounting. Its inspector explicitly says that it is not an engine result.
-  This clarifies the existing "add-on rule" sense of the label for the game
-  layer.
-- Every numeric value represented in the bench scene tree is a `Number` node
-  with a badge and a complete inspector payload. Tests walk the tree and fail
-  on a missing badge, source, method, range, label reason or timing note.
-- Axis tick marks are chart markings. Each graph carries its badges for the
-  computed pH and for dispensed volume (Scripted). Vessel graduation numerals
-  are scale markings covered by the vessel-scale `Scripted` label.
+Every numeric scene/adjoining-panel readout is represented in the scene tree
+as a `Number` node with a badge and a complete inspector (source, method, unit,
+range, assumptions, label reason, warnings). Tests walk the tree and fail on
+missing badge or metadata. Axis ticks and vessel graduation numerals are chart
+markings covered by the graph/volume badges, not separate measurements.
 
 ## Architecture and 3D path
 
 New code is under `crates/sim-view/src/bench/`:
 
-- `data.rs`: embedded, validated `data/game/*.toml` configurations.
-- `protocol.rs`: serializable solver jobs and results shared by native and web.
-- `solver.rs`: synchronous engine evaluation; used only inside workers and in
-  headless tests.
-- `session.rs`: pure input timeline, conservation accounting, rewind/replay.
-- `worker.rs`: native solver thread and dedicated browser Web Worker client.
+- `data.rs`: validated `data/game/*.toml` configurations.
+- `protocol.rs`: serializable solver jobs/results shared by native/web.
+- `solver.rs`: synchronous engine evaluation, used only in workers/headless tests.
+- `session.rs`: pure input timeline, cumulative engine inputs, conservation,
+  rewind/replay.
+- `worker.rs` + `worker_bin.rs`: native solver thread and dedicated browser Web
+  Worker (own wasm module, no shared memory/COOP-COEP).
+- `effects.rs`: pure solver-output-to-colour/particle/bubble mappings.
 - `scene.rs`: scene tree, numeric badges, inspector construction.
-- `render.rs`: resolution-independent geometry and the custom wgpu callback
-  used inside egui for the vessel, liquid, bottles, meter and probe.
-- `ui.rs`: direct-manipulation gestures, overlays, panel, graph and inspector.
-- `worker_bin.rs`: the solver Web Worker wasm entry point.
+- `notebook.rs`: net-equation derivation and Markdown export.
+- `challenge.rs`: data-driven challenges and scoring.
+- `mystery.rs`: hidden scenarios, candidates and engine-test distinguishability.
+- `sound.rs`: optional CC0 sound cues.
+- `render.rs`: resolution-independent geometry + custom wgpu callback inside
+  egui for vessel, liquid, particles, bubbles, bottles, probes and tools.
+- `ui.rs`: direct-manipulation gestures, panel, graph, inspector, science view,
+  notebook and mode cards.
 
-`SceneVisual`, `QuantityView` and the session/solver protocol contain no egui or
-wgpu types. A future 3D renderer can consume the same solver state and scene
-tree, replacing the 2D projection/painter without touching chemistry, input
-history or scoring. No 3D renderer is included in M-A.
+`SceneVisual`, `QuantityView`, session/solver protocol and scoring contain no
+egui/wgpu types. A future 3D renderer can consume the same solver state and
+scene model, replacing the 2D projection/painter without touching chemistry,
+input history or scoring. No 3D renderer is included yet.
 
-The old numeric full-lab bench is retained internally as
-`sim_view::legacy_bench` so old engine tests and the guided-lab route keep
-working. It is no longer reached through the top-level Bench/Pour/Challenge
-modes.
+The old numeric full-lab bench remains internal as `sim_view::legacy_bench` for
+legacy tests and the Universal/Experiments guided-lab route; it is not the
+Bench, Challenge or Mystery mode.
 
-## Worker and offline build
+## Known limits
 
-- Native targets use a dedicated `std::thread` (`damalab-solver`).
-- WebAssembly uses a dedicated classic Web Worker (`solver-worker.js`) loading
-  its own locally bundled `solver_worker.js` and `solver_worker_bg.wasm`. It
-  needs no shared memory, COOP/COEP headers or network access.
-- `scripts/build-web.sh` builds the solver worker wasm, runs `wasm-bindgen
-  --target no-modules` into the ignored `crates/sim-app/worker-dist/` and then
-  runs Trunk. CI uses the same script.
-- `std::time::Instant` is unavailable on `wasm32-unknown-unknown`; the Web
-  Worker returns `solve_ms: null` rather than panicking. Native worker replies
-  report wall-clock solve time.
+- **Heating boundary only.** The current curated pack declares 298.15 K only,
+  so the hotplate refuses all holds with an explicit range message. No external
+  heat power/energy-balance model exists in `sim-core`; the hotplate can only
+  request a solver temperature boundary on packs that support one.
+- **Headspace model.** Every vessel uses fixed free volume (capacity minus
+  tracked dispensed liquid) as an ideal-gas headspace. A sealed flask is a
+  scenario label; no open-versus-sealed gas exchange model exists. Water vapour
+  and nonideal gas are not modelled.
+- **Solvent accounting.** Aqueous reagent/burette/pipette additions add solute
+  moles only; their tracked volume raises the level and reduces headspace but
+  does not add solvent mass or model solution density. Only the wash bottle
+  changes solvent water mass.
+- **Tool loading is cosmetic state.** Loading the burette or filling a pipette,
+  stirrer state, sound and carried-heap state are not engine history. Rewind
+  restores engine inputs/results, not tool inventory; Reset restores initial
+  tool state.
+- **Solid balance masses** use author-supplied nominal molar masses marked in
+  `solids.toml`; they are game weighing constants, not sourced thermodynamic
+  data. The engine receives moles.
+- **Colours are illustrative.** Species/phase colours are author estimates,
+  never measurements; unknown species are colourless and reported in Science
+  view. Only iron species currently have illustrative solution colour entries.
+- **Notebook equations** are net species differences with a 1e-12 mol cutoff,
+  not mechanisms or kinetic pathways; trace omitted terms are disclosed.
+- **No solution-volume/density model**, no kinetics/timing, no transport or
+  diffusion, no mixing-rate model, no 3D renderer.
+- **Sound** is optional/off by default; native playback tries local
+  `paplay`/`pw-play`/`aplay`/`ffplay` commands and silently does nothing if no
+  player/audio device exists. Windows/Android sound playback was not run.
+- **Platforms:** native Linux and web are exercised with screenshots; Windows
+  and Android game-bench runtime/touch are not run in this milestone. Browser
+  verification uses Chromium with SwiftShader WebGL, not a mid-range phone.
 
-## Known limits at M-A
+## Verification
 
-- The active curated M6 pack is declared valid at 298.15 K and 1 bar only.
-  Heating, temperature changes and heat availability are not exposed yet.
-- Aqueous reagent bottles add solute moles only. Their dispensed solution
-  volume raises the tracked vessel level but does not add solvent water mass or
-  model solution density. Only the wash bottle changes solvent mass. This is
-  stated in the inspector and must not be read as an equilibrium solution
-  volume.
-- Flow increments are discrete 100 ms simulation steps. With a solver slower
-  than real time, simulation time pauses while waiting for the reply; wall
-  clock pouring slows rather than losing increments. On the tested curated
-  pack release-mode native solves were far below the 100 ms step (0.37 ms
-  median, 0.86 ms maximum over 20 incremental titration solves).
-- There is no drop/burette, solid, balance, stove, gas, phase particle or
-  notebook UI yet; those are M-B onward.
-- Solution colour in M-A is a neutral illustrative liquid hue, not a species
-  colour mapping. Species-colour data and the "unknown species = colourless"
-  rule arrive with M-C.
-- The bottle interaction is a two-phase hold gesture (drag to dock, swing to
-  tilt, release). Touch has been exercised through browser pointer input;
-  real Android and Windows devices are not yet run for the game bench.
+Artifacts are in `docs/game-ui/m-a/` (original M-A screenshots) and
+`docs/game-ui/m-final/`:
 
-## M-A verification
+- Native Linux/X11 (wgpu, synthetic mouse): `native-bench-tools.png`,
+  `native-agcl-particles.png` (AgNO3 + NaCl solid dosing; white AgCl particles
+  count from solver solid, balance returns to 0.0000 g).
+- Web release (headless Chromium + SwiftShader WebGL, dedicated Web Worker):
+  `web-bench-initial.png`, `web-mb-balance.png` (0.1699 g AgNO3 heap),
+  `web-mb-burette-hold.png` (stopcock turned, falling drop, pH 11.37),
+  `web-mb-pipette.png` (1.0 mL delivered), `web-mb-thermometer.png`
+  (298.15 K [Estimated] with badge), `web-mc-agcl-particles.png`,
+  `web-mc-gas-bubbles.png`, `web-me-hotplate-refusal.png` (declared 298.15 K
+  limit message), `web-me-science-view.png`, `web-me-sound-on.png`,
+  `web-md-challenge-list.png`, `web-md-challenge-neutralise.png`,
+  `web-md-challenge-co2-testing.png` (sealed 1 L flask, computed pressure and
+  bubbles while testing the valve), `web-md-notebook.png` (two derived
+  net-change entries) and `web-mf-mystery-solved.png` (wrong candidate
+  feedback, then correct identification unlocking Science view).
 
-Screenshots from the real running builds are in `docs/game-ui/m-a/`:
-
-- Native Linux (X11/XWayland, wgpu): `native-bench-initial.png`,
-  `native-bench-pour.png` (pH probe in liquid, HCl poured, solver pH 1.856 and
-  curve), `native-inspector.png` (Calculated badge, residuals, method and
-  sources).
-- Web release build (headless Chromium + SwiftShader WebGL, dedicated Web
-  Worker + wgpu): `web-bench-initial.png`, `web-bench-pouring.png` (tilted
-  bottle mid-pour), `web-bench-pour.png` (pH 1.911, 113.8 mL), `web-inspector.png`,
-  `web-rewind.png` (pH 1.930 after rewinding one input), and
-  `web-bench-locked-engine-reason.png` (H2SO4 locked with the engine's
-  "no approved thermodynamic data ... for S" refusal).
-
-Commands run at the M-A checkpoint:
+Commands actually run on the final working tree:
 
 - `cargo fmt --all -- --check` — passed.
 - `cargo clippy --workspace --all-targets -- -D warnings` — passed.
-- `cargo test --workspace` — 238 passed, 0 failed, 0 ignored across 30 test
-  binaries/suites (including the pre-existing workspace tests).
-- `scripts/build-web.sh --release` — succeeded (worker wasm, wasm-bindgen
-  `no-modules`, Trunk release build).
-- Native debug app run under X11 with synthetic mouse input; release-mode
-  timing probe: 20 incremental acid/base titration solves, median 0.37 ms,
-  maximum 0.86 ms on this machine.
-- Web release app served locally from `crates/sim-app/dist`; automated browser
-  interactions produced no page errors. Browser console warnings were the
-  existing Trunk SRI and wasm-bindgen deprecated-init notices.
+- `cargo test --workspace` — 261 passed, 0 failed, 0 ignored (30 suites; the
+  working tree also contained unrelated concurrent icon assets/tests from
+  another session; all passed).
+- `scripts/build-web.sh --release` — succeeded (worker wasm + wasm-bindgen
+  no-modules + Trunk release).
+- Native debug app run on Linux/X11 with real wgpu; web release served locally
+  and exercised in Chromium. Playwright confirmed notebook Markdown download
+  (`damalab-notebook.md`), sound toggle state, mystery feedback and no page
+  errors. Browser console warnings were existing Trunk SRI, wgpu adapter probe
+  and wasm-bindgen deprecated-init notices.
+- Headless Chromium/SwiftShader was CPU-bound: solver round-trips slowed gas
+  valve simulation time (simulation pauses rather than losing increments).
+  Challenge E is verified deterministically in the headless engine test;
+  manual UI play is governed by the same fixed-step/backpressure rule.
 
-Headless tests cover:
+Headless coverage includes:
 
-- embedded game-data validation and provenance requirements;
-- tilt flow-curve interpolation and transition-window enforcement;
-- poured volume × concentration = moles within `1e-9` relative over 137
-  simulated pours;
-- wash-bottle water mass from IAPWS density;
-- locked sulfuric-acid recipe refusal carrying the engine's reason and no pour;
-- deterministic rewind and replay with identical engine results;
-- fixed-step pours producing a strictly falling solver pH curve;
-- scene-tree badge/inspector walk, probe-out no-value state, locked-reason
-  inspector detail;
-- native worker bootstrap off the UI thread;
-- geometry generation and flask level monotonicity;
-- headless shell rendering of the Bench and all existing views.
-
-Browser verification uses the real built web app served locally from
-`crates/sim-app/dist` in headless Chromium with SwiftShader WebGL: the
-dedicated worker must return a solver result, the wgpu painter must render the
-scene, and probe drag, bottle tilt-pour, live pH curve, inspector and rewind
-must work with no page errors.
+- all five challenges scripted to expected pass/fail results, including
+  one-drop sensitivity for neutralisation and exact recorded-pH requirement;
+- pour and burette-drop conservation within 1e-9 relative;
+- particle count zero for no solid and non-decreasing with solid moles;
+- zero/negative gas change gives zero bubbles, positive change gives bubbles;
+- illustrative colour blending, unassigned/colourless species notes;
+- locked sulfuric-acid bottle refusal with engine text, no pour;
+- scene-tree badge/inspector walk including pressure, balance, burette and
+  unavailable-heat "no number" behaviour;
+- exact rewind/replay engine equality;
+- heater range refusal and declared range;
+- every mystery candidate distinguishable by engine-run tests;
+- derived notebook equations and Markdown export;
+- native worker bootstrap off-thread;
+- geometry generation, flask level monotonicity and headless shell rendering.

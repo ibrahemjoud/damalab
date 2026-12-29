@@ -3,7 +3,7 @@
 # These are game-control response curves, not measured physical flow rates.
 schema_version = 1
 set_by = "DamaLab game design"
-note = "Piecewise-linear tilt response. Flow is zero below the first positive knot and at or below min_tilt_deg."
+note = "Piecewise-linear tilt/angle responses. Flow is zero at or below the first positive knot."
 
 min_tilt_deg = 8.0
 max_tilt_deg = 100.0
@@ -32,7 +32,6 @@ flow_ml_per_s = 10.0
 tilt_deg = 100.0
 flow_ml_per_s = 14.0
 
-# Wash bottle uses the same squeeze/tilt gesture with a gentler curve.
 [[water_curve]]
 tilt_deg = 0.0
 flow_ml_per_s = 0.0
@@ -56,3 +55,39 @@ flow_ml_per_s = 12.0
 [[water_curve]]
 tilt_deg = 100.0
 flow_ml_per_s = 15.0
+
+[burette]
+# One stopcock drop is 0.05 mL by game convention.
+drop_volume_ml = 0.05
+min_angle_deg = 10.0
+max_angle_deg = 100.0
+
+# Stopcock turn -> drop frequency. Large turns pour quickly, but drops are
+# still queued as individual 0.05 mL engine inputs by the UI.
+[[burette.burette_curve]]
+angle_deg = 0.0
+drops_per_s = 0.0
+
+[[burette.burette_curve]]
+angle_deg = 10.0
+drops_per_s = 0.0
+
+[[burette.burette_curve]]
+angle_deg = 25.0
+drops_per_s = 1.5
+
+[[burette.burette_curve]]
+angle_deg = 55.0
+drops_per_s = 6.0
+
+[[burette.burette_curve]]
+angle_deg = 80.0
+drops_per_s = 16.0
+
+[[burette.burette_curve]]
+angle_deg = 100.0
+drops_per_s = 30.0
+
+[gas_valve]
+flow_mol_per_s = 0.01
+note = "Press-and-hold CO2 delivery; each fixed simulation step adds flow * fixed_step_s moles."

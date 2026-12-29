@@ -36,6 +36,7 @@ egui = "=0.38.1"
 egui-wgpu = "=0.38.1"
 winit = { version = "=0.30.13", default-features = false }
 wasm-bindgen-futures = "=0.4.81"
+js-sys = "=0.3.108"
 web-sys = "=0.3.108"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }

@@ -611,3 +611,19 @@ relabelled as GPL-licensed DamaLab-generated data.
 
 **No additional scientific dataset may be imported until its individual
 dataset check is completed and approved by the owner.**
+
+## Game-bench sound assets (non-scientific, CC0-1.0)
+
+The optional cosmetic sound cues under `crates/sim-view/assets/sounds/` are
+original WAV files generated for DamaLab by the project author on 2026-12-30
+(simple synthesized tones/noise; no third-party recordings or samples were
+used). They are dedicated to the public domain under **CC0-1.0**
+(<https://creativecommons.org/publicdomain/zero/1.0/>), which is compatible
+with the project's GPL-3.0-or-later code licence. Files:
+
+- `clink.wav` — short glass/jar clink cue (9,746 bytes)
+- `fizz.wav` — short bubbly fizz cue (24,298 bytes)
+- `hiss.wav` — short pouring hiss cue (21,212 bytes)
+- `*.wav.b64` — base64 copies of the same files for the offline web build
+
+These assets are game cosmetics, not scientific data, and are off by default.

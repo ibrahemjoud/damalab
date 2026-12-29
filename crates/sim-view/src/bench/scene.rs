@@ -3,7 +3,7 @@
 //! The 2D wgpu painter and the future 3D renderer consume the same solver
 //! state and quantity model; neither renderer owns any scientific values.
 
-use super::data::GameData;
+use super::data::{Bottle, GameData, SolidSpec};
 use super::protocol::EngineScience;
 use super::session::LabTimeline;
 
@@ -192,13 +192,49 @@ impl SceneTree {
     }
 }
 
-/// Build the scene tree for the current bench state.
+/// Extra readout state for tools beyond the M-A scene tree.
+#[derive(Debug, Clone, Default)]
+pub struct SceneExtras<'a> {
+    /// Whether the thermometer probe is immersed.
+    pub thermometer_attached: bool,
+    /// Solid heap currently on the spatula.
+    pub carried_solid: Option<&'a SolidSpec>,
+    /// Bottle currently loaded in the burette.
+    pub burette_bottle: Option<&'a Bottle>,
+    /// UI-tracked remaining burette volume in mL.
+    pub burette_remaining_ml: f64,
+}
+
+/// Build the scene tree for the current bench state with M-A defaults.
 #[must_use]
 pub fn build_scene_tree(
     data: &GameData,
     timeline: &LabTimeline,
     science: Option<&EngineScience>,
     probe_attached: bool,
+) -> SceneTree {
+    let burette_bottle = data.bottle(&data.burette_default_bottle);
+    build_scene_tree_with(
+        data,
+        timeline,
+        science,
+        probe_attached,
+        SceneExtras {
+            burette_bottle,
+            burette_remaining_ml: data.burette_capacity_ml,
+            ..SceneExtras::default()
+        },
+    )
+}
+
+/// Build the scene tree for the current bench state.
+#[must_use]
+pub fn build_scene_tree_with(
+    data: &GameData,
+    timeline: &LabTimeline,
+    science: Option<&EngineScience>,
+    probe_attached: bool,
+    extras: SceneExtras<'_>,
 ) -> SceneTree {
     let volume = volume_quantity(timeline, data);
     let mut bench_children = vec![SceneNode::Number(Box::new(volume))];
@@ -209,6 +245,14 @@ pub fn build_scene_tree(
             status.locked_reason.as_deref(),
         ))));
     }
+    bench_children.push(SceneNode::Number(Box::new(balance_quantity(
+        extras.carried_solid,
+    ))));
+    bench_children.push(SceneNode::Number(Box::new(burette_quantity(
+        data,
+        extras.burette_bottle,
+        extras.burette_remaining_ml,
+    ))));
 
     let mut meter_children = Vec::new();
     if probe_attached {
@@ -234,6 +278,29 @@ pub fn build_scene_tree(
         });
     }
 
+    let mut probe_children = Vec::new();
+    if let Some(science) = science {
+        if extras.thermometer_attached {
+            if let Some(quantity) = thermometer_quantity(science) {
+                probe_children.push(SceneNode::Number(Box::new(quantity)));
+            } else {
+                probe_children.push(SceneNode::Text {
+                    id: "heat_unavailable".to_owned(),
+                    text: format!(
+                        "Heat unavailable: {}",
+                        science
+                            .heat_unavailable_reason
+                            .as_deref()
+                            .unwrap_or("no computed heat temperature")
+                    ),
+                });
+            }
+        }
+        if let Some(quantity) = pressure_quantity(science) {
+            probe_children.push(SceneNode::Number(Box::new(quantity)));
+        }
+    }
+
     SceneTree {
         nodes: vec![
             SceneNode::Group {
@@ -245,6 +312,11 @@ pub fn build_scene_tree(
                 id: "ph_meter".to_owned(),
                 label: "pH meter".to_owned(),
                 children: meter_children,
+            },
+            SceneNode::Group {
+                id: "probes".to_owned(),
+                label: "Probes and gas".to_owned(),
+                children: probe_children,
             },
         ],
     }
@@ -284,10 +356,7 @@ pub fn volume_quantity(timeline: &LabTimeline, data: &GameData) -> QuantityView 
 
 /// Quantity for a numeric bottle label printed on the shelf.
 #[must_use]
-pub fn bottle_label_quantity(
-    bottle: &super::data::Bottle,
-    locked_reason: Option<&str>,
-) -> QuantityView {
+pub fn bottle_label_quantity(bottle: &Bottle, locked_reason: Option<&str>) -> QuantityView {
     let value_text = format!("{:.4} M", bottle.concentration_mol_per_l)
         .trim_end_matches('0')
         .trim_end_matches('.')
@@ -421,6 +490,194 @@ pub fn ph_inspector(
     }
 }
 
+/// Balance reading: true mass of the spatula heap under the game recipe.
+#[must_use]
+pub fn balance_quantity(carried_solid: Option<&SolidSpec>) -> QuantityView {
+    let mass = carried_solid.map_or(0.0, SolidSpec::heap_mass_g);
+    let value_text = format!("{mass:.4}");
+    let (method, source, warnings) = match carried_solid {
+        Some(solid) => (
+            format!(
+                "One spatula heap = {:.6} mol {}; mass = heap moles × nominal molar mass {:.2} g/mol (author setting).",
+                solid.heap_mol, solid.label, solid.nominal_molar_mass_g_per_mol
+            ),
+            format!(
+                "data/game/solids.toml, set_by {}; jar note: {}",
+                "DamaLab game design", solid.note
+            ),
+            "Balance mass is a game weighing display from an author-supplied nominal molar mass, not sourced thermodynamic data. The engine receives only the heap moles via the reagent formula.".to_owned(),
+        ),
+        None => (
+            "Spatula is empty; zero displayed for this game balance.".to_owned(),
+            "data/game/solids.toml (game weighing recipe)".to_owned(),
+            "Empty gauge reading, not a chemical measurement.".to_owned(),
+        ),
+    };
+    let inspector = QuantityInspector {
+        title: "Balance".to_owned(),
+        value_text: value_text.clone(),
+        unit: "g".to_owned(),
+        accuracy: AccuracyBadge::Scripted,
+        source,
+        method,
+        range: "One heap mass per listed solid recipe; repeated heaps are delivered one at a time.".to_owned(),
+        assumptions: "Mass is computed from the declared heap moles and nominal molar mass for this game recipe. The solver receives moles, never the displayed mass. Equilibrium state. Reaction timing: Unknown.".to_owned(),
+        label_reason: "Scripted: game recipe/accounting value derived from data/game/solids.toml, not an engine result.".to_owned(),
+        warnings,
+    };
+    QuantityView {
+        id: "balance_mass".to_owned(),
+        label: "Balance".to_owned(),
+        value_text,
+        unit: "g".to_owned(),
+        accuracy: AccuracyBadge::Scripted,
+        inspector,
+    }
+}
+
+/// Burette remaining-volume readout (UI-tracked tool fill).
+#[must_use]
+pub fn burette_quantity(
+    data: &GameData,
+    bottle: Option<&Bottle>,
+    remaining_ml: f64,
+) -> QuantityView {
+    let value_text = format!("{:.2}", remaining_ml.max(0.0));
+    let loaded = bottle.map_or("empty", |bottle| bottle.label.as_str());
+    let inspector = QuantityInspector {
+        title: "Burette".to_owned(),
+        value_text: value_text.clone(),
+        unit: "mL".to_owned(),
+        accuracy: AccuracyBadge::Scripted,
+        source: format!(
+            "data/game/tools.toml and flow.toml ({}); loaded: {loaded}",
+            data.set_by
+        ),
+        method: format!(
+            "UI tool fill ({:.1} mL capacity) minus whole drops delivered since loading. Each drop is {:.2} mL and becomes its own engine input.",
+            data.burette_capacity_ml, data.flow.drop_volume_ml
+        ),
+        range: format!("0 to {:.1} mL; one drop = {:.2} mL.", data.burette_capacity_ml, data.flow.drop_volume_ml),
+        assumptions: "Burette loading/remaining volume is tool state, not an engine input. Delivered drops add solute moles = concentration × delivered volume exactly like a pour. Equilibrium state. Reaction timing: Unknown.".to_owned(),
+        label_reason: "Scripted: tool fill and drop accounting defined by game data, not a solver-computed solution volume.".to_owned(),
+        warnings: "Loading the burette from a bottle is a game tool action and is not part of the engine input history; delivered drops are.".to_owned(),
+    };
+    QuantityView {
+        id: "burette_volume".to_owned(),
+        label: "Burette".to_owned(),
+        value_text,
+        unit: "mL".to_owned(),
+        accuracy: AccuracyBadge::Scripted,
+        inspector,
+    }
+}
+
+/// Computed gas-phase pressure, when the solver reports a gas phase.
+#[must_use]
+pub fn pressure_quantity(science: &EngineScience) -> Option<QuantityView> {
+    let gas = science.gas_phase.as_ref()?;
+    let value_text = format!("{:.2}", gas.total_pressure_pa);
+    let accuracy = AccuracyBadge::from_engine(&science.accuracy);
+    let components = gas
+        .components
+        .iter()
+        .map(|component| {
+            format!(
+                "{} {:.6} mol, partial {:.2} Pa",
+                component.id, component.final_amount_mol, component.partial_pressure_pa
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    let inspector = QuantityInspector {
+        title: "Gas pressure gauge".to_owned(),
+        value_text: value_text.clone(),
+        unit: "Pa".to_owned(),
+        accuracy,
+        source: format!(
+            "Equilibrium data pack {} (version {}; licence {})",
+            science.pack_name, science.pack_version, science.pack_licence
+        ),
+        method: format!(
+            "Fixed-volume ideal-gas phase equilibrium (p = nRT/V, fugacity p/1 bar) solved with aqueous/gas mass action and element balances. Headspace {:.3} mL. Components: {components}.",
+            gas.volume_m3 * 1.0e6
+        ),
+        range: format!(
+            "Declared model temperature range: {}; pressure standard state 1 bar.",
+            science
+                .valid_temperature_range_k
+                .map_or_else(|| "not finite".to_owned(), |(a, b)| format!("{a:.2}–{b:.2} K"))
+        ),
+        assumptions: "Ideal gas in the fixed vessel headspace; no Peng-Robinson nonideality or water-vapour model. Total pressure is the sum of computed component partial pressures. Equilibrium state. Reaction timing: Unknown.".to_owned(),
+        label_reason: label_reason(accuracy, science),
+        warnings: if science.warnings.is_empty() {
+            "none".to_owned()
+        } else {
+            science.warnings.join("; ")
+        },
+    };
+    Some(QuantityView {
+        id: "gas_pressure".to_owned(),
+        label: "Pressure".to_owned(),
+        value_text,
+        unit: "Pa".to_owned(),
+        accuracy,
+        inspector,
+    })
+}
+
+/// Thermometer reading from a computed heat estimate, when available.
+#[must_use]
+pub fn thermometer_quantity(science: &EngineScience) -> Option<QuantityView> {
+    let heat = science.heat.as_ref()?;
+    let temperature_k = heat.estimated_final_temperature_k?;
+    let accuracy = AccuracyBadge::from_engine(&heat.accuracy);
+    let value_text = format!("{temperature_k:.2}");
+    let inspector = QuantityInspector {
+        title: "Thermometer".to_owned(),
+        value_text: value_text.clone(),
+        unit: "K".to_owned(),
+        accuracy,
+        source: format!(
+            "Reaction enthalpy/heat-capacity data in {}; enthalpy note: {}",
+            science.pack_name,
+            heat.enthalpy_source_note.as_deref().unwrap_or("not stated")
+        ),
+        method: "Engine heat estimate (constant reaction enthalpy and modelled solvent heat capacity) from the solved equilibrium state.".to_owned(),
+        range: "Valid only within the active model's declared temperature range and thermochemical coverage.".to_owned(),
+        assumptions: "Heat figures are estimates; solute partial heat capacities and re-equilibration at shifted temperature are not included. If heat is unavailable no temperature is shown. Equilibrium state. Reaction timing: Unknown.".to_owned(),
+        label_reason: label_reason(accuracy, science),
+        warnings: heat.note.clone().unwrap_or_else(|| {
+            if science.warnings.is_empty() {
+                "none".to_owned()
+            } else {
+                science.warnings.join("; ")
+            }
+        }),
+    };
+    Some(QuantityView {
+        id: "thermometer_reading".to_owned(),
+        label: "Thermometer".to_owned(),
+        value_text,
+        unit: "K".to_owned(),
+        accuracy,
+        inspector,
+    })
+}
+
+fn label_reason(accuracy: AccuracyBadge, science: &EngineScience) -> String {
+    match accuracy {
+        AccuracyBadge::Calculated => format!(
+            "Calculated: solver converged={} with maximum relative element residual {:.3e}; declared range/activity checks passed and the model has an evaluated source basis with documented validation.",
+            science.residuals.converged, science.residuals.max_element_relative_residual
+        ),
+        AccuracyBadge::Estimated => "Estimated: the solver flagged this result outside a declared validity/accuracy threshold, or it is a heat estimate / estimated input.".to_owned(),
+        AccuracyBadge::Unknown => "Unknown: no evaluated accuracy-bearing source basis exists, or required data are missing.".to_owned(),
+        AccuracyBadge::Measured => "Measured: direct experimental observation.".to_owned(),
+        AccuracyBadge::Scripted => "Scripted: game rule or accounting value.".to_owned(),
+    }
+}
+
 /// Build a Scripted inspector entry for game-only labels (used by the UI
 /// help/status chrome when a value has no on-scene badge button).
 #[must_use]
@@ -518,6 +775,81 @@ mod tests {
         );
         let note = &locked.inspector.label_reason;
         assert!(note.contains("locked"), "{note}");
+    }
+
+    #[test]
+    fn gas_pressure_is_badged_and_unavailable_heat_never_has_a_temperature_number() {
+        let (data, mut timeline) = timeline();
+        timeline
+            .append(LabCommand::AddGas {
+                gas_id: "co2_gas".to_owned(),
+                amount_mol: 0.001,
+            })
+            .unwrap();
+        let engine = SolverEngine::load_embedded().unwrap();
+        let science = engine.solve(timeline.current_input()).unwrap();
+        assert!(science.gas_phase.is_some());
+        let tree = build_scene_tree_with(
+            &data,
+            &timeline,
+            Some(&science),
+            true,
+            SceneExtras {
+                thermometer_attached: true,
+                carried_solid: data.solid("cacl2"),
+                burette_bottle: data.bottle("naoh_1_0"),
+                burette_remaining_ml: 12.5,
+            },
+        );
+        let pressure = tree.number("gas_pressure").unwrap();
+        assert_eq!(pressure.accuracy, AccuracyBadge::Calculated);
+        assert!(!pressure.inspector.method.is_empty());
+        if let Some(thermometer) = tree.number("thermometer_reading") {
+            assert_eq!(
+                thermometer.accuracy,
+                AccuracyBadge::from_engine(&science.heat.as_ref().unwrap().accuracy)
+            );
+        }
+        let mut no_heat = science.clone();
+        no_heat.heat = None;
+        no_heat.heat_unavailable_reason = Some("synthetic test: no enthalpy data".to_owned());
+        let no_heat_tree = build_scene_tree_with(
+            &data,
+            &timeline,
+            Some(&no_heat),
+            true,
+            SceneExtras {
+                thermometer_attached: true,
+                ..SceneExtras::default()
+            },
+        );
+        assert!(no_heat_tree.number("thermometer_reading").is_none());
+        fn has_unavailable(nodes: &[SceneNode]) -> bool {
+            nodes.iter().any(|node| match node {
+                SceneNode::Group { children, .. } => has_unavailable(children),
+                SceneNode::Text { text, .. } => text.contains("Heat unavailable"),
+                SceneNode::Number(_) => false,
+            })
+        }
+        assert!(has_unavailable(&no_heat_tree.nodes));
+        let balance = tree.number("balance_mass").unwrap();
+        assert_eq!(balance.accuracy, AccuracyBadge::Scripted);
+        assert!((balance.value_text.parse::<f64>().unwrap() - 0.1110).abs() < 1.0e-9);
+        let burette = tree.number("burette_volume").unwrap();
+        assert_eq!(burette.accuracy, AccuracyBadge::Scripted);
+        tree.visit_numbers(&mut |quantity| {
+            assert!(!quantity.accuracy.label().is_empty());
+            assert!(!quantity.inspector.source.trim().is_empty());
+            assert!(!quantity.inspector.method.trim().is_empty());
+            assert!(!quantity.inspector.range.trim().is_empty());
+            assert!(!quantity.inspector.label_reason.trim().is_empty());
+            assert!(
+                quantity
+                    .inspector
+                    .assumptions
+                    .contains("Reaction timing: Unknown")
+            );
+        });
     }
 
     #[test]

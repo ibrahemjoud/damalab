@@ -2,7 +2,7 @@
 # set_by: DamaLab game design (author settings, 2026-12-30).
 schema_version = 1
 set_by = "DamaLab game design"
-note = "Vessel capacities and gesture geometry are game controls. The solver is told the solvent water mass and reagent moles."
+note = "Vessel capacities, tool settings and gesture geometry are game controls. The solver is told the solvent water mass, reagent moles, headspace volume, initial gases and temperature."
 
 bench_temperature_k = 298.15
 bench_pressure_pa = 100000.0
@@ -15,6 +15,7 @@ capacity_ml = 250.0
 width_ratio = 0.34
 height_ratio = 0.42
 style = "beaker"
+sealed = false
 
 [vessel.flask]
 label = "Erlenmeyer flask"
@@ -22,6 +23,15 @@ capacity_ml = 250.0
 width_ratio = 0.36
 height_ratio = 0.46
 style = "flask"
+sealed = false
+
+[vessel.sealed_flask]
+label = "Sealed 1 L flask"
+capacity_ml = 1000.0
+width_ratio = 0.36
+height_ratio = 0.46
+style = "flask"
+sealed = true
 
 [wash_bottle]
 label = "Wash bottle"
@@ -31,3 +41,35 @@ note = "Adds pure solvent water. Engine solvent mass increases by volume times I
 [ph_probe]
 label = "pH probe"
 note = "Reading appears only while the probe tip is immersed in the vessel liquid."
+
+[thermometer]
+label = "Thermometer"
+note = "Shows a solver heat estimate only when the engine provides one; otherwise displays Heat unavailable with the engine reason."
+
+[burette]
+label = "Burette"
+capacity_ml = 50.0
+default_bottle = "naoh_1_0"
+note = "Drag a reagent bottle onto the burette to load it. Turn the stopcock by dragging in an arc; release to close."
+
+[pipette]
+label = "Pipette rack"
+volumes_ml = [1.0, 5.0, 10.0]
+note = "Drag an empty pipette to a bottle to fill it, then drag the filled pipette to the vessel to deliver its fixed volume."
+
+[gas_valve]
+label = "CO2 valve"
+gas_id = "co2_gas"
+note = "Press and hold the valve to add carbon dioxide to the vessel headspace. Hold longer for more gas."
+
+[hotplate]
+label = "Hotplate"
+note = "Hold the flame control to request a higher equilibrium temperature. The engine refuses temperatures outside its declared range. External heat input is not modelled."
+
+[stirrer]
+label = "Stirrer"
+note = "Tap to toggle the cosmetic stir bar and vortex. Equilibrium always assumes complete mixing; stirring does not change the solver input."
+
+[waste]
+label = "Waste"
+note = "Tap with a solid heap, or drop a filled pipette here, to discard it. Discarding a tool contents is not a chemical input."

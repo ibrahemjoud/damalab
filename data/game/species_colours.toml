@@ -1,0 +1,51 @@
+# Illustrative solution colours by aqueous species and molality.
+# set_by: DamaLab game design (author estimates, 2026-12-30).
+# THESE ARE NOT MEASURED SPECTROSCOPIC DATA. They are illustrative colour
+# assignments used only to blend a cosmetic liquid tint from solver species.
+# Unknown species contribute no colour and are reported as colourless in the
+# science view. The solver never reads this file.
+schema_version = 1
+set_by = "DamaLab game design (illustrative)"
+note = "Species colour entries are illustrative author estimates. Blend weight grows linearly from min_mol_per_kg to full_mol_per_kg; the tint colour is the visual-weight-weighted sRGB blend. Absent species are colourless."
+
+[[colour]]
+species = "Fe+2"
+colour = "#78b58a"
+min_mol_per_kg = 0.002
+full_mol_per_kg = 0.08
+source = "author estimate (illustrative pale green)"
+
+[[colour]]
+species = "Fe+3"
+colour = "#c98b3e"
+min_mol_per_kg = 0.002
+full_mol_per_kg = 0.06
+source = "author estimate (illustrative amber-brown)"
+
+[[colour]]
+species = "FeOH+2"
+colour = "#c79a58"
+min_mol_per_kg = 0.002
+full_mol_per_kg = 0.08
+source = "author estimate (illustrative hydrolysed iron tint)"
+
+[[colour]]
+species = "Fe(OH)2+"
+colour = "#b67a45"
+min_mol_per_kg = 0.002
+full_mol_per_kg = 0.08
+source = "author estimate (illustrative hydrolysed iron tint)"
+
+[[colour]]
+species = "FeCl+2"
+colour = "#c79b4f"
+min_mol_per_kg = 0.002
+full_mol_per_kg = 0.08
+source = "author estimate (illustrative iron chloride complex tint)"
+
+[[colour]]
+species = "FeCl2+"
+colour = "#bea35d"
+min_mol_per_kg = 0.002
+full_mol_per_kg = 0.08
+source = "author estimate (illustrative iron chloride complex tint)"

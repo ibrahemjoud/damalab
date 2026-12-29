@@ -1,0 +1,85 @@
+# Challenge definitions. Targets and star tiers are game rules scored from
+# solver outputs, never stored reaction outcomes.
+# set_by: DamaLab game design (challenge rules, 2026-12-30).
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Each challenge fixes an initial vessel loading and restricts available reagents/tools. Scores compare the real solver state to the target; tolerances and star tiers are game rules."
+
+[[challenge]]
+id = "neutralise_hcl"
+title = "Neutralise hydrochloric acid"
+brief = "100 mL of 0.1 M HCl is already in the beaker. Deliver 1.0 M NaOH with the burette until the pH is between 6.9 and 7.1. One extra drop matters."
+kind = "ph_range"
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "HCl", moles = 0.01 }]
+available_bottles = ["naoh_1_0"]
+available_tools = ["ph_probe", "burette"]
+target_min_ph = 6.9
+target_max_ph = 7.1
+star_3_error_ph = 0.02
+star_2_error_ph = 0.05
+note = "At equivalence the solution pH is computed by the solver; a 0.05 mL drop of 1 M NaOH adds 0.00005 mol and overshoots strongly."
+
+[[challenge]]
+id = "acetate_buffer"
+title = "Make an acetate buffer"
+brief = "100 mL of 0.1 M acetic acid is in the beaker. Add 1.0 M NaOH with the burette to reach pH 4.7 ± 0.1."
+kind = "ph_range"
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "CH3COOH", moles = 0.01 }]
+available_bottles = ["naoh_1_0"]
+available_tools = ["ph_probe", "burette"]
+target_min_ph = 4.6
+target_max_ph = 4.8
+star_3_error_ph = 0.03
+star_2_error_ph = 0.07
+note = "Half-neutralisation is near pH 4.67 for this recipe. The solver calculates activities and water autoionisation."
+
+[[challenge]]
+id = "silver_chloride"
+title = "Recover silver as AgCl"
+brief = "100 mL of 0.001 M AgNO3 is in the beaker. Titrate with 0.01 M NaCl from the burette. Precipitate at least 90% of the silver as AgCl while keeping excess chloride at or below 5% of the initial silver amount."
+kind = "agcl"
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "AgNO3", moles = 0.0001 }]
+available_bottles = ["nacl_0_01"]
+available_tools = ["burette", "ph_probe"]
+min_ag_precip_fraction = 0.90
+max_excess_chloride_fraction = 0.05
+star_2_ag_precip_fraction = 0.94
+star_3_ag_precip_fraction = 0.98
+note = "AgCl precipitates as cerargyrite. Excess chloride is max(0, total Cl added - initial Ag)/initial Ag."
+
+[[challenge]]
+id = "calcite_precipitation"
+title = "Precipitate calcite and report pH"
+brief = "50 mL of 0.1 M CaCl2 is in the beaker. Add 0.1 M Na2CO3 until at least 90% of the calcium is present as calcite, then read the pH with the probe and submit it with your result."
+kind = "calcite_report"
+vessel = "beaker"
+initial_fill_ml = 50.0
+initial_reagents = [{ formula = "CaCl2", moles = 0.005 }]
+available_bottles = ["na2co3_0_1"]
+available_tools = ["ph_probe", "burette"]
+min_calcite_fraction = 0.90
+star_2_calcite_fraction = 0.95
+star_3_calcite_fraction = 0.98
+note = "The pH report is the pH shown by the pH probe when submitting; the score records that engine value."
+
+[[challenge]]
+id = "co2_pressure"
+title = "Reach a CO2 pressure target"
+brief = "500 mL of water is in a sealed 1 L flask. Hold the CO2 valve to add gas until the computed pressure is within 2% of 2.00 bar."
+kind = "gas_pressure"
+vessel = "sealed_flask"
+initial_fill_ml = 500.0
+initial_reagents = []
+available_bottles = []
+available_tools = ["gas_valve", "ph_probe"]
+target_pressure_pa = 200000.0
+tolerance_fraction = 0.02
+star_2_fraction = 0.01
+star_3_fraction = 0.0025
+note = "Pressure is the ideal-gas fixed-headspace total computed by the engine; dissolved CO2 and acid-base equilibria are included."

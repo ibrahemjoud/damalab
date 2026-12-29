@@ -11,6 +11,15 @@ pub struct ReagentAddition {
     pub amount_mol: f64,
 }
 
+/// One gas component amount in the fixed headspace.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GasAmount {
+    /// Gas component id (for example `co2_gas`).
+    pub gas_id: String,
+    /// Amount in moles.
+    pub amount_mol: f64,
+}
+
 /// Cumulative physical input for one equilibrium calculation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EngineInput {
@@ -22,6 +31,12 @@ pub struct EngineInput {
     pub temperature_k: f64,
     /// Pressure in pascal.
     pub pressure_pa: f64,
+    /// Fixed gas headspace volume in cubic metres (zero = no headspace).
+    #[serde(default)]
+    pub gas_volume_m3: f64,
+    /// Initial gas-phase amounts in the headspace.
+    #[serde(default)]
+    pub initial_gases: Vec<GasAmount>,
 }
 
 /// Request sent to the solver worker.
@@ -50,6 +65,9 @@ pub struct EngineReply {
     /// Bottle acceptance checks when requested by the bootstrap job.
     #[serde(default)]
     pub bottle_checks: Vec<(String, Result<(), String>)>,
+    /// Solid-jar acceptance checks when requested by the bootstrap job.
+    #[serde(default)]
+    pub solid_checks: Vec<(String, Result<(), String>)>,
 }
 
 /// One data source used by the active model.

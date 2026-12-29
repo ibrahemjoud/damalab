@@ -18,6 +18,29 @@ pub const DESIGN_WIDTH: f32 = 1000.0;
 /// Design-space height.
 pub const DESIGN_HEIGHT: f32 = 720.0;
 
+/// pH meter screen rectangle (x0, y0, x1, y1) in design coordinates.
+pub const METER_RECT: (f32, f32, f32, f32) = (720.0, 178.0, 990.0, 252.0);
+/// Burette tube x coordinate.
+pub const BURETTE_X: f32 = 345.0;
+/// Burette tip y coordinate (drop start).
+pub const BURETTE_TIP: DPoint = DPoint::new(345.0, 338.0);
+/// Burette stopcock pivot.
+pub const STOPCOCK_PIVOT: DPoint = DPoint::new(350.0, 318.0);
+/// Burette stopcock handle centre.
+pub const STOPCOCK_HANDLE: DPoint = DPoint::new(350.0, 286.0);
+/// Region where releasing a dragged bottle over the burette loads it.
+pub const BURETTE_LOAD_ZONE: (f32, f32, f32, f32) = (305.0, 175.0, 395.0, 340.0);
+/// Hotplate flame control centre.
+pub const FLAME_KNOB: DPoint = DPoint::new(330.0, 686.0);
+/// Stirrer toggle centre.
+pub const STIR_BUTTON: DPoint = DPoint::new(430.0, 686.0);
+/// CO2 valve press-and-hold centre.
+pub const GAS_VALVE_CENTER: DPoint = DPoint::new(928.0, 558.0);
+/// Waste bin rectangle (x0, y0, x1, y1).
+pub const WASTE_RECT: (f32, f32, f32, f32) = (882.0, 648.0, 986.0, 710.0);
+/// Balance pan centre.
+pub const BALANCE_PAN: DPoint = DPoint::new(138.0, 614.0);
+
 /// Design-space point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DPoint {
@@ -154,6 +177,8 @@ pub struct BottlePose {
     pub fill_fraction: f32,
     /// Locked by the engine.
     pub locked: bool,
+    /// Not available in the current challenge (presentation only).
+    pub unavailable: bool,
     /// Wash bottle (rather than reagent bottle).
     pub wash: bool,
     /// Draw a soft shadow (on shelf).
@@ -173,6 +198,46 @@ pub struct ProbePose {
     pub wire: bool,
 }
 
+/// One computed precipitate particle in design space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParticlePose {
+    /// Design-space centre.
+    pub center: DPoint,
+    /// Radius in design units.
+    pub radius: f32,
+    /// Illustrative particle colour.
+    pub colour: RgbColour,
+}
+
+/// One computed-gas-driven bubble in design space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BubblePose {
+    /// Design-space centre.
+    pub center: DPoint,
+    /// Radius in design units.
+    pub radius: f32,
+}
+
+/// One falling burette drop.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DropPose {
+    /// Design-space y coordinate (x is the burette tip x).
+    pub y: f32,
+    /// Illustrative drop colour.
+    pub colour: RgbColour,
+}
+
+/// A pipette being dragged by the player.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PipetteDragVisual {
+    /// Design-space centre.
+    pub center: DPoint,
+    /// Rotation in degrees.
+    pub angle_deg: f32,
+    /// Filled reagent tint, when loaded.
+    pub colour: Option<RgbColour>,
+}
+
 /// Everything the 2D painter needs. No chemistry values are stored here; the
 /// caller converts solver outputs into visual properties.
 #[derive(Debug, Clone, PartialEq)]
@@ -189,6 +254,44 @@ pub struct SceneVisual {
     pub bottles: Vec<BottlePose>,
     /// pH probe.
     pub probe: ProbePose,
+    /// Thermometer pose.
+    pub thermometer: ProbePose,
+    /// Illustrative liquid colour from the effect module.
+    pub liquid_colour: RgbColour,
+    /// Liquid tint alpha.
+    pub liquid_alpha: f32,
+    /// Optional thermal glass tint.
+    pub glass_tint: Option<RgbColour>,
+    /// Computed precipitate particles (empty when no solid).
+    pub particles: Vec<ParticlePose>,
+    /// Computed-gas-driven bubbles.
+    pub bubbles: Vec<BubblePose>,
+    /// Cosmetic stirrer state.
+    pub stir_on: bool,
+    /// Heater glow strength 0..1.
+    pub heater_glow: f32,
+    /// Burette stopcock angle in degrees.
+    pub burette_angle_deg: f32,
+    /// Burette fill fraction.
+    pub burette_fill: f32,
+    /// Burette fluid tint.
+    pub burette_colour: Option<RgbColour>,
+    /// Falling drops.
+    pub drops: Vec<DropPose>,
+    /// Filled pipette slots.
+    pub pipette_fills: Vec<Option<RgbColour>>,
+    /// Dragged pipette, if any.
+    pub dragged_pipette: Option<PipetteDragVisual>,
+    /// Solid colours for jars.
+    pub solid_colours: Vec<RgbColour>,
+    /// Heap currently on the balance pan.
+    pub carried_heap: Option<RgbColour>,
+    /// CO2 valve currently held.
+    pub gas_valve_active: bool,
+    /// Flame control currently held.
+    pub heater_active: bool,
+    /// Stirrer button toggled.
+    pub stirrer_active: bool,
     /// Cosmetic animation time in seconds.
     pub time_s: f32,
 }
@@ -209,11 +312,42 @@ pub fn wash_bottle_center() -> DPoint {
 #[must_use]
 pub fn parked_probe_pose() -> ProbePose {
     ProbePose {
-        handle: DPoint::new(850.0, 438.0),
-        tip: DPoint::new(850.0, 532.0),
+        handle: DPoint::new(890.0, 316.0),
+        tip: DPoint::new(890.0, 408.0),
         in_solution: false,
         wire: true,
     }
+}
+
+/// Parked thermometer pose.
+#[must_use]
+pub fn parked_thermometer_pose() -> ProbePose {
+    ProbePose {
+        handle: DPoint::new(950.0, 316.0),
+        tip: DPoint::new(950.0, 408.0),
+        in_solution: false,
+        wire: false,
+    }
+}
+
+/// Shelf centre for a solid jar (two rows of three).
+#[must_use]
+pub fn solid_jar_center(index: usize) -> DPoint {
+    let column = index % 3;
+    let row = index / 3;
+    DPoint::new(70.0 + column as f32 * 68.0, 472.0 + row as f32 * 70.0)
+}
+
+/// Rack centre for a pipette slot.
+#[must_use]
+pub fn pipette_center(slot: usize) -> DPoint {
+    DPoint::new(750.0 + slot as f32 * 36.0, 566.0)
+}
+
+/// Axis-aligned design hit test helper.
+#[must_use]
+pub fn point_in_rect(point: DPoint, rect: (f32, f32, f32, f32)) -> bool {
+    point.x >= rect.0 && point.x <= rect.2 && point.y >= rect.1 && point.y <= rect.3
 }
 
 /// Attached probe pose for a vessel/fill.
@@ -538,9 +672,65 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
     let fill = visual.fill_fraction.clamp(0.0, 1.0);
     if fill > 0.0 {
         let liquid = liquid_polygon(vessel, fill);
-        mesh.polygon(&liquid, rgba([91, 166, 198], 0.62));
+        mesh.polygon(
+            &liquid,
+            rgba(
+                rgb(visual.liquid_colour),
+                visual.liquid_alpha.clamp(0.0, 1.0),
+            ),
+        );
+        if let Some(tint) = visual.glass_tint {
+            mesh.polygon(&liquid, rgba(rgb(tint), 0.13));
+        }
+        if visual.heater_glow > 0.01 {
+            mesh.polygon(&liquid, rgba([255, 142, 74], 0.15 * visual.heater_glow));
+        }
         if liquid.len() == 4 {
             mesh.line(liquid[0], liquid[1], 3.0, rgba([196, 235, 248], 0.72));
+        }
+        // Computed precipitate particles (empty unless the solver reports solid).
+        for particle in &visual.particles {
+            mesh.circle(
+                particle.center,
+                particle.radius,
+                rgba(rgb(particle.colour), 0.90),
+                10,
+            );
+        }
+        // Computed-gas-driven bubbles.
+        for bubble in &visual.bubbles {
+            mesh.circle(
+                bubble.center,
+                bubble.radius,
+                rgba([205, 238, 248], 0.48),
+                12,
+            );
+            mesh.circle(
+                bubble.center,
+                bubble.radius * 0.35,
+                rgba([245, 253, 255], 0.65),
+                8,
+            );
+        }
+        if visual.stir_on && liquid.len() == 4 {
+            let surface_y = liquid[0].y;
+            let bottom = liquid[2].y;
+            let centre = DPoint::new(vessel.cx, bottom - 16.0);
+            mesh.rect(
+                centre.x - 26.0,
+                centre.y - 4.0,
+                centre.x + 26.0,
+                centre.y + 4.0,
+                rgba([235, 244, 248], 0.80),
+            );
+            let angle = (visual.time_s * 4.0).sin() * 26.0;
+            let mid_y = (surface_y + bottom) * 0.5;
+            mesh.line(
+                DPoint::new(vessel.cx, surface_y + 8.0),
+                DPoint::new(vessel.cx + angle, mid_y),
+                3.0,
+                rgba([204, 237, 246], 0.36),
+            );
         }
         // Cosmetic ripple highlight near the surface.
         if visual.ripple > 0.01 && liquid.len() == 4 {
@@ -631,8 +821,8 @@ fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
     }
     let cap_colour = if pose.wash {
         [86, 154, 224]
-    } else if pose.locked {
-        [104, 110, 118]
+    } else if pose.locked || pose.unavailable {
+        [92, 99, 108]
     } else {
         rgb(pose.cap)
     };
@@ -661,8 +851,8 @@ fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
         let body_bottom = half_h - 5.0;
         let body_top = -half_h + 20.0;
         let liquid_top = body_bottom - (body_bottom - body_top) * fill;
-        let tint = if pose.locked {
-            [130, 135, 140]
+        let tint = if pose.locked || pose.unavailable {
+            [116, 122, 129]
         } else {
             cap_colour
         };
@@ -682,7 +872,14 @@ fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
         -8.0,
         half_w - 6.0,
         24.0,
-        rgba([236, 239, 238], if pose.locked { 0.55 } else { 0.94 }),
+        rgba(
+            [236, 239, 238],
+            if pose.locked || pose.unavailable {
+                0.48
+            } else {
+                0.94
+            },
+        ),
     );
     // Neck and cap.
     quad(
@@ -702,7 +899,14 @@ fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
         rgba(cap_colour, 0.98),
     );
     // Edge outlines.
-    let edge = rgba([213, 235, 244], if pose.locked { 0.45 } else { 0.72 });
+    let edge = rgba(
+        [213, 235, 244],
+        if pose.locked || pose.unavailable {
+            0.42
+        } else {
+            0.72
+        },
+    );
     let corners = [
         transform(-half_w, -half_h + 14.0),
         transform(half_w, -half_h + 14.0),
@@ -753,10 +957,7 @@ fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
 }
 
 fn draw_meter(mesh: &mut Mesh) {
-    let x0 = 720.0;
-    let y0 = 252.0;
-    let x1 = 978.0;
-    let y1 = 348.0;
+    let (x0, y0, x1, y1) = METER_RECT;
     mesh.rect(
         x0 - 4.0,
         y0 - 4.0,
@@ -767,21 +968,21 @@ fn draw_meter(mesh: &mut Mesh) {
     mesh.rect(x0, y0, x1, y1, rgba([45, 55, 67], 1.0));
     mesh.rect(
         x0 + 14.0,
-        y0 + 18.0,
+        y0 + 26.0,
         x1 - 14.0,
-        y1 - 32.0,
+        y1 - 10.0,
         rgba([17, 42, 37], 1.0),
     );
     mesh.rect(
-        x0 + 24.0,
+        x0 + 22.0,
         y0 + 12.0,
-        x0 + 32.0,
-        y0 + 17.0,
-        rgba([106, 198, 223], 0.85),
+        x0 + 58.0,
+        y0 + 18.0,
+        rgba([106, 198, 223], 0.70),
     );
     mesh.circle(
-        DPoint::new(x1 - 26.0, y0 + 20.0),
-        5.0,
+        DPoint::new(x1 - 24.0, y0 + 16.0),
+        4.5,
         rgba([104, 215, 138], 0.9),
         12,
     );
@@ -789,11 +990,11 @@ fn draw_meter(mesh: &mut Mesh) {
 
 fn draw_probe(mesh: &mut Mesh, probe: &ProbePose, time_s: f32) {
     if probe.wire {
-        let port = DPoint::new(820.0, 348.0);
+        let port = DPoint::new(860.0, METER_RECT.3);
         let handle = probe.handle;
         let control = DPoint::new(
-            (port.x + handle.x) * 0.5 + 30.0 + (time_s * 1.7).sin() * 2.0,
-            (port.y + handle.y) * 0.5 + 34.0,
+            (port.x + handle.x) * 0.5 + 26.0 + (time_s * 1.7).sin() * 2.0,
+            (port.y + handle.y) * 0.5 + 30.0,
         );
         let mut previous = port;
         for index in 1..=14 {
@@ -826,15 +1027,282 @@ fn draw_probe(mesh: &mut Mesh, probe: &ProbePose, time_s: f32) {
     mesh.circle(probe.tip, 7.0, rgba(tip_colour, 0.98), 14);
 }
 
+fn draw_hotplate(mesh: &mut Mesh, visual: &SceneVisual) {
+    mesh.rect(282.0, 646.0, 678.0, 668.0, rgba([63, 72, 83], 1.0));
+    mesh.rect(294.0, 668.0, 666.0, 704.0, rgba([40, 49, 60], 1.0));
+    mesh.rect(300.0, 672.0, 660.0, 676.0, rgba([70, 82, 96], 0.65));
+    if visual.heater_glow > 0.01 {
+        mesh.ellipse(
+            DPoint::new(480.0, 650.0),
+            176.0,
+            18.0,
+            rgba([255, 120, 48], 0.30 * visual.heater_glow),
+            24,
+        );
+    }
+    if visual.heater_active {
+        mesh.circle(FLAME_KNOB, 21.0, rgba([255, 154, 74], 0.38), 20);
+    }
+    mesh.circle(FLAME_KNOB, 15.0, rgba([93, 64, 48], 1.0), 20);
+    mesh.circle(FLAME_KNOB, 11.0, rgba([222, 126, 70], 0.95), 20);
+    mesh.line(
+        FLAME_KNOB,
+        DPoint::new(FLAME_KNOB.x, FLAME_KNOB.y - 11.0),
+        3.0,
+        rgba([255, 226, 190], 0.9),
+    );
+    if visual.stirrer_active {
+        mesh.circle(STIR_BUTTON, 21.0, rgba([100, 205, 224], 0.35), 20);
+    }
+    mesh.circle(STIR_BUTTON, 15.0, rgba([44, 82, 97], 1.0), 20);
+    mesh.circle(
+        STIR_BUTTON,
+        10.0,
+        if visual.stir_on {
+            rgba([104, 220, 197], 1.0)
+        } else {
+            rgba([104, 128, 143], 1.0)
+        },
+        20,
+    );
+}
+
+fn draw_burette(mesh: &mut Mesh, visual: &SceneVisual) {
+    // Stand.
+    mesh.rect(255.0, 684.0, 340.0, 698.0, rgba([54, 63, 74], 1.0));
+    mesh.rect(286.0, 184.0, 294.0, 690.0, rgba([104, 119, 134], 1.0));
+    mesh.rect(292.0, 286.0, 336.0, 294.0, rgba([84, 96, 110], 1.0));
+    // Tube.
+    mesh.rect(335.0, 174.0, 355.0, 312.0, rgba([180, 210, 224], 0.20));
+    let fill = visual.burette_fill.clamp(0.0, 1.0);
+    if fill > 0.001 {
+        let colour = visual.burette_colour.map_or([126, 176, 198], rgb);
+        let top = 308.0 - 126.0 * fill;
+        mesh.rect(338.0, top, 352.0, 308.0, rgba(colour, 0.62));
+    }
+    mesh.rect(334.0, 170.0, 356.0, 176.0, rgba([219, 238, 247], 0.82));
+    mesh.line(
+        DPoint::new(335.0, 178.0),
+        DPoint::new(335.0, 310.0),
+        2.2,
+        rgba([213, 235, 244], 0.75),
+    );
+    mesh.line(
+        DPoint::new(355.0, 178.0),
+        DPoint::new(355.0, 310.0),
+        2.2,
+        rgba([213, 235, 244], 0.75),
+    );
+    // Stopcock body and tapered tip.
+    mesh.polygon(
+        &[
+            DPoint::new(335.0, 310.0),
+            DPoint::new(355.0, 310.0),
+            DPoint::new(345.0, 338.0),
+        ],
+        rgba([187, 214, 226], 0.42),
+    );
+    mesh.rect(333.0, 308.0, 367.0, 326.0, rgba([74, 90, 105], 0.98));
+    let pivot = STOPCOCK_PIVOT;
+    let radians = visual.burette_angle_deg.to_radians();
+    let length = 32.0;
+    let end = DPoint::new(
+        pivot.x + length * radians.sin(),
+        pivot.y - length * radians.cos(),
+    );
+    mesh.line(pivot, end, 9.0, rgba([236, 205, 132], 0.98));
+    mesh.circle(end, 7.0, rgba([255, 228, 160], 1.0), 14);
+    // Falling drops.
+    for drop in &visual.drops {
+        mesh.circle(
+            DPoint::new(BURETTE_TIP.x, drop.y),
+            4.2,
+            rgba(rgb(drop.colour), 0.92),
+            12,
+        );
+    }
+}
+
+fn draw_solid_station(mesh: &mut Mesh, visual: &SceneVisual) {
+    for (index, colour) in visual.solid_colours.iter().enumerate() {
+        let center = solid_jar_center(index);
+        let half_w = 20.0;
+        let top = center.y - 26.0;
+        mesh.rect(
+            center.x - half_w,
+            top,
+            center.x + half_w,
+            center.y + 26.0,
+            rgba([178, 205, 219], 0.22),
+        );
+        mesh.rect(
+            center.x - half_w + 3.0,
+            center.y - 6.0,
+            center.x + half_w - 3.0,
+            center.y + 22.0,
+            rgba(rgb(*colour), 0.86),
+        );
+        mesh.rect(
+            center.x - half_w - 3.0,
+            top - 8.0,
+            center.x + half_w + 3.0,
+            top + 1.0,
+            rgba([109, 126, 143], 0.98),
+        );
+        mesh.rect(
+            center.x - 13.0,
+            center.y - 2.0,
+            center.x + 13.0,
+            center.y + 12.0,
+            rgba([238, 241, 240], 0.95),
+        );
+        mesh.line(
+            DPoint::new(center.x - half_w, top),
+            DPoint::new(center.x - half_w, center.y + 26.0),
+            2.0,
+            rgba([213, 235, 244], 0.65),
+        );
+        mesh.line(
+            DPoint::new(center.x + half_w, top),
+            DPoint::new(center.x + half_w, center.y + 26.0),
+            2.0,
+            rgba([213, 235, 244], 0.65),
+        );
+    }
+    // Balance.
+    mesh.rect(34.0, 640.0, 240.0, 704.0, rgba([37, 46, 57], 1.0));
+    mesh.rect(66.0, 606.0, 210.0, 620.0, rgba([152, 171, 187], 1.0));
+    mesh.rect(128.0, 620.0, 148.0, 642.0, rgba([88, 102, 118], 1.0));
+    mesh.rect(76.0, 656.0, 198.0, 696.0, rgba([15, 37, 32], 1.0));
+    mesh.rect(80.0, 660.0, 194.0, 692.0, rgba([19, 48, 41], 1.0));
+    if let Some(colour) = visual.carried_heap {
+        mesh.polygon(
+            &[
+                DPoint::new(BALANCE_PAN.x - 20.0, BALANCE_PAN.y - 2.0),
+                DPoint::new(BALANCE_PAN.x + 20.0, BALANCE_PAN.y - 2.0),
+                DPoint::new(BALANCE_PAN.x + 5.0, BALANCE_PAN.y - 18.0),
+                DPoint::new(BALANCE_PAN.x - 9.0, BALANCE_PAN.y - 13.0),
+            ],
+            rgba(rgb(colour), 0.96),
+        );
+    }
+}
+
+fn draw_pipette(mesh: &mut Mesh, center: DPoint, angle_deg: f32, fill: Option<RgbColour>) {
+    let radians = angle_deg.to_radians();
+    let transform =
+        |x: f32, y: f32| rotate(DPoint::new(center.x + x, center.y + y), center, radians);
+    let top = transform(0.0, -60.0);
+    let bulb = transform(0.0, -38.0);
+    let bottom = transform(0.0, 66.0);
+    mesh.line(top, bottom, 8.0, rgba([187, 215, 226], 0.42));
+    mesh.circle(bulb, 13.0, rgba([187, 215, 226], 0.42), 16);
+    mesh.line(
+        bottom,
+        transform(0.0, 82.0),
+        4.0,
+        rgba([213, 235, 244], 0.72),
+    );
+    if let Some(colour) = fill {
+        let fill_top = transform(0.0, -8.0);
+        let fill_bottom = transform(0.0, 62.0);
+        mesh.line(fill_top, fill_bottom, 4.0, rgba(rgb(colour), 0.90));
+        mesh.circle(bulb, 9.0, rgba(rgb(colour), 0.58), 14);
+    }
+}
+
+fn draw_pipette_rack(mesh: &mut Mesh, visual: &SceneVisual) {
+    mesh.rect(716.0, 620.0, 858.0, 632.0, rgba([65, 78, 92], 1.0));
+    mesh.rect(716.0, 498.0, 858.0, 508.0, rgba([102, 119, 136], 1.0));
+    mesh.line(
+        DPoint::new(724.0, 508.0),
+        DPoint::new(724.0, 620.0),
+        5.0,
+        rgba([82, 96, 111], 1.0),
+    );
+    mesh.line(
+        DPoint::new(850.0, 508.0),
+        DPoint::new(850.0, 620.0),
+        5.0,
+        rgba([82, 96, 111], 1.0),
+    );
+    for (slot, fill) in visual.pipette_fills.iter().enumerate() {
+        draw_pipette(mesh, pipette_center(slot), 0.0, *fill);
+    }
+    if let Some(drag) = &visual.dragged_pipette {
+        draw_pipette(mesh, drag.center, drag.angle_deg, drag.colour);
+    }
+}
+
+fn draw_gas_and_waste(mesh: &mut Mesh, visual: &SceneVisual) {
+    // CO2 canister and hold valve.
+    mesh.rect(892.0, 528.0, 968.0, 626.0, rgba([70, 93, 108], 0.95));
+    mesh.rect(902.0, 512.0, 922.0, 530.0, rgba([126, 148, 164], 0.95));
+    mesh.circle(
+        GAS_VALVE_CENTER,
+        25.0,
+        if visual.gas_valve_active {
+            rgba([113, 222, 204], 0.45)
+        } else {
+            rgba([39, 58, 70], 0.65)
+        },
+        22,
+    );
+    mesh.circle(
+        GAS_VALVE_CENTER,
+        17.0,
+        if visual.gas_valve_active {
+            rgba([162, 241, 225], 1.0)
+        } else {
+            rgba([104, 136, 153], 1.0)
+        },
+        22,
+    );
+    mesh.rect(921.0, 528.0, 935.0, 550.0, rgba([181, 204, 216], 0.85));
+    // Waste bin.
+    let (x0, y0, x1, y1) = WASTE_RECT;
+    mesh.polygon(
+        &[
+            DPoint::new(x0, y0),
+            DPoint::new(x1, y0),
+            DPoint::new(x1 - 10.0, y1),
+            DPoint::new(x0 + 10.0, y1),
+        ],
+        rgba([66, 80, 94], 1.0),
+    );
+    mesh.rect(
+        x0 - 4.0,
+        y0 - 6.0,
+        x1 + 4.0,
+        y0 + 4.0,
+        rgba([108, 124, 140], 1.0),
+    );
+    for offset in [0.0_f32, 1.0] {
+        let y = y0 + 16.0 + offset * 16.0;
+        mesh.line(
+            DPoint::new(x0 + 22.0 + offset * 4.0, y),
+            DPoint::new(x1 - 22.0 - offset * 4.0, y),
+            3.0,
+            rgba([96, 112, 127], 0.90),
+        );
+    }
+}
+
 fn build_mesh(visual: &SceneVisual, vessel_spec: Option<&VesselSpec>) -> Mesh {
     let mut mesh = Mesh::default();
     draw_background(&mut mesh);
+    draw_hotplate(&mut mesh, visual);
+    draw_burette(&mut mesh, visual);
+    draw_solid_station(&mut mesh, visual);
+    draw_pipette_rack(&mut mesh, visual);
+    draw_gas_and_waste(&mut mesh, visual);
     draw_meter(&mut mesh);
     draw_vessel(&mut mesh, visual, vessel_spec);
     for bottle in &visual.bottles {
         draw_bottle(&mut mesh, bottle);
     }
     draw_probe(&mut mesh, &visual.probe, visual.time_s);
+    draw_probe(&mut mesh, &visual.thermometer, visual.time_s);
     mesh
 }
 
@@ -1126,6 +1594,7 @@ mod tests {
             width_ratio: 0.34,
             height_ratio: 0.42,
             style: VesselStyle::Beaker,
+            sealed: false,
         };
         let visual = SceneVisual {
             vessel: VesselGeometry::from_spec(&spec),
@@ -1142,10 +1611,72 @@ mod tests {
                 },
                 fill_fraction: 1.0,
                 locked: false,
+                unavailable: false,
                 wash: false,
                 shadow: true,
             }],
             probe: parked_probe_pose(),
+            thermometer: parked_thermometer_pose(),
+            liquid_colour: RgbColour {
+                r: 91,
+                g: 166,
+                b: 198,
+            },
+            liquid_alpha: 0.62,
+            glass_tint: None,
+            particles: vec![ParticlePose {
+                center: DPoint::new(480.0, 630.0),
+                radius: 3.0,
+                colour: RgbColour {
+                    r: 243,
+                    g: 245,
+                    b: 246,
+                },
+            }],
+            bubbles: vec![BubblePose {
+                center: DPoint::new(460.0, 610.0),
+                radius: 4.0,
+            }],
+            stir_on: true,
+            heater_glow: 0.0,
+            burette_angle_deg: 30.0,
+            burette_fill: 0.8,
+            burette_colour: Some(RgbColour {
+                r: 176,
+                g: 123,
+                b: 232,
+            }),
+            drops: vec![DropPose {
+                y: 380.0,
+                colour: RgbColour {
+                    r: 176,
+                    g: 123,
+                    b: 232,
+                },
+            }],
+            pipette_fills: vec![
+                None,
+                Some(RgbColour {
+                    r: 228,
+                    g: 107,
+                    b: 90,
+                }),
+                None,
+            ],
+            dragged_pipette: None,
+            solid_colours: vec![RgbColour {
+                r: 219,
+                g: 232,
+                b: 239,
+            }],
+            carried_heap: Some(RgbColour {
+                r: 233,
+                g: 238,
+                b: 242,
+            }),
+            gas_valve_active: false,
+            heater_active: false,
+            stirrer_active: true,
             time_s: 0.0,
         };
         let layout = SceneLayout::new(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 720.0)));

@@ -1,27 +1,40 @@
 # DamaLab game-bench data
 
-This directory contains **game presentation and interaction settings**, not
-scientific source data. Scientific quantities (pH, concentrations, moles,
-activities, phases, gas pressure, convergence residuals and accuracy labels)
-come from the validated equilibrium data packs and `sim-core` solver.
+This directory contains **game presentation, interaction and scenario
+settings**, not scientific source data. Scientific quantities (pH,
+concentrations, moles, activities, phases, gas pressure, residuals and
+accuracy labels) come from validated equilibrium data packs and the `sim-core`
+solver.
 
 Every file records who chose its values. Values marked `author estimate` or
-`set_by = "DamaLab game design"` are tunable game conventions. They must not be
-cited as measured chemistry. In particular:
+`set_by = "DamaLab game design"` are tunable game conventions and must not be
+cited as measured chemistry.
 
-- Tilt/flow curves, stopcock response, drop volume, pipette sizes, heap sizes,
-  fixed-step length, easing durations and particle/bubble presentation are game
-  conventions.
-- Bottle labels, concentrations and contents are scenario recipes. A bottle is
-  usable only when the engine accepts its formula against the active approved
-  model. Otherwise the interface shows the engine's refusal reason.
-- Species colours are illustrative. A species absent from the colour table is
-  drawn colourless and is reported as having no colour assignment.
-- Challenge targets and tolerances are game rules checked against engine
-  outputs, never stored reaction outcomes.
+Files:
 
-The current bench model is `damalab-m6-lab-aqueous-davies-25c` (curated,
-298.15 K and 1 bar). Dispensed liquid volume is tracked for the vessel scale
-and headspace bookkeeping; it is not a solver-computed equilibrium solution
-volume. Aqueous reagent bottles add solute moles to the solver. The wash bottle
-adds pure solvent water using the IAPWS water density at the bench temperature.
+- `sim.toml`: fixed engine step (100 ms) and cosmetic easing/return timings.
+- `flow.toml`: bottle/wash tilt curves, burette drop volume (0.05 mL) and
+  stopcock drop-rate curve, CO2-valve flow.
+- `bottles.toml`: shelf reagent recipes, fills and cap colours. Recipes are
+  not coverage: the engine trial-solves each bottle at startup, and unsupported
+  formulas are locked with the engine's refusal text.
+- `tools.toml`: vessel capacities/geometry, burette/pipette settings, probes,
+  gas valve and tool labels/notes.
+- `solids.toml`: solid jars, spatula heap moles and **author-supplied nominal
+  molar masses for the balance display only**. The engine receives moles.
+- `species_colours.toml`: illustrative species colours and molality thresholds.
+  Not spectroscopic data; absent species are colourless and reported in
+  Science view.
+- `effects.toml`: cosmetic mappings from computed solid/gas amounts to
+  particle/bubble counts, illustrative phase colours and thermal glass tint.
+- `challenges.toml`: initial loadings, allowed bottles/tools, targets,
+  tolerances and star tiers scored from solver states.
+- `mystery.toml`: hidden initial solutions, candidate list and test
+  restrictions. Correct identification compares the selected candidate id to
+  the stored answer; observations still come from real engine runs.
+
+The bench model is `damalab-m6-lab-aqueous-davies-25c` (curated, 298.15 K and
+1 bar). Dispensed liquid volume is tracked for the vessel scale and fixed
+headspace bookkeeping; it is not solver-computed solution volume. Aqueous
+reagent additions deliver solute moles only. The wash bottle adds pure solvent
+water using IAPWS density. Equilibrium state. Reaction timing: Unknown.

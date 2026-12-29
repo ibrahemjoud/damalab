@@ -434,36 +434,48 @@ local Android debug keystore; no release keystore is committed.
     no activity-coefficient correction, equilibrium coupling, heat/energy
     coupling or variable volume; timing remains Unknown for equilibrium-only
     data packs; no Kinetics Lab GUI yet.
-- **Game bench — M-A (direct manipulation, in review):**
-  - The user-facing **Bench** tab is now a game-style scene with a custom wgpu
-    painter for the vessel, liquid, bottles, pH meter and probe. There are no
-    sliders, numeric fields or +/- steppers in Bench mode.
-  - M-A supports tilt-to-pour reagent bottles and wash bottle (piecewise flow
-    curves and fixed 100 ms engine increments from `data/game/`), a draggable
-    pH probe, solver-computed pH reading and live pH-vs-dispensed-volume curve,
-    tap-to-inspect accuracy badges, and rewind/redo of engine-input history.
-  - The equilibrium solver runs off the UI thread: a native worker thread on
-    desktop and a dedicated solver Web Worker (its own wasm module) on web. A
-    new increment is issued only after the previous solve returns; no frame
-    history is stored.
-  - Bottle recipes are accepted or refused by the actual engine at startup.
-    For example, the 0.1 M H2SO4 shelf recipe is locked because the active
-    curated M6 pack has no approved sulfur data; tapping it shows the engine's
-    refusal text. The game data files are under `data/game/` and are documented
-    in [`docs/game-ui.md`](docs/game-ui.md).
-  - Honest limits: `pH` is the solver result (`Calculated` when within its
-    declared checks); bottle labels, target/recipe values and tracked
-    dispensed volume are `Scripted` game data/accounting and the inspector says
-    so. Dispensed volume is not an equilibrium solution volume. Aqueous reagent
-    pours add solute moles only; the wash bottle adds pure solvent mass using
-    the IAPWS liquid-water density. The pH curve is labelled "Equilibrium
-    state. Reaction timing: Unknown." The old numeric full-lab bench remains
-    available only as an internal legacy engine/guided-lab view while the
-    remaining game milestones (burette, solids, heating, effects, challenges,
-    science view, mystery) are pending review.
-  - Recorded release-mode native solver timing for 20 incremental titration
-    solves on this curated pack: median 0.37 ms, maximum 0.86 ms; no warm-start
-    API is needed at this pack size.
+- **Game bench (M-A through M-F implemented):**
+  - The user-facing **Bench** tab is a direct-manipulation game scene drawn with a
+    custom wgpu callback inside egui. Bench, Challenge and Mystery modes have no
+    sliders, numeric input fields or +/- steppers.
+  - **M-A:** tilt-to-pour bottles/wash bottle, fixed 100 ms input increments,
+    draggable pH probe, solver pH and live pH curve, accuracy inspector,
+    rewind/redo of engine inputs.
+  - **M-B:** burette (stopcock arc; one 0.05 mL drop per engine input, up to 30
+    drops/s, bottle-loaded), solid jars + spatula + balance (author nominal
+    molar masses for weighing; engine receives declared moles), 1/5/10 mL
+    pipettes, 1 L sealed flask, hotplate temperature-boundary requests, cosmetic
+    stirrer, thermometer, CO2 hold valve, waste bin.
+  - **M-C:** illustrative species-colour blending from solver molalities
+    (unassigned species colourless and listed), computed precipitate particles
+    only when solid exists, gas-mole-increase bubbles, computed pressure readout,
+    heat-estimate thermal tint, and "Heat unavailable" with no number when the
+    engine has no estimate.
+  - **M-D:** five data-driven challenges scored from real solver states (see
+    `data/game/challenges.toml`), star ratings with actual numbers; a lab
+    notebook that derives net species-change equations, conditions, results and
+    badges and exports Markdown.
+  - **M-E:** Science view with species, molalities, activity coefficients,
+    activities, phases, gas, residuals, convergence, balances and provenance;
+    optional off-by-default sound cues from original CC0-dedicated local WAVs.
+  - **M-F:** five mystery cases where pH and reagent-addition tests run through
+    the engine; Science view/notebook stay locked until correct identification.
+    A headless test verifies the engine-generated test signatures distinguish
+    all five candidates.
+  - Solver work stays off the UI thread: native worker thread and dedicated
+    solver Web Worker (own wasm module, no shared memory/COOP-COEP). Bottle and
+    solid recipes are trial-solved by the engine at startup; unsupported sulfur
+    is locked with the engine's refusal text.
+  - Honest limits: the curated pack is 298.15 K only, so hotplate holds are
+    refused at the declared range limit; no external heat-input model exists.
+    Dispensed volume is tracked accounting, not equilibrium solution volume.
+    Aqueous reagent/burette/pipette additions add solute moles only; wash bottle
+    adds solvent mass. All vessels use fixed ideal-gas headspace. Colours,
+    particles, bubbles, stirring, sounds and easing are cosmetic mappings from
+    solver outputs; reaction timing is Unknown. Full details and the
+    presentation-only inventory are in [`docs/game-ui.md`](docs/game-ui.md).
+  - Old numeric full-lab bench moved unchanged to `sim_view::legacy_bench` for
+    legacy tests/guided-lab route; it is not Bench/Challenge/Mystery mode.
 - **M6 (2D full virtual lab bench and inspector; legacy curated combined model retained):**
   - `sim-view::bench` is a single persistent **full virtual lab**, not a fixed
     experiment selector: one beaker/flask accepts free-form reagents by

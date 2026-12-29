@@ -24,9 +24,15 @@ serde_json = { workspace = true }
 toml = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
 wasm-bindgen = { version = "=0.2.131" }
 web-sys = { workspace = true, features = [
+    "Document",
+    "Element",
     "ErrorEvent",
+    "HtmlAnchorElement",
+    "HtmlAudioElement",
+    "HtmlMediaElement",
     "MessageEvent",
     "Worker",
 ] }

@@ -1,0 +1,40 @@
+# Presentation rules for computed-state-driven effects.
+# set_by: DamaLab game design (author settings, 2026-12-30).
+# Effects are driven by solver outputs. Counts/rates here are cosmetic mapping
+# constants, not scientific kinetics. Reaction timing is Unknown.
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Cosmetic mappings from computed solid/gas amounts to particles, bubbles and tint. No effect can create matter when the solver reports zero."
+
+solid_moles_per_particle = 0.000025
+solid_min_particles = 1
+solid_max_particles = 180
+solid_settle_ms = 900
+
+gas_bubbles_per_mol = 200000.0
+gas_max_bubbles = 48
+gas_bubble_duration_ms = 1200
+gas_min_delta_mol = 0.0000001
+
+base_liquid_colour = "#5ba6c6"
+base_liquid_alpha = 0.62
+
+thermal_tint_reference_k = 298.15
+thermal_tint_span_k = 80.0
+thermal_tint_cool = "#cfe9f2"
+thermal_tint_warm = "#ffd2a1"
+
+[[phase_colour]]
+phase = "cerargyrite"
+colour = "#f3f5f6"
+source = "author estimate (illustrative white AgCl precipitate)"
+
+[[phase_colour]]
+phase = "calcite"
+colour = "#f0eee7"
+source = "author estimate (illustrative white calcite)"
+
+[[phase_colour]]
+phase = "fluorite"
+colour = "#e6e2f2"
+source = "author estimate (illustrative pale fluorite)"

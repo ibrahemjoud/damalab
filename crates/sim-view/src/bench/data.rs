@@ -3,11 +3,11 @@
 //! These files contain game conventions only. Scientific values always come
 //! from the equilibrium solver and approved data packs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-/// Equilibrium pack used by the game bench in M-A.
+/// Equilibrium pack used by the game bench.
 pub const GAME_PACK_KEY: &str = crate::packs::M6_LAB_PACK_KEY;
 
 /// One parsed colour in sRGB.
@@ -107,10 +107,37 @@ struct BottlesFile {
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct FlowKnot {
-    /// Tilt angle in degrees.
+    /// Control angle in degrees.
     pub tilt_deg: f64,
     /// Flow in millilitres per second.
     pub flow_ml_per_s: f64,
+}
+
+/// One stopcock knot (angle to drops per second).
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct StopcockKnot {
+    /// Stopcock angle in degrees.
+    pub angle_deg: f64,
+    /// Drop frequency.
+    pub drops_per_s: f64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuretteFlowFile {
+    drop_volume_ml: f64,
+    min_angle_deg: f64,
+    max_angle_deg: f64,
+    #[serde(rename = "burette_curve")]
+    curve: Vec<StopcockKnot>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GasValveFlowFile {
+    flow_mol_per_s: f64,
+    note: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -123,6 +150,8 @@ struct FlowFile {
     max_tilt_deg: f64,
     bottle_curve: Vec<FlowKnot>,
     water_curve: Vec<FlowKnot>,
+    burette: BuretteFlowFile,
+    gas_valve: GasValveFlowFile,
 }
 
 /// Validated flow configuration.
@@ -136,10 +165,20 @@ pub struct FlowConfig {
     pub bottle_curve: Vec<FlowKnot>,
     /// Wash-bottle response curve.
     pub water_curve: Vec<FlowKnot>,
+    /// Burette drop volume in mL.
+    pub drop_volume_ml: f64,
+    /// Stopcock angle below which no drops form.
+    pub min_stopcock_deg: f64,
+    /// Maximum stopcock angle.
+    pub max_stopcock_deg: f64,
+    /// Stopcock response curve.
+    pub stopcock_curve: Vec<StopcockKnot>,
+    /// CO2 valve flow in mol/s.
+    pub gas_valve_flow_mol_per_s: f64,
 }
 
 impl FlowConfig {
-    /// Flow in mL/s for a tilt in degrees.
+    /// Interpolate a tilt-flow curve.
     #[must_use]
     pub fn flow_ml_per_s(&self, curve: &[FlowKnot], tilt_deg: f64) -> f64 {
         if !tilt_deg.is_finite() || tilt_deg <= self.min_tilt_deg {
@@ -158,6 +197,29 @@ impl FlowConfig {
             }
         }
         curve.last().map_or(0.0, |knot| knot.flow_ml_per_s.max(0.0))
+    }
+
+    /// Drops per second for a stopcock angle.
+    #[must_use]
+    pub fn drops_per_s(&self, angle_deg: f64) -> f64 {
+        if !angle_deg.is_finite() || angle_deg <= self.min_stopcock_deg {
+            return 0.0;
+        }
+        let angle = angle_deg.clamp(0.0, self.max_stopcock_deg);
+        for pair in self.stopcock_curve.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if angle <= b.angle_deg {
+                let span = b.angle_deg - a.angle_deg;
+                if span <= 0.0 {
+                    return b.drops_per_s.max(0.0);
+                }
+                let t = ((angle - a.angle_deg) / span).clamp(0.0, 1.0);
+                return (a.drops_per_s + t * (b.drops_per_s - a.drops_per_s)).max(0.0);
+            }
+        }
+        self.stopcock_curve
+            .last()
+            .map_or(0.0, |knot| knot.drops_per_s.max(0.0))
     }
 }
 
@@ -207,7 +269,6 @@ impl SimConfig {
             return 1.0;
         }
         let t = (elapsed_s / duration).clamp(0.0, 1.0);
-        // Smoothstep easing: zero slope at both ends.
         (t * t * (3.0 - 2.0 * t)) as f32
     }
 }
@@ -222,9 +283,16 @@ struct ToolsFile {
     bench_pressure_pa: f64,
     initial_vessel: String,
     initial_fill_ml: f64,
-    vessel: std::collections::BTreeMap<String, VesselFile>,
+    vessel: BTreeMap<String, VesselFile>,
     wash_bottle: WashBottleFile,
     ph_probe: ProbeFile,
+    thermometer: LabelNoteFile,
+    burette: BuretteFile,
+    pipette: PipetteFile,
+    gas_valve: GasValveFile,
+    hotplate: LabelNoteFile,
+    stirrer: LabelNoteFile,
+    waste: LabelNoteFile,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,6 +303,8 @@ struct VesselFile {
     width_ratio: f64,
     height_ratio: f64,
     style: String,
+    #[serde(default)]
+    sealed: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -249,6 +319,39 @@ struct WashBottleFile {
 #[serde(deny_unknown_fields)]
 struct ProbeFile {
     label: String,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LabelNoteFile {
+    label: String,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuretteFile {
+    label: String,
+    capacity_ml: f64,
+    default_bottle: String,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PipetteFile {
+    label: String,
+    volumes_ml: Vec<f64>,
+    #[serde(rename = "note")]
+    _note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GasValveFile {
+    label: String,
+    gas_id: String,
     note: String,
 }
 
@@ -276,6 +379,8 @@ pub struct VesselSpec {
     pub height_ratio: f32,
     /// Visual style.
     pub style: VesselStyle,
+    /// Sealed flask (stopper drawn; gas-tight in scenario narrative).
+    pub sealed: bool,
 }
 
 /// Wash-bottle tool settings.
@@ -304,7 +409,7 @@ pub struct GameData {
     pub bench_temperature_k: f64,
     /// Bench pressure in pascal.
     pub bench_pressure_pa: f64,
-    /// Vessels keyed by id.
+    /// Vessels.
     pub vessels: Vec<VesselSpec>,
     /// Initial vessel id.
     pub initial_vessel: String,
@@ -316,21 +421,434 @@ pub struct GameData {
     pub ph_probe_label: String,
     /// pH probe provenance note.
     pub ph_probe_note: String,
+    /// Thermometer label and note.
+    pub thermometer_label: String,
+    pub thermometer_note: String,
+    /// Burette settings.
+    pub burette_label: String,
+    pub burette_capacity_ml: f64,
+    pub burette_default_bottle: String,
+    pub burette_note: String,
+    /// Pipette fixed volumes.
+    pub pipette_volumes_ml: Vec<f64>,
+    pub pipette_label: String,
+    /// Gas valve settings.
+    pub gas_valve_label: String,
+    pub gas_valve_id: String,
+    pub gas_valve_note: String,
+    /// Hotplate, stirrer and waste labels.
+    pub hotplate_label: String,
+    pub hotplate_note: String,
+    pub stirrer_label: String,
+    pub stirrer_note: String,
+    pub waste_label: String,
+    pub waste_note: String,
+    /// Solid jars.
+    pub solids: Vec<SolidSpec>,
+    /// Illustrative species colour table.
+    pub species_colours: Vec<SpeciesColourSpec>,
+    /// Effect mapping rules.
+    pub effects: EffectsConfig,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SolidsFile {
+    schema_version: u32,
+    set_by: String,
+    note: String,
+    solid: Vec<SolidFile>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SolidFile {
+    id: String,
+    label: String,
+    formula: String,
+    heap_mol: f64,
+    nominal_molar_mass_g_per_mol: f64,
+    colour: String,
+    note: String,
+}
+
+/// One solid jar and spatula heap recipe.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SolidSpec {
+    /// Stable solid id.
+    pub id: String,
+    /// Jar label.
+    pub label: String,
+    /// Neutral reagent formula sent to the engine.
+    pub formula: String,
+    /// Moles in one spatula heap.
+    pub heap_mol: f64,
+    /// Author-supplied nominal molar mass for balance display only.
+    pub nominal_molar_mass_g_per_mol: f64,
+    /// Cosmetic solid tint.
+    pub colour: RgbColour,
+    /// Provenance note.
+    pub note: String,
+}
+
+impl SolidSpec {
+    /// True mass in grams for one spatula heap under the declared recipe.
+    #[must_use]
+    pub fn heap_mass_g(&self) -> f64 {
+        self.heap_mol * self.nominal_molar_mass_g_per_mol
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeciesColoursFile {
+    schema_version: u32,
+    set_by: String,
+    note: String,
+    colour: Vec<SpeciesColourFile>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SpeciesColourFile {
+    species: String,
+    colour: String,
+    min_mol_per_kg: f64,
+    full_mol_per_kg: f64,
+    source: String,
+}
+
+/// Illustrative colour entry for one aqueous species.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpeciesColourSpec {
+    /// Species id.
+    pub species: String,
+    /// Illustrative sRGB colour.
+    pub colour: RgbColour,
+    /// Molality where the tint starts appearing.
+    pub min_mol_per_kg: f64,
+    /// Molality where the tint reaches full visual weight.
+    pub full_mol_per_kg: f64,
+    /// Provenance text.
+    pub source: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EffectsFile {
+    schema_version: u32,
+    set_by: String,
+    note: String,
+    solid_moles_per_particle: f64,
+    solid_min_particles: u32,
+    solid_max_particles: u32,
+    solid_settle_ms: u32,
+    gas_bubbles_per_mol: f64,
+    gas_max_bubbles: u32,
+    gas_bubble_duration_ms: u32,
+    gas_min_delta_mol: f64,
+    base_liquid_colour: String,
+    base_liquid_alpha: f64,
+    thermal_tint_reference_k: f64,
+    thermal_tint_span_k: f64,
+    thermal_tint_cool: String,
+    thermal_tint_warm: String,
+    phase_colour: Vec<PhaseColourFile>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PhaseColourFile {
+    phase: String,
+    colour: String,
+    source: String,
+}
+
+/// One illustrative solid-phase colour.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhaseColourSpec {
+    /// Phase id.
+    pub phase: String,
+    /// Illustrative sRGB colour.
+    pub colour: RgbColour,
+    /// Provenance text.
+    pub source: String,
+}
+
+/// Validated effect mapping settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectsConfig {
+    /// Moles represented by one visual particle.
+    pub solid_moles_per_particle: f64,
+    /// Minimum particles when solid amount is positive.
+    pub solid_min_particles: u32,
+    /// Maximum particles drawn.
+    pub solid_max_particles: u32,
+    /// Cosmetic particle settling duration.
+    pub solid_settle_ms: u32,
+    /// Bubbles per mole of computed gas increase.
+    pub gas_bubbles_per_mol: f64,
+    /// Maximum simultaneous bubbles.
+    pub gas_max_bubbles: u32,
+    /// Bubble rise duration.
+    pub gas_bubble_duration_ms: u32,
+    /// Minimum gas-amount increase that produces bubbles.
+    pub gas_min_delta_mol: f64,
+    /// Base illustrative liquid colour.
+    pub base_liquid_colour: RgbColour,
+    /// Base illustrative liquid alpha.
+    pub base_liquid_alpha: f32,
+    /// Thermal tint reference temperature.
+    pub thermal_tint_reference_k: f64,
+    /// Temperature span for full warm/cool tint.
+    pub thermal_tint_span_k: f64,
+    /// Cool glass tint.
+    pub thermal_tint_cool: RgbColour,
+    /// Warm glass tint.
+    pub thermal_tint_warm: RgbColour,
+    /// Phase colours.
+    pub phase_colours: Vec<PhaseColourSpec>,
+}
+
+impl EffectsConfig {
+    /// Illustrative colour for a solid phase, if declared.
+    #[must_use]
+    pub fn phase_colour(&self, phase_id: &str) -> Option<RgbColour> {
+        self.phase_colours
+            .iter()
+            .find(|entry| entry.phase == phase_id)
+            .map(|entry| entry.colour)
+    }
 }
 
 impl GameData {
     /// Load all embedded game data.
     pub fn load_embedded() -> Result<Self, String> {
-        Self::parse(
+        Self::parse_all(
             include_str!("../../../../data/game/sim.toml"),
             include_str!("../../../../data/game/flow.toml"),
             include_str!("../../../../data/game/bottles.toml"),
             include_str!("../../../../data/game/tools.toml"),
+            include_str!("../../../../data/game/solids.toml"),
+            include_str!("../../../../data/game/species_colours.toml"),
+            include_str!("../../../../data/game/effects.toml"),
         )
     }
 
-    /// Parse and validate all four configuration files.
+    /// Parse and validate the original four configuration files (kept for
+    /// existing tests; solids/colour/effects load with empty defaults).
     pub fn parse(
+        sim_toml: &str,
+        flow_toml: &str,
+        bottles_toml: &str,
+        tools_toml: &str,
+    ) -> Result<Self, String> {
+        let defaults = Self::parse_all(
+            include_str!("../../../../data/game/sim.toml"),
+            include_str!("../../../../data/game/flow.toml"),
+            include_str!("../../../../data/game/bottles.toml"),
+            include_str!("../../../../data/game/tools.toml"),
+            include_str!("../../../../data/game/solids.toml"),
+            include_str!("../../../../data/game/species_colours.toml"),
+            include_str!("../../../../data/game/effects.toml"),
+        )?;
+        let mut data = Self::parse_core(sim_toml, flow_toml, bottles_toml, tools_toml)?;
+        data.solids = defaults.solids;
+        data.species_colours = defaults.species_colours;
+        data.effects = defaults.effects;
+        Ok(data)
+    }
+
+    /// Parse every embedded configuration string.
+    #[allow(clippy::too_many_arguments)]
+    pub fn parse_all(
+        sim_toml: &str,
+        flow_toml: &str,
+        bottles_toml: &str,
+        tools_toml: &str,
+        solids_toml: &str,
+        colours_toml: &str,
+        effects_toml: &str,
+    ) -> Result<Self, String> {
+        let mut data = Self::parse_core(sim_toml, flow_toml, bottles_toml, tools_toml)?;
+        let solids_file: SolidsFile =
+            toml::from_str(solids_toml).map_err(|error| format!("solids.toml: {error}"))?;
+        let colours_file: SpeciesColoursFile = toml::from_str(colours_toml)
+            .map_err(|error| format!("species_colours.toml: {error}"))?;
+        let effects_file: EffectsFile =
+            toml::from_str(effects_toml).map_err(|error| format!("effects.toml: {error}"))?;
+        for (name, version) in [
+            ("solids.toml", solids_file.schema_version),
+            ("species_colours.toml", colours_file.schema_version),
+            ("effects.toml", effects_file.schema_version),
+        ] {
+            if version != 1 {
+                return Err(format!(
+                    "{name}: unsupported schema_version {version}; expected 1"
+                ));
+            }
+        }
+        for (name, set_by, note) in [
+            ("solids.toml", &solids_file.set_by, &solids_file.note),
+            (
+                "species_colours.toml",
+                &colours_file.set_by,
+                &colours_file.note,
+            ),
+            ("effects.toml", &effects_file.set_by, &effects_file.note),
+        ] {
+            if set_by.trim().is_empty() || note.trim().is_empty() {
+                return Err(format!("{name}: set_by and note must not be empty"));
+            }
+        }
+
+        let mut solid_ids = BTreeSet::new();
+        let mut solids = Vec::with_capacity(solids_file.solid.len());
+        for spec in solids_file.solid {
+            if spec.id.trim().is_empty() || !solid_ids.insert(spec.id.clone()) {
+                return Err(format!("solids.toml: duplicate or empty id `{}`", spec.id));
+            }
+            if spec.label.trim().is_empty() || spec.formula.trim().is_empty() {
+                return Err(format!(
+                    "solids.toml: solid `{}` needs label and formula",
+                    spec.id
+                ));
+            }
+            if !spec.heap_mol.is_finite() || spec.heap_mol <= 0.0 {
+                return Err(format!(
+                    "solids.toml: solid `{}` heap_mol must be finite and positive",
+                    spec.id
+                ));
+            }
+            if !spec.nominal_molar_mass_g_per_mol.is_finite()
+                || spec.nominal_molar_mass_g_per_mol <= 0.0
+            {
+                return Err(format!(
+                    "solids.toml: solid `{}` nominal molar mass must be finite and positive",
+                    spec.id
+                ));
+            }
+            if spec.note.trim().is_empty() {
+                return Err(format!("solids.toml: solid `{}` needs a note", spec.id));
+            }
+            solids.push(SolidSpec {
+                id: spec.id,
+                label: spec.label,
+                formula: spec.formula,
+                heap_mol: spec.heap_mol,
+                nominal_molar_mass_g_per_mol: spec.nominal_molar_mass_g_per_mol,
+                colour: RgbColour::parse_hex(&spec.colour)
+                    .map_err(|error| format!("solids.toml: {error}"))?,
+                note: spec.note,
+            });
+        }
+
+        let mut colour_species = BTreeSet::new();
+        let mut species_colours = Vec::with_capacity(colours_file.colour.len());
+        for spec in colours_file.colour {
+            if spec.species.trim().is_empty() || !colour_species.insert(spec.species.clone()) {
+                return Err(format!(
+                    "species_colours.toml: duplicate or empty species `{}`",
+                    spec.species
+                ));
+            }
+            if !spec.min_mol_per_kg.is_finite()
+                || !spec.full_mol_per_kg.is_finite()
+                || spec.min_mol_per_kg < 0.0
+                || spec.full_mol_per_kg <= spec.min_mol_per_kg
+            {
+                return Err(format!(
+                    "species_colours.toml: species `{}` needs finite 0 <= min < full molality",
+                    spec.species
+                ));
+            }
+            if spec.source.trim().is_empty() {
+                return Err(format!(
+                    "species_colours.toml: species `{}` needs a source or author estimate",
+                    spec.species
+                ));
+            }
+            species_colours.push(SpeciesColourSpec {
+                species: spec.species,
+                colour: RgbColour::parse_hex(&spec.colour)
+                    .map_err(|error| format!("species_colours.toml: {error}"))?,
+                min_mol_per_kg: spec.min_mol_per_kg,
+                full_mol_per_kg: spec.full_mol_per_kg,
+                source: spec.source,
+            });
+        }
+
+        if !effects_file.solid_moles_per_particle.is_finite()
+            || effects_file.solid_moles_per_particle <= 0.0
+            || effects_file.solid_min_particles == 0
+            || effects_file.solid_max_particles < effects_file.solid_min_particles
+        {
+            return Err("effects.toml: invalid solid particle mapping".to_owned());
+        }
+        if !effects_file.gas_bubbles_per_mol.is_finite()
+            || effects_file.gas_bubbles_per_mol < 0.0
+            || !effects_file.gas_min_delta_mol.is_finite()
+            || effects_file.gas_min_delta_mol <= 0.0
+        {
+            return Err("effects.toml: invalid gas bubble mapping".to_owned());
+        }
+        if !effects_file.base_liquid_alpha.is_finite()
+            || !(0.0..=1.0).contains(&effects_file.base_liquid_alpha)
+            || !effects_file.thermal_tint_reference_k.is_finite()
+            || !effects_file.thermal_tint_span_k.is_finite()
+            || effects_file.thermal_tint_span_k <= 0.0
+        {
+            return Err("effects.toml: invalid liquid/thermal tint settings".to_owned());
+        }
+        let mut phase_ids = BTreeSet::new();
+        let mut phase_colours = Vec::new();
+        for spec in effects_file.phase_colour {
+            if spec.phase.trim().is_empty() || !phase_ids.insert(spec.phase.clone()) {
+                return Err(format!(
+                    "effects.toml: duplicate or empty phase `{}`",
+                    spec.phase
+                ));
+            }
+            if spec.source.trim().is_empty() {
+                return Err(format!(
+                    "effects.toml: phase `{}` needs a source or author estimate",
+                    spec.phase
+                ));
+            }
+            phase_colours.push(PhaseColourSpec {
+                phase: spec.phase,
+                colour: RgbColour::parse_hex(&spec.colour)
+                    .map_err(|error| format!("effects.toml: {error}"))?,
+                source: spec.source,
+            });
+        }
+        let effects = EffectsConfig {
+            solid_moles_per_particle: effects_file.solid_moles_per_particle,
+            solid_min_particles: effects_file.solid_min_particles,
+            solid_max_particles: effects_file.solid_max_particles,
+            solid_settle_ms: effects_file.solid_settle_ms,
+            gas_bubbles_per_mol: effects_file.gas_bubbles_per_mol,
+            gas_max_bubbles: effects_file.gas_max_bubbles,
+            gas_bubble_duration_ms: effects_file.gas_bubble_duration_ms,
+            gas_min_delta_mol: effects_file.gas_min_delta_mol,
+            base_liquid_colour: RgbColour::parse_hex(&effects_file.base_liquid_colour)
+                .map_err(|error| format!("effects.toml: {error}"))?,
+            base_liquid_alpha: effects_file.base_liquid_alpha as f32,
+            thermal_tint_reference_k: effects_file.thermal_tint_reference_k,
+            thermal_tint_span_k: effects_file.thermal_tint_span_k,
+            thermal_tint_cool: RgbColour::parse_hex(&effects_file.thermal_tint_cool)
+                .map_err(|error| format!("effects.toml: {error}"))?,
+            thermal_tint_warm: RgbColour::parse_hex(&effects_file.thermal_tint_warm)
+                .map_err(|error| format!("effects.toml: {error}"))?,
+            phase_colours,
+        };
+        data.solids = solids;
+        data.species_colours = species_colours;
+        data.effects = effects;
+        Ok(data)
+    }
+
+    fn parse_core(
         sim_toml: &str,
         flow_toml: &str,
         bottles_toml: &str,
@@ -388,6 +906,31 @@ impl GameData {
 
         validate_curve("flow.toml bottle_curve", &flow_file.bottle_curve)?;
         validate_curve("flow.toml water_curve", &flow_file.water_curve)?;
+        if flow_file.burette.curve.len() < 2 {
+            return Err("flow.toml burette curve needs at least two knots".to_owned());
+        }
+        let mut previous_angle = f64::NEG_INFINITY;
+        let mut previous_rate = 0.0;
+        for knot in &flow_file.burette.curve {
+            if !knot.angle_deg.is_finite()
+                || !knot.drops_per_s.is_finite()
+                || knot.angle_deg <= previous_angle
+                || knot.drops_per_s < 0.0
+                || knot.drops_per_s < previous_rate
+            {
+                return Err("flow.toml: burette curve must have increasing angle and non-decreasing non-negative rate".to_owned());
+            }
+            previous_angle = knot.angle_deg;
+            previous_rate = knot.drops_per_s;
+        }
+        if !flow_file.burette.drop_volume_ml.is_finite()
+            || flow_file.burette.drop_volume_ml <= 0.0
+            || !flow_file.gas_valve.flow_mol_per_s.is_finite()
+            || flow_file.gas_valve.flow_mol_per_s <= 0.0
+            || flow_file.gas_valve.note.trim().is_empty()
+        {
+            return Err("flow.toml: invalid burette drop volume or gas-valve flow".to_owned());
+        }
         if !flow_file.min_tilt_deg.is_finite()
             || !flow_file.max_tilt_deg.is_finite()
             || flow_file.min_tilt_deg < 0.0
@@ -411,6 +954,11 @@ impl GameData {
             max_tilt_deg: flow_file.max_tilt_deg,
             bottle_curve: flow_file.bottle_curve,
             water_curve: flow_file.water_curve,
+            drop_volume_ml: flow_file.burette.drop_volume_ml,
+            min_stopcock_deg: flow_file.burette.min_angle_deg,
+            max_stopcock_deg: flow_file.burette.max_angle_deg,
+            stopcock_curve: flow_file.burette.curve,
+            gas_valve_flow_mol_per_s: flow_file.gas_valve.flow_mol_per_s,
         };
 
         let mut ids = BTreeSet::new();
@@ -484,6 +1032,7 @@ impl GameData {
                 width_ratio: vessel.width_ratio as f32,
                 height_ratio: vessel.height_ratio as f32,
                 style,
+                sealed: vessel.sealed,
             });
         }
         vessels.sort_by_key(|vessel| vessel.id.clone());
@@ -501,6 +1050,61 @@ impl GameData {
         {
             return Err("tools.toml: wash bottle capacity must be finite and positive".to_owned());
         }
+        if !tools_file.burette.capacity_ml.is_finite() || tools_file.burette.capacity_ml <= 0.0 {
+            return Err("tools.toml: burette capacity must be finite and positive".to_owned());
+        }
+        if !bottles
+            .iter()
+            .any(|bottle| bottle.id == tools_file.burette.default_bottle)
+        {
+            return Err("tools.toml: burette default_bottle is not defined".to_owned());
+        }
+        if tools_file.pipette.volumes_ml.is_empty()
+            || tools_file
+                .pipette
+                .volumes_ml
+                .iter()
+                .any(|volume| !volume.is_finite() || *volume <= 0.0)
+        {
+            return Err("tools.toml: pipette volumes must be finite and positive".to_owned());
+        }
+        if tools_file.gas_valve.gas_id.trim().is_empty()
+            || tools_file.gas_valve.note.trim().is_empty()
+        {
+            return Err("tools.toml: gas valve needs gas_id and note".to_owned());
+        }
+
+        // Placeholder defaults for the extra files. `parse_all` fills these;
+        // `parse` uses embedded defaults so legacy callers still get full data.
+        let default_effects = EffectsConfig {
+            solid_moles_per_particle: 1.0,
+            solid_min_particles: 1,
+            solid_max_particles: 1,
+            solid_settle_ms: 1,
+            gas_bubbles_per_mol: 0.0,
+            gas_max_bubbles: 0,
+            gas_bubble_duration_ms: 1,
+            gas_min_delta_mol: 1.0,
+            base_liquid_colour: RgbColour {
+                r: 91,
+                g: 166,
+                b: 198,
+            },
+            base_liquid_alpha: 0.62,
+            thermal_tint_reference_k: 298.15,
+            thermal_tint_span_k: 80.0,
+            thermal_tint_cool: RgbColour {
+                r: 207,
+                g: 233,
+                b: 242,
+            },
+            thermal_tint_warm: RgbColour {
+                r: 255,
+                g: 210,
+                b: 161,
+            },
+            phase_colours: Vec::new(),
+        };
 
         Ok(Self {
             set_by: sim_file.set_by,
@@ -519,6 +1123,26 @@ impl GameData {
             },
             ph_probe_label: tools_file.ph_probe.label,
             ph_probe_note: tools_file.ph_probe.note,
+            thermometer_label: tools_file.thermometer.label,
+            thermometer_note: tools_file.thermometer.note,
+            burette_label: tools_file.burette.label,
+            burette_capacity_ml: tools_file.burette.capacity_ml,
+            burette_default_bottle: tools_file.burette.default_bottle,
+            burette_note: tools_file.burette.note,
+            pipette_volumes_ml: tools_file.pipette.volumes_ml,
+            pipette_label: tools_file.pipette.label,
+            gas_valve_label: tools_file.gas_valve.label,
+            gas_valve_id: tools_file.gas_valve.gas_id,
+            gas_valve_note: tools_file.gas_valve.note,
+            hotplate_label: tools_file.hotplate.label,
+            hotplate_note: tools_file.hotplate.note,
+            stirrer_label: tools_file.stirrer.label,
+            stirrer_note: tools_file.stirrer.note,
+            waste_label: tools_file.waste.label,
+            waste_note: tools_file.waste.note,
+            solids: Vec::new(),
+            species_colours: Vec::new(),
+            effects: default_effects,
         })
     }
 
@@ -534,6 +1158,12 @@ impl GameData {
         self.bottles.iter().find(|bottle| bottle.id == id)
     }
 
+    /// Look up a solid jar by id.
+    #[must_use]
+    pub fn solid(&self, id: &str) -> Option<&SolidSpec> {
+        self.solids.iter().find(|solid| solid.id == id)
+    }
+
     /// Bottle flow for a tilt in degrees.
     #[must_use]
     pub fn bottle_flow_ml_per_s(&self, tilt_deg: f64) -> f64 {
@@ -544,6 +1174,12 @@ impl GameData {
     #[must_use]
     pub fn water_flow_ml_per_s(&self, tilt_deg: f64) -> f64 {
         self.flow.flow_ml_per_s(&self.flow.water_curve, tilt_deg)
+    }
+
+    /// Solid ids keyed for fast membership checks.
+    #[must_use]
+    pub fn solid_ids(&self) -> BTreeSet<&str> {
+        self.solids.iter().map(|solid| solid.id.as_str()).collect()
     }
 }
 
@@ -583,14 +1219,27 @@ mod tests {
         assert_eq!(data.bottles.len(), 8);
         assert_eq!(data.bottles[0].id, "hcl_0_1");
         assert!(data.bottle("h2so4_0_1").is_some());
+        assert!(data.bottle("nacl_0_01").is_some());
         assert!(data.vessel("beaker").is_some());
         assert!(data.vessel("flask").is_some());
+        assert!(data.vessel("sealed_flask").is_some());
+        assert_eq!(data.solids.len(), 6);
+        assert!(data.solid("fecl2").is_some());
+        assert_eq!(data.species_colours.len(), 6);
+        assert!(data.effects.phase_colour("calcite").is_some());
         assert_eq!(data.sim.fixed_step_ms, 100);
+        assert_eq!(data.flow.drop_volume_ml, 0.05);
+        assert_eq!(data.pipette_volumes_ml, vec![1.0, 5.0, 10.0]);
         assert!((data.bottle_flow_ml_per_s(0.0)).abs() < 1.0e-12);
         assert!((data.bottle_flow_ml_per_s(4.0)).abs() < 1.0e-12);
         assert!((data.bottle_flow_ml_per_s(20.0) - 1.2).abs() < 1.0e-12);
         assert!((data.bottle_flow_ml_per_s(32.5) - 3.1).abs() < 1.0e-12);
         assert!((data.bottle_flow_ml_per_s(1000.0) - 14.0).abs() < 1.0e-12);
+        assert_eq!(data.flow.drops_per_s(0.0), 0.0);
+        assert_eq!(data.flow.drops_per_s(10.0), 0.0);
+        assert!((data.flow.drops_per_s(1000.0) - 30.0).abs() < 1.0e-12);
+        let nacl = data.solid("nacl").unwrap();
+        assert!((nacl.heap_mass_g() - 0.5844).abs() < 1.0e-12);
     }
 
     #[test]
@@ -629,5 +1278,38 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("transition_ms"), "{error}");
+    }
+
+    #[test]
+    fn rejects_unsourced_species_colour_or_unsorted_burette_curve() {
+        let colours = include_str!("../../../../data/game/species_colours.toml").replace(
+            "source = \"author estimate (illustrative pale green)\"",
+            "source = \"\"",
+        );
+        let error = GameData::parse_all(
+            include_str!("../../../../data/game/sim.toml"),
+            include_str!("../../../../data/game/flow.toml"),
+            include_str!("../../../../data/game/bottles.toml"),
+            include_str!("../../../../data/game/tools.toml"),
+            include_str!("../../../../data/game/solids.toml"),
+            &colours,
+            include_str!("../../../../data/game/effects.toml"),
+        )
+        .unwrap_err();
+        assert!(error.contains("source"), "{error}");
+
+        let flow = include_str!("../../../../data/game/flow.toml")
+            .replace("drops_per_s = 30.0", "drops_per_s = 1.0");
+        let error = GameData::parse_all(
+            include_str!("../../../../data/game/sim.toml"),
+            &flow,
+            include_str!("../../../../data/game/bottles.toml"),
+            include_str!("../../../../data/game/tools.toml"),
+            include_str!("../../../../data/game/solids.toml"),
+            include_str!("../../../../data/game/species_colours.toml"),
+            include_str!("../../../../data/game/effects.toml"),
+        )
+        .unwrap_err();
+        assert!(error.contains("burette"), "{error}");
     }
 }

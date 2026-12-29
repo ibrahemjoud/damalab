@@ -20,6 +20,9 @@ pub mod vessel;
 use std::sync::Arc;
 
 use bench::BenchScreen;
+use bench::challenge::ChallengeSet;
+use bench::data::GameData;
+use bench::mystery::MysterySet;
 use browser::DataBrowserState;
 use decay_lab::DecayLabState;
 use egui::{CentralPanel, FontData, FontDefinitions, FontFamily, Panel, RichText, Ui};
@@ -56,6 +59,9 @@ pub fn install_fonts(ctx: &egui::Context) {
 enum Tab {
     UniversalLab,
     Bench,
+    Challenges,
+    Notebook,
+    Mystery,
     LegacyBench,
     EquilibriumLab,
     DecayLab,
@@ -79,6 +85,12 @@ pub struct DamaLabShell {
     experiments_effects_enabled: bool,
     periodic_table: PeriodicTableState,
     browser: DataBrowserState,
+    challenge_set: Option<ChallengeSet>,
+    challenge_error: Option<String>,
+    challenge_screen: Option<BenchScreen>,
+    mystery_set: Option<MysterySet>,
+    mystery_error: Option<String>,
+    mystery_screen: Option<BenchScreen>,
 }
 
 fn load_pack(key: &str, label: &str) -> Result<Arc<DataPack>, String> {
@@ -119,6 +131,23 @@ impl DamaLabShell {
             Some(pack) => (Some(pack.clone()), None),
             None => (None, lab_error.clone()),
         };
+        let game_data = GameData::load_embedded();
+        let (challenge_set, challenge_error) = match game_data
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(ChallengeSet::load_embedded)
+        {
+            Ok(set) => (Some(set), None),
+            Err(error) => (None, Some(format!("challenges unavailable: {error}"))),
+        };
+        let (mystery_set, mystery_error) = match game_data
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(MysterySet::load_embedded)
+        {
+            Ok(set) => (Some(set), None),
+            Err(error) => (None, Some(format!("mysteries unavailable: {error}"))),
+        };
         Self {
             tab: Tab::UniversalLab,
             universal,
@@ -129,6 +158,12 @@ impl DamaLabShell {
             experiments_effects_enabled: true,
             periodic_table: PeriodicTableState::new(iaea_pack.clone(), iaea_error),
             browser: DataBrowserState::new(iaea_pack),
+            challenge_set,
+            challenge_error,
+            challenge_screen: None,
+            mystery_set,
+            mystery_error,
+            mystery_screen: None,
         }
     }
 
@@ -141,6 +176,9 @@ impl DamaLabShell {
                 let tabs = [
                     (Tab::UniversalLab, "Universal Lab"),
                     (Tab::Bench, "Bench"),
+                    (Tab::Challenges, "Challenges"),
+                    (Tab::Notebook, "Notebook"),
+                    (Tab::Mystery, "Mystery"),
                     (Tab::EquilibriumLab, "Equilibrium"),
                     (Tab::DecayLab, "Decay"),
                     (Tab::Experiments, "Experiments"),
@@ -168,6 +206,50 @@ impl DamaLabShell {
                 self.bench.show(ui);
                 return;
             }
+            if self.tab == Tab::Notebook {
+                if let Some(screen) = self.challenge_screen.as_mut() {
+                    screen.show_notebook(ui);
+                } else if let Some(screen) = self.mystery_screen.as_mut() {
+                    screen.show_notebook(ui);
+                } else {
+                    self.bench.show_notebook(ui);
+                }
+                return;
+            }
+            if self.tab == Tab::Challenges && self.challenge_screen.is_some() {
+                let mut leave = false;
+                ui.horizontal(|ui| {
+                    if ui.button("← All challenges").clicked() {
+                        leave = true;
+                    }
+                    ui.small("Challenge mode: only listed reagents and tools are usable.");
+                });
+                if leave {
+                    self.challenge_screen = None;
+                    return;
+                }
+                if let Some(screen) = self.challenge_screen.as_mut() {
+                    screen.show(ui);
+                }
+                return;
+            }
+            if self.tab == Tab::Mystery && self.mystery_screen.is_some() {
+                let mut leave = false;
+                ui.horizontal(|ui| {
+                    if ui.button("← All mysteries").clicked() {
+                        leave = true;
+                    }
+                    ui.small("Mystery mode: identify the hidden solution using engine tests.");
+                });
+                if leave {
+                    self.mystery_screen = None;
+                    return;
+                }
+                if let Some(screen) = self.mystery_screen.as_mut() {
+                    screen.show(ui);
+                }
+                return;
+            }
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             egui::ScrollArea::vertical()
                 .id_salt(("damalab_tab_scroll", self.tab))
@@ -186,6 +268,9 @@ impl DamaLabShell {
                             }
                         }
                         Tab::Bench => {}
+                        Tab::Challenges => self.show_challenge_list(ui),
+                        Tab::Notebook => {}
+                        Tab::Mystery => self.show_mystery_list(ui),
                         Tab::LegacyBench => self.legacy_bench.show(ui),
                         Tab::EquilibriumLab => self.equilibrium.show(ui),
                         Tab::DecayLab => self.decay.show(ui),
@@ -216,6 +301,75 @@ impl DamaLabShell {
                 });
         });
     }
+
+    fn show_challenge_list(&mut self, ui: &mut Ui) {
+        ui.heading("Challenges");
+        ui.small("Each challenge fixes the initial vessel and restricts reagents/tools. Scores compare real solver states to targets; 1–3 stars use explicit game thresholds. Equilibrium state. Reaction timing: Unknown.");
+        if let Some(error) = &self.challenge_error {
+            ui.colored_label(egui::Color32::from_rgb(230, 120, 100), error);
+            return;
+        }
+        let Some(set) = self.challenge_set.clone() else {
+            ui.label("No challenges available.");
+            return;
+        };
+        let data = GameData::load_embedded().ok();
+        ui.separator();
+        for def in &set.challenges {
+            egui::Frame::new()
+                .fill(ui.visuals().faint_bg_color)
+                .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(10.0)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(&def.title).strong().size(17.0));
+                    ui.add(egui::Label::new(&def.brief).wrap());
+                    if let Some(data) = &data {
+                        let bottles: Vec<&str> = def.available_bottles.iter().filter_map(|id| data.bottle(id)).map(|b| b.label.as_str()).collect();
+                        ui.small(format!("Available bottles: {}", if bottles.is_empty() { "none".to_owned() } else { bottles.join(", ") }));
+                    }
+                    ui.small(format!("Available tools: {}", if def.available_tools.is_empty() { "none".to_owned() } else { def.available_tools.join(", ") }));
+                    ui.small(format!("Initial vessel: {} · {:.0} mL; initial reagents: {}", def.vessel, def.initial_fill_ml, if def.initial_reagents.is_empty() { "none".to_owned() } else { def.initial_reagents.iter().map(|r| format!("{:.6} mol {}", r.moles, r.formula)).collect::<Vec<_>>().join(", ") }));
+                    ui.small("Targets, tolerances and star tiers are Scripted game rules scored from engine results.");
+                    if ui.button("Start challenge").clicked() {
+                        self.challenge_screen = Some(BenchScreen::new_challenge(def));
+                    }
+                });
+            ui.add_space(8.0);
+        }
+    }
+
+    fn show_mystery_list(&mut self, ui: &mut Ui) {
+        ui.heading("Mystery mode");
+        ui.small("A hidden colourless solution is loaded into the vessel. Use only tests the engine can run — pH readings, added reagents, precipitates, gas pressure and colour — to identify it. The friendly bench does not reveal the hidden composition; Science view unlocks after a correct identification.");
+        if let Some(error) = &self.mystery_error {
+            ui.colored_label(egui::Color32::from_rgb(230, 120, 100), error);
+            return;
+        }
+        let Some(set) = self.mystery_set.clone() else {
+            ui.label("No mystery cases available.");
+            return;
+        };
+        ui.separator();
+        for case in &set.cases {
+            egui::Frame::new()
+                .fill(ui.visuals().faint_bg_color)
+                .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(10.0)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(&case.title).strong().size(17.0));
+                    ui.add(egui::Label::new(&case.brief).wrap());
+                    ui.small(format!("Test reagents are restricted to the listed bottles/tools; every observation comes from the solver. Candidates: {}.", set.candidates.iter().map(|c| c.label.as_str()).collect::<Vec<_>>().join("; ")));
+                    if ui.button("Start mystery").clicked() {
+                        self.mystery_screen = Some(BenchScreen::new_mystery(case, &set.candidates));
+                    }
+                });
+            ui.add_space(8.0);
+        }
+    }
 }
 
 impl Default for DamaLabShell {
@@ -239,6 +393,9 @@ mod tests {
         let tabs = [
             Tab::UniversalLab,
             Tab::Bench,
+            Tab::Challenges,
+            Tab::Notebook,
+            Tab::Mystery,
             Tab::EquilibriumLab,
             Tab::DecayLab,
             Tab::Experiments,
