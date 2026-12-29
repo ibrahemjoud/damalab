@@ -557,11 +557,17 @@ local Android debug keystore; no release keystore is committed.
     species counts and molecule analysis. Coverage is finite: only elements/
     species in approved catalogs or documented estimation groups are
     available, never invented.
+  - Frozen-redox models preserve input oxidation state: unrepresented states
+    (for example FeCl3 Fe(+3) with a Fe(+2)-only frozen model) are refused with
+    a clear error instead of being silently reduced, and isolated O2 is omitted
+    so it cannot be created from nothing. Active redox runs emit a visible
+    oxidation-state-change warning naming element, from/to state, and reason.
   - Tests cover catalog reproducibility, automatic fluorite model from
     elements, Pitzer NaCl activity coefficient ≈0.658 at 1 mol/kg, frozen-redox
-    fallback, NASA C/H/O gas equilibrium mass action/balance closure, Joback
-    acetone/ethanol/acetic-acid/benzene checks, molecule tier precedence,
-    coverage counts, CLI commands and headless Universal Lab rendering.
+    fallback and FeCl3/NaOH oxidation-state refusal, NASA C/H/O gas equilibrium
+    mass action/balance closure, Joback acetone/ethanol/acetic-acid/benzene
+    checks, molecule tier precedence, coverage counts, CLI commands and
+    headless Universal Lab rendering.
     See [`docs/universal-chemistry-review.md`](docs/universal-chemistry-review.md).
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry

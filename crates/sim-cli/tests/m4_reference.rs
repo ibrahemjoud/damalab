@@ -516,6 +516,17 @@ fn m4_fe_o2_redox_matches_phreeqc_reference() {
             .values()
             .all(|balance| balance.relative_residual < 1.0e-10)
     );
+    assert!(
+        solution.warnings.iter().any(|warning| {
+            warning.contains("oxidation-state change")
+                && warning.contains("Fe")
+                && warning.contains("+2")
+                && warning.contains("+3")
+                && warning.contains("redox")
+        }),
+        "missing visible Fe oxidation-state warning: {:?}",
+        solution.warnings
+    );
     let fe = solution.residuals.element_balances.get("Fe").unwrap();
     assert!((fe.input_mol - 0.001).abs() < 1.0e-15);
     let cl = solution.residuals.element_balances.get("Cl").unwrap();

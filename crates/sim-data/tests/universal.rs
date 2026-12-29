@@ -471,6 +471,49 @@ fn automatic_model_reports_missing_elements_and_respects_frozen_redox() {
 }
 
 #[test]
+fn frozen_redox_fecl3_naoh_refuses_silent_oxidation_state_change() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-wateq4f.json");
+    let frozen = build_model_from_catalog(
+        &catalog,
+        &["H", "O", "Na", "Cl", "Fe"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>(),
+        &ModelBuildOptions {
+            redox_policy: RedoxPolicy::FrozenRedox,
+            ..ModelBuildOptions::default()
+        },
+    )
+    .unwrap();
+    let equilibrium = frozen.pack.equilibrium.as_ref().unwrap();
+    assert!(
+        !frozen.pack.species.iter().any(|species| species.id == "O2"),
+        "frozen-redox Fe model must not retain an isolated O2 species/gas"
+    );
+    assert!(
+        equilibrium.gases.is_empty(),
+        "frozen-redox Fe model must not retain O2(g)"
+    );
+    let error = sim_data::build_aqueous_input_for_pack(
+        &frozen.pack,
+        298.15,
+        100_000.0,
+        1.0,
+        &[("FeCl3".to_owned(), 0.01), ("NaOH".to_owned(), 0.03)],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap_err();
+    assert!(error.contains("FeCl3"), "{error}");
+    assert!(error.contains("Fe"), "{error}");
+    assert!(error.contains("+3"), "{error}");
+    assert!(error.contains("+2"), "{error}");
+    assert!(error.contains("frozen-redox"), "{error}");
+    assert!(error.contains("oxidation state"), "{error}");
+}
+
+#[test]
 fn automatic_nasa_gas_model_solves_ch_o_equilibrium_and_closes_balances() {
     let catalog = load_catalog("data/generated/catalogs/catalog-nasa-cea.json");
     let built = build_model_from_catalog(

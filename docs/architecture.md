@@ -556,15 +556,26 @@ catalogs it adds implicit H/O water, selects all catalog species whose
 composition is a subset of selected elements, chooses basis species from
 declared primary masters plus O2, filters reactions to the selected closure,
 eliminates electrons using the source O2/H2O reference reaction
-(`SourceFaithfulWithFallback`; `FrozenRedox` omits electron reactions and
-unreachable secondary species), and generates phases/gases whose dissolution
-terms are fully active. Source reactions retain their `log_k`/analytical models
-and source lines; combined electron-eliminated models become analytical logK
-polynomials. Generated packs carry `model_selection` provenance and default to
-Davies or Pitzer based on the catalog (Pitzer parameters filtered to active
-species). For NASA CEA catalogs it builds `gas_equilibrium` species from
-selected elements using the catalog NASA-9 intervals. Resulting packs are
-validated by the normal DataPack validator before return.
+(`SourceFaithfulWithFallback`; `FrozenRedox` omits electron reactions,
+unreachable secondary species, and the isolated O2/H2O basis/gas so O2 cannot
+be created without a redox couple), and generates phases/gases whose
+dissolution terms are fully active. Source reactions retain their
+`log_k`/analytical models and source lines; combined electron-eliminated
+models become analytical logK polynomials. Generated packs carry
+`model_selection` provenance and default to Davies or Pitzer based on the
+catalog (Pitzer parameters filtered to active species). For NASA CEA catalogs
+it builds `gas_equilibrium` species from selected elements using the catalog
+NASA-9 intervals. Resulting packs are validated by the normal DataPack
+validator before return.
+
+Frozen-redox input preservation is enforced in
+`sim-data::build_aqueous_input_for_pack`: reagent formulas are assigned
+conservative oxidation states and rejected with an explicit error when a
+needed element oxidation state is absent from the frozen model (for example
+FeCl3 Fe(+3) in a model containing only Fe(+2) species). Active redox models
+emit a visible `oxidation-state change` warning naming the element, initial
+and final states, and the closed-system redox-equilibrium reason whenever a
+calculation changes an element's oxidation state.
 
 ### Solver extensions (`sim-core`)
 

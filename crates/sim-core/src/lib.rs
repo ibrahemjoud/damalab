@@ -10,6 +10,7 @@ pub mod decay;
 pub mod equilibrium;
 pub mod gas_equilibrium;
 pub mod kinetics;
+pub mod oxidation;
 pub mod units;
 pub mod water;
 

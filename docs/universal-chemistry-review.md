@@ -10,7 +10,11 @@ Status: implementation complete for owner review; not committed.
    electrons using the source `O2/H2O` reference reaction; if the reference is
    unavailable or a secondary species becomes unreachable, it is omitted with
    an explicit note and the model falls back to frozen redox. `FrozenRedox` is
-   also selectable explicitly.
+   also selectable explicitly; frozen-redox models omit isolated O2 and refuse
+   reagent formulas whose element oxidation state is not represented in the
+   model (e.g. FeCl3 Fe(+3) in a Fe(+2)-only model) instead of silently
+   changing oxidation state. Active redox runs emit visible oxidation-state
+   change warnings with element, from/to states and reason.
 3. **Pitzer activity model implemented now** — from `pitzer.dat` parameter
    records; restricted to 298.15 K because the approved source does not state
    a validated temperature range; `Etheta` unsymmetric mixing is not implemented

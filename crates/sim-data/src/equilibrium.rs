@@ -1,12 +1,13 @@
 //! Solver-ready aqueous equilibrium model preparation and curation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sim_core::AccuracyLabel as CoreAccuracyLabel;
 use sim_core::equilibrium::{
     ActivityModel, AqueousModel, AqueousSpecies, DaviesActivity, EquilibriumInput,
     GAS_CONSTANT_J_PER_MOL_K, GasSpecies, Log10KModel, ReactionEquilibrium, SolidPhase,
 };
+use sim_core::oxidation::{OxidationStateAmount, add_oxidation_amount, element_oxidation_states};
 
 use crate::chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
 use crate::digest::sha256_hex;
@@ -171,6 +172,8 @@ pub fn build_aqueous_input_full(
     initial_gases: &[(String, f64)],
 ) -> Result<EquilibriumInput, String> {
     let mut added_elements_mol: BTreeMap<String, f64> = BTreeMap::new();
+    let mut added_oxidation_state_amounts: BTreeMap<String, Vec<OxidationStateAmount>> =
+        BTreeMap::new();
     for (index, (formula_text, amount_mol)) in additions.iter().enumerate() {
         if !amount_mol.is_finite() || *amount_mol < 0.0 {
             return Err(format!(
@@ -192,6 +195,7 @@ pub fn build_aqueous_input_full(
             }
             *added_elements_mol.entry(symbol.to_owned()).or_insert(0.0) += contribution;
         }
+        merge_formula_oxidation_states(&formula, *amount_mol, &mut added_oxidation_state_amounts);
     }
     let mut initial_solids_mol = BTreeMap::new();
     for (index, (phase, amount_mol)) in initial_solids.iter().enumerate() {
@@ -225,6 +229,7 @@ pub fn build_aqueous_input_full(
         initial_solids_mol,
         gas_volume_m3,
         initial_gases_mol,
+        added_oxidation_state_amounts,
         heat_mode: sim_core::equilibrium::HeatMode::Isothermal,
     })
 }
@@ -237,6 +242,135 @@ fn formula_component_map(formula: &Formula) -> BTreeMap<String, u32> {
         }
     }
     map
+}
+
+fn merge_formula_oxidation_states(
+    formula: &Formula,
+    amount_mol: f64,
+    target: &mut BTreeMap<String, Vec<OxidationStateAmount>>,
+) -> Option<()> {
+    let composition = formula_component_map(formula);
+    let states = element_oxidation_states(&composition, 0)?;
+    for (element, state) in states {
+        let count = composition.get(&element).copied().unwrap_or(0);
+        if count == 0 {
+            continue;
+        }
+        add_oxidation_amount(
+            target.entry(element).or_default(),
+            state,
+            f64::from(count) * amount_mol,
+        );
+    }
+    Some(())
+}
+
+fn format_oxidation_state(state: f64) -> String {
+    if (state - state.round()).abs() < 1.0e-6 {
+        format!("{:+}", state.round() as i32)
+    } else {
+        format!("{state:+.3}")
+    }
+}
+
+fn pack_is_frozen_redox(pack: &DataPack) -> bool {
+    if pack
+        .model_selection
+        .as_ref()
+        .is_some_and(|selection| selection.redox_policy.eq_ignore_ascii_case("frozenredox"))
+    {
+        return true;
+    }
+    pack.equilibrium.as_ref().is_some_and(|equilibrium| {
+        equilibrium.note.as_deref().is_some_and(|note| {
+            note.contains("Redox reactions excluded by policy")
+                || note.contains("frozen-redox")
+                || note.contains("Frozen-redox")
+        })
+    })
+}
+
+fn model_available_oxidation_states(pack: &DataPack) -> BTreeMap<String, Vec<f64>> {
+    let mut available: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+    let Some(equilibrium) = &pack.equilibrium else {
+        return available;
+    };
+    for species in &pack.species {
+        let Ok(formula) = Formula::parse(&species.formula) else {
+            continue;
+        };
+        let composition = formula_component_map(&formula);
+        if let Some(states) = element_oxidation_states(&composition, species.charge) {
+            for (element, state) in states {
+                let entry = available.entry(element).or_default();
+                if !entry
+                    .iter()
+                    .any(|existing| (existing - state).abs() <= 1.0e-6)
+                {
+                    entry.push(state);
+                }
+            }
+        }
+    }
+    for phase in &equilibrium.phases {
+        let Ok(formula) = Formula::parse(&phase.formula) else {
+            continue;
+        };
+        let composition = formula_component_map(&formula);
+        if let Some(states) = element_oxidation_states(&composition, 0) {
+            for (element, state) in states {
+                let entry = available.entry(element).or_default();
+                if !entry
+                    .iter()
+                    .any(|existing| (existing - state).abs() <= 1.0e-6)
+                {
+                    entry.push(state);
+                }
+            }
+        }
+    }
+    for states in available.values_mut() {
+        states.sort_by(f64::total_cmp);
+    }
+    available
+}
+
+fn check_frozen_redox_oxidation_state(
+    pack: &DataPack,
+    formula_text: &str,
+    formula: &Formula,
+    index: usize,
+) -> Result<(), String> {
+    if !pack_is_frozen_redox(pack) {
+        return Ok(());
+    }
+    let composition = formula_component_map(formula);
+    let Some(input_states) = element_oxidation_states(&composition, 0) else {
+        return Err(format!(
+            "addition {index} `{formula_text}`: frozen-redox model cannot determine the input oxidation state; refusing input to avoid a silent oxidation-state change. Rebuild without --frozen-redox for source-faithful redox or use a reagent with an unambiguous oxidation state."
+        ));
+    };
+    let available = model_available_oxidation_states(pack);
+    for (element, state) in input_states {
+        let Some(model_states) = available.get(&element) else {
+            continue;
+        };
+        if !model_states
+            .iter()
+            .any(|existing| (existing - state).abs() <= 1.0e-6)
+        {
+            let model_list: BTreeSet<String> = model_states
+                .iter()
+                .map(|value| format_oxidation_state(*value))
+                .collect();
+            let model_text = model_list.into_iter().collect::<Vec<_>>().join(", ");
+            return Err(format!(
+                "addition {index} `{formula_text}` supplies {element} in oxidation state {}, but this frozen-redox model represents only {element} oxidation state(s) {model_text}. A frozen-redox model cannot silently change {element} oxidation state; use a reagent in a represented oxidation state or rebuild without --frozen-redox for source-faithful redox.",
+                format_oxidation_state(state)
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn supported_components_for_pack(pack: &DataPack) -> BTreeMap<String, ()> {
@@ -352,12 +486,18 @@ pub fn build_aqueous_input_for_pack(
     initial_gases: &[(String, f64)],
 ) -> Result<EquilibriumInput, String> {
     let mut added_elements_mol: BTreeMap<String, f64> = BTreeMap::new();
+    let mut added_oxidation_state_amounts: BTreeMap<String, Vec<OxidationStateAmount>> =
+        BTreeMap::new();
     for (index, (formula_text, amount_mol)) in additions.iter().enumerate() {
         if !amount_mol.is_finite() || *amount_mol < 0.0 {
             return Err(format!(
                 "addition {index} amount must be finite and non-negative"
             ));
         }
+        let formula = Formula::parse(formula_text).map_err(|error| {
+            format!("addition {index} formula `{formula_text}` is invalid: {error}")
+        })?;
+        check_frozen_redox_oxidation_state(pack, formula_text, &formula, index)?;
         let components = addition_components_for_pack(pack, formula_text)
             .map_err(|error| format!("addition {index}: {error}"))?;
         for (component, count) in components {
@@ -369,6 +509,7 @@ pub fn build_aqueous_input_for_pack(
             }
             *added_elements_mol.entry(component).or_insert(0.0) += contribution;
         }
+        merge_formula_oxidation_states(&formula, *amount_mol, &mut added_oxidation_state_amounts);
     }
     let mut initial_solids_mol = BTreeMap::new();
     for (index, (phase, amount_mol)) in initial_solids.iter().enumerate() {
@@ -402,6 +543,7 @@ pub fn build_aqueous_input_for_pack(
         initial_solids_mol,
         gas_volume_m3,
         initial_gases_mol,
+        added_oxidation_state_amounts,
         heat_mode: sim_core::equilibrium::HeatMode::Isothermal,
     })
 }

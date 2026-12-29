@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::accuracy::AccuracyLabel;
+use crate::oxidation::{OxidationStateAmount, add_oxidation_amount, element_oxidation_states};
 use crate::units::{STANDARD_PRESSURE_PA, STANDARD_TEMPERATURE_K};
 
 /// Molar gas constant in J/(mol*K) (exact SI value).
@@ -1194,6 +1195,10 @@ pub struct EquilibriumInput {
     pub gas_volume_m3: f64,
     /// Initial amounts of gas components in the headspace, in moles.
     pub initial_gases_mol: BTreeMap<String, f64>,
+    /// Initial oxidation-state inventory of added reagent elements, keyed by
+    /// element symbol. Used only for oxidation-state change warnings; solver
+    /// equations use `added_elements_mol`.
+    pub added_oxidation_state_amounts: BTreeMap<String, Vec<OxidationStateAmount>>,
     /// Heat-exchange mode requested for this calculation.
     pub heat_mode: HeatMode,
 }
@@ -1210,6 +1215,7 @@ impl EquilibriumInput {
             initial_solids_mol: BTreeMap::new(),
             gas_volume_m3: 0.0,
             initial_gases_mol: BTreeMap::new(),
+            added_oxidation_state_amounts: BTreeMap::new(),
             heat_mode: HeatMode::Isothermal,
         }
     }
@@ -3317,6 +3323,13 @@ fn finalize_solution(
                 .to_owned(),
         );
     }
+    warnings.extend(oxidation_state_warnings(
+        model,
+        input,
+        &species_results,
+        &phase_results,
+        gas_phase.as_ref(),
+    ));
     if let Some(result) = &mut heat {
         // Owner-approved M4 heat scope: every heat figure is labelled
         // Estimated (approximate heat model: constant reaction enthalpy,
@@ -3350,6 +3363,142 @@ fn finalize_solution(
         warnings,
         residuals,
     })
+}
+
+fn add_composition_oxidation(
+    buckets: &mut BTreeMap<String, Vec<OxidationStateAmount>>,
+    composition: &BTreeMap<String, u32>,
+    charge: i32,
+    amount_mol: f64,
+) {
+    if amount_mol <= 0.0 || !amount_mol.is_finite() {
+        return;
+    }
+    let Some(states) = element_oxidation_states(composition, charge) else {
+        return;
+    };
+    for (element, state) in states {
+        let count = composition.get(&element).copied().unwrap_or(0);
+        if count == 0 {
+            continue;
+        }
+        let element_amount = amount_mol * f64::from(count);
+        add_oxidation_amount(buckets.entry(element).or_default(), state, element_amount);
+    }
+}
+
+fn oxidation_summary(buckets: &[OxidationStateAmount]) -> Option<(f64, f64, f64)> {
+    let total: f64 = buckets.iter().map(|bucket| bucket.amount_mol).sum();
+    if total <= 0.0 || !total.is_finite() {
+        return None;
+    }
+    let average = buckets
+        .iter()
+        .map(|bucket| bucket.state * bucket.amount_mol)
+        .sum::<f64>()
+        / total;
+    let dominant = buckets
+        .iter()
+        .max_by(|left, right| left.amount_mol.total_cmp(&right.amount_mol))?;
+    Some((average, dominant.state, dominant.amount_mol / total))
+}
+
+fn format_oxidation_state(state: f64) -> String {
+    if (state - state.round()).abs() < 1.0e-6 {
+        format!("{:+}", state.round() as i32)
+    } else {
+        format!("{state:+.3}")
+    }
+}
+
+fn oxidation_state_warnings(
+    model: &AqueousModel,
+    input: &EquilibriumInput,
+    species_results: &[SpeciesResult],
+    phase_results: &[PhaseResult],
+    gas_phase: Option<&GasPhaseResult>,
+) -> Vec<String> {
+    let mut initial: BTreeMap<String, Vec<OxidationStateAmount>> = BTreeMap::new();
+    for (element, buckets) in &input.added_oxidation_state_amounts {
+        let target = initial.entry(element.clone()).or_default();
+        for bucket in buckets {
+            add_oxidation_amount(target, bucket.state, bucket.amount_mol);
+        }
+    }
+    for (phase_id, amount_mol) in &input.initial_solids_mol {
+        if let Some(phase) = model.phases.iter().find(|phase| phase.id == *phase_id) {
+            add_composition_oxidation(&mut initial, &phase.composition, 0, *amount_mol);
+        }
+    }
+    for (gas_id, amount_mol) in &input.initial_gases_mol {
+        if let Some(gas) = model.gases.iter().find(|gas| gas.id == *gas_id) {
+            add_composition_oxidation(&mut initial, &gas.composition, 0, *amount_mol);
+        }
+    }
+
+    let mut final_buckets: BTreeMap<String, Vec<OxidationStateAmount>> = BTreeMap::new();
+    for result in species_results {
+        if let Some(species) = model.species.iter().find(|species| species.id == result.id) {
+            add_composition_oxidation(
+                &mut final_buckets,
+                &species.composition,
+                species.charge,
+                result.amount_mol,
+            );
+        }
+    }
+    for result in phase_results {
+        if let Some(phase) = model.phases.iter().find(|phase| phase.id == result.id) {
+            add_composition_oxidation(
+                &mut final_buckets,
+                &phase.composition,
+                0,
+                result.final_amount_mol,
+            );
+        }
+    }
+    if let Some(gas_phase) = gas_phase {
+        for component in &gas_phase.components {
+            if let Some(gas) = model.gases.iter().find(|gas| gas.id == component.id) {
+                add_composition_oxidation(
+                    &mut final_buckets,
+                    &gas.composition,
+                    0,
+                    component.final_amount_mol,
+                );
+            }
+        }
+    }
+
+    let mut warnings = Vec::new();
+    for (element, initial_buckets) in &initial {
+        if matches!(element.as_str(), "H" | "O") {
+            continue;
+        }
+        let Some((initial_average, initial_state, initial_fraction)) =
+            oxidation_summary(initial_buckets)
+        else {
+            continue;
+        };
+        let Some(final_buckets) = final_buckets.get(element) else {
+            continue;
+        };
+        let Some((final_average, final_state, final_fraction)) = oxidation_summary(final_buckets)
+        else {
+            continue;
+        };
+        if (initial_average - final_average).abs() <= 1.0e-6 {
+            continue;
+        }
+        warnings.push(format!(
+            "oxidation-state change: {element} changed from {} ({:.1}% of initial {element}) to {} ({:.1}% of final {element}) because the equilibrium model includes redox reactions/electron balance; closed-system equilibrium redistributed electrons (equilibrium only, no kinetic barrier; see model redox metadata)",
+            format_oxidation_state(initial_state),
+            initial_fraction * 100.0,
+            format_oxidation_state(final_state),
+            final_fraction * 100.0
+        ));
+    }
+    warnings
 }
 
 fn vector_norm(vector: &[f64]) -> f64 {

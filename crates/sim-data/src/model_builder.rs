@@ -351,11 +351,7 @@ fn build_aqueous_model(
             ));
         }
     }
-    // O2 is the redox reference species when available.
     let has_o2 = selected_ids.contains("O2");
-    if has_o2 && !basis.contains(&"O2".to_owned()) {
-        basis.push("O2".to_owned());
-    }
 
     // Collect reactions whose non-electron participants are all selected.
     let mut raw_reactions: Vec<&CatalogReaction> = Vec::new();
@@ -403,6 +399,14 @@ fn build_aqueous_model(
         omitted.push(
             "No O2/H2O electron reference reaction was available; falling back to frozen-redox filtering.".to_owned(),
         );
+    }
+    // Frozen-redox filtering (explicit or fallback) omits the isolated O2
+    // basis species: without an O2/H2O redox relation it could create/consume
+    // O2 without representing an electron sink.
+    let frozen_redox_filtering = options.redox_policy == RedoxPolicy::FrozenRedox
+        || (has_electron_reactions && electron_reference.is_none());
+    if has_o2 && !frozen_redox_filtering && !basis.contains(&"O2".to_owned()) {
+        basis.push("O2".to_owned());
     }
 
     type DerivedReaction = (
@@ -890,7 +894,7 @@ fn build_aqueous_model(
                 "Auto-generated from catalog {}; omitted {} records. Source-faithful thermodynamic equilibrium; kinetics/timing remain Unknown.{}{}",
                 catalog.catalog.id,
                 omitted.len(),
-                if options.redox_policy == RedoxPolicy::FrozenRedox { " Redox reactions excluded by policy." } else if omitted.iter().any(|item| item.contains("falling back to frozen-redox")) { " Electron reference unavailable; fell back to frozen-redox filtering." } else { " Source-faithful redox via O2/H2O electron elimination; kinetics not implied." },
+                if options.redox_policy == RedoxPolicy::FrozenRedox { " Redox reactions excluded by policy; input oxidation states are preserved and inputs requiring an unrepresented oxidation state are refused." } else if omitted.iter().any(|item| item.contains("falling back to frozen-redox")) { " Electron reference unavailable; fell back to frozen-redox filtering." } else { " Source-faithful redox via O2/H2O electron elimination; kinetics not implied." },
                 if allow_estimated_temperature {
                     format!(
                         " Temperature: 298.15 K validated reference; 273.15-372.7 K allowed within declared model ranges (capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented). Activity model: {} with IAPWS water properties. LogK: source analytical/van't Hoff expressions used where available, with {constant_without_enthalpy} reaction(s) lacking source enthalpy held constant in T as an estimated approximation.",
