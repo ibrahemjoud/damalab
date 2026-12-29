@@ -267,7 +267,7 @@ fn automatic_pitzer_validation_enforces_single_value_298_15_k_rule() {
         // A wider declared range is rejected while any single-value parameter is active.
         model.temperature_range = TemperatureRange::Valid {
             min_k: 273.15,
-            max_k: 373.15,
+            max_k: 372.7,
         };
     }
     let report = validate_pack(&pack);
@@ -296,10 +296,7 @@ fn automatic_pitzer_validation_enforces_single_value_298_15_k_rule() {
     let report = validate_pack(&pack);
     assert!(report.is_ok(), "{report}");
     let prepared = prepare_equilibrium_pack(&pack).unwrap();
-    assert_eq!(
-        prepared.activity.valid_temperature_range(),
-        (273.15, 373.15)
-    );
+    assert_eq!(prepared.activity.valid_temperature_range(), (273.15, 372.7));
     let evaluation = prepared
         .activity
         .evaluate(
@@ -345,7 +342,7 @@ fn automatic_davies_model_uses_iapws_a_of_t_and_declared_range() {
                 *temperature_range,
                 TemperatureRange::Valid {
                     min_k: 273.15,
-                    max_k: 373.15
+                    max_k: 372.7
                 }
             );
             assert_eq!(*accuracy, sim_data::AccuracyLabel::Calculated);
@@ -382,10 +379,10 @@ fn automatic_davies_model_uses_iapws_a_of_t_and_declared_range() {
     assert!(solution.residuals.converged);
     assert!((solution.temperature_k - 323.15).abs() < 1.0e-9);
 
-    // Heating outside the declared 0-100 C range is rejected.
+    // Heating at or above the 0.1 MPa boiling point / declared cap is rejected.
     let out_of_range = sim_data::build_aqueous_input_for_pack(
         &built.pack,
-        373.16,
+        372.71,
         100_000.0,
         1.0,
         &[],
@@ -395,6 +392,18 @@ fn automatic_davies_model_uses_iapws_a_of_t_and_declared_range() {
     )
     .unwrap();
     assert!(solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &out_of_range).is_err());
+    let at_boiling = sim_data::build_aqueous_input_for_pack(
+        &built.pack,
+        373.15,
+        100_000.0,
+        1.0,
+        &[],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap();
+    assert!(solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &at_boiling).is_err());
 
     let mut invalid = built.pack.clone();
     if let Some(equilibrium) = invalid.equilibrium.as_mut()

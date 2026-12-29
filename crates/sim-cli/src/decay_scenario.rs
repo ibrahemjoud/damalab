@@ -282,8 +282,16 @@ pub fn format_iaea_decay_audit_report(pack: &DataPack, report: &IaeaDecayAuditRe
     let _ = writeln!(out, "nuclides_total: {}", report.total_nuclides);
     let _ = writeln!(out, "nuclides_passed: {}", report.passed_nuclides);
     let _ = writeln!(out, "nuclides_failed: {}", report.failed_nuclides);
+    let _ = writeln!(out, "build_failures: {}", report.build_failures);
     let _ = writeln!(out, "solve_attempts: {}", report.total_solves);
     let _ = writeln!(out, "solve_failures: {}", report.failed_solves);
+    for span in &report.span_summaries {
+        let _ = writeln!(
+            out,
+            "span: {} | solve_attempts={} | solve_failures={}",
+            span.label, span.solve_attempts, span.solve_failures
+        );
+    }
     let _ = writeln!(
         out,
         "nuclides_with_warnings: {} | warning_entries: {}",

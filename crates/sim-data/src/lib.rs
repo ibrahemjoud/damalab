@@ -47,9 +47,9 @@ pub use formula::{Formula, FormulaError, atomic_number, element_symbol, normaliz
 pub use gas::{prepare_gas_pack, solve_gas_pack};
 pub use iaea::{
     IAEA_DECAY_AUDIT_TIME_SPANS, IAEA_DECAY_HEAT_ASSUMPTIONS, IaeaDecayAuditError,
-    IaeaDecayAuditReport, IaeaDecayHeatEstimate, IaeaGroundStateDataset, IaeaGroundStateNuclide,
-    NuclideDecayHeat, half_life_operator_is_estimated, parse_iaea_ground_states,
-    run_iaea_decay_audit,
+    IaeaDecayAuditReport, IaeaDecayAuditSpanSummary, IaeaDecayHeatEstimate, IaeaGroundStateDataset,
+    IaeaGroundStateNuclide, NuclideDecayHeat, half_life_operator_is_estimated,
+    parse_iaea_ground_states, run_iaea_decay_audit,
 };
 pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,

@@ -20,16 +20,35 @@ fn isomer_warning_branch_sum_warning_and_estimated_operators() {
     let pack = iaea_pack();
     let dataset = IaeaGroundStateDataset::from_pack(&pack).unwrap();
 
-    for name in ["Cs-137", "U-238"] {
+    for (name, isomer, signature) in [
+        ("Cs-137", "Ba-137m", "Cs-137 -> Ba-137"),
+        ("U-238", "Pa-234m", "Th-234 -> Pa-234"),
+    ] {
         let nuclide = dataset.find_by_name(name).unwrap();
         let (_network, warnings) = dataset.build_decay_network(&[(nuclide.id, 1.0e6)]).unwrap();
         assert!(
-            warnings
-                .iter()
-                .any(|warning| warning.contains("Isomer") && warning.contains(name)),
+            warnings.iter().any(|warning| {
+                warning.contains("Isomer warning")
+                    && warning.contains(name)
+                    && warning.contains(isomer)
+                    && warning.contains(signature)
+            }),
             "{name}: {warnings:?}"
         );
     }
+    let cobalt = dataset.find_by_name("Co-60").unwrap();
+    let (_network, cobalt_warnings) = dataset.build_decay_network(&[(cobalt.id, 1.0e6)]).unwrap();
+    assert!(
+        cobalt_warnings
+            .iter()
+            .any(|warning| warning.contains("Isomer/excited-state caveat"))
+    );
+    assert!(
+        !cobalt_warnings
+            .iter()
+            .any(|warning| warning.contains("Ba-137m") || warning.contains("Pa-234m")),
+        "{cobalt_warnings:?}"
+    );
 
     // Li-8 reports 100% B- + 100% B-A = 200% in the source row.
     let lithium = dataset.find_by_name("Li-8").unwrap();
@@ -40,7 +59,6 @@ fn isomer_warning_branch_sum_warning_and_estimated_operators() {
             .any(|warning| warning.contains("200.000000% (>100%)")),
         "{warnings:?}"
     );
-    let cobalt = dataset.find_by_name("Co-60").unwrap();
 
     for (name, operator) in [
         ("B-16", "LT"),
@@ -97,13 +115,40 @@ fn cs137_chain_half_life_conserves_atoms_and_flags_missing_isomer() {
     let half_life = cesium.half_life_seconds.unwrap();
     let (network, warnings) = dataset.build_decay_network(&[(cesium.id, 1.0e12)]).unwrap();
     assert!(
-        warnings
-            .iter()
-            .any(|warning| warning.contains("Isomer") && warning.contains("Cs-137")),
+        warnings.iter().any(|warning| {
+            warning.contains("Isomer warning")
+                && warning.contains("Cs-137")
+                && warning.contains("Ba-137m")
+        }),
         "{warnings:?}"
     );
     let state = network.solve(&[(cesium.id, 1.0e12)], half_life).unwrap();
     let remaining = state.atoms.get(&cesium.id).copied().unwrap_or(0.0);
     assert!((remaining / 1.0e12 - 0.5).abs() < 1.0e-9);
     assert!((state.total_atoms() + state.sink_atoms() - 1.0e12).abs() / 1.0e12 < 1.0e-9);
+}
+
+#[test]
+fn commonly_used_nuclides_build_and_solve_at_all_audit_spans() {
+    let pack = iaea_pack();
+    let dataset = IaeaGroundStateDataset::from_pack(&pack).unwrap();
+    for name in [
+        "Co-60", "Cs-137", "I-131", "U-235", "U-238", "Ra-226", "Pu-239", "Am-241",
+    ] {
+        let nuclide = dataset.find_by_name(name).unwrap();
+        let (network, warnings) = dataset
+            .build_decay_network(&[(nuclide.id, 1.0e6)])
+            .unwrap_or_else(|error| panic!("{name} build failed: {error}"));
+        assert!(!warnings.is_empty(), "{name} should carry caveats");
+        for (label, seconds) in sim_data::IAEA_DECAY_AUDIT_TIME_SPANS {
+            let state = network
+                .solve(&[(nuclide.id, 1.0e6)], seconds)
+                .unwrap_or_else(|error| panic!("{name} solve failed at {label}: {error}"));
+            let residual = state.total_atoms() + state.sink_atoms() - 1.0e6;
+            assert!(
+                residual.abs() <= 1.0e-4,
+                "{name} at {label}: conservation residual {residual}"
+            );
+        }
+    }
 }

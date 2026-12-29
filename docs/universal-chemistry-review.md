@@ -208,10 +208,11 @@ Schema-versioned JSON containing:
   supported Joback organic structures estimate; quantum is optional native and
   raw-energy-only; aqueous solvation/pKa/redox/kinetics remain Unknown unless
   separately validated.
-- Aqueous generated Davies slices declare 273.15–373.15 K (schema v11) with
-  source-derived IAPWS A(T) and source analytical/van't Hoff logK expressions
-  where available; reactions lacking source enthalpy are held constant in T and
-  explicitly labelled estimated. Pitzer uses IAPWS A_phi(T), approved
+- Aqueous generated Davies slices declare 273.15–372.7 K (schema v11; capped
+  below the 0.1 MPa boiling point because pressure/vapor-liquid phase handling
+  is not modelled) with source-derived IAPWS A(T) and source analytical/van't
+  Hoff logK expressions where available; reactions lacking source enthalpy are
+  held constant in T and explicitly labelled estimated. Pitzer uses IAPWS A_phi(T), approved
   multi-coefficient PHREEQC temperature expressions when every active parameter
   is multi-coefficient, and strictly 298.15 K-only single-value parameters
   otherwise; `Etheta` remains a separate follow-up. Legacy curated packs remain
@@ -242,7 +243,7 @@ Schema-versioned JSON containing:
 
 - `cargo fmt --all -- --check` — passed.
 - `cargo clippy --workspace --all-targets -- -D warnings` — passed.
-- `cargo test --workspace` — **207 passed, 0 failed, 0 ignored** (29 suites).
+- `cargo test --workspace` — **208 passed, 0 failed, 0 ignored** (29 suites).
 - `cargo check -p sim-core|sim-data|sim-view|sim-app --target wasm32-unknown-unknown` — passed (all four).
 - `cargo build -p sim-app --bin damalab` (native debug) — passed.
 - `damalab-cli validate` — all 11 generated packs valid.

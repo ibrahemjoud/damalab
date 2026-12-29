@@ -506,7 +506,7 @@ fn validate_heater(request: &BenchRequest, prepared: &PreparedEquilibrium) -> Re
             if narrow {
                 " Curated legacy data and single-value Pitzer parameters are valid at 298.15 K (25 °C) only."
             } else {
-                " The declared range may be narrower than 273.15–373.15 K; automatic Davies models declare 0–100 °C using IAPWS-derived A(T)."
+                " The declared range may be narrower than 273.15–372.7 K; automatic aqueous models declare 273.15–372.7 K (capped below the 0.1 MPa boiling point) using IAPWS-derived activity parameters."
             }
         ));
     }
@@ -2448,7 +2448,8 @@ mod tests {
         let model = prepared(&pack);
 
         // Heating above 25 C works on automatically assembled Davies models as
-        // an explicit estimated extrapolation over the declared 0-100 C range.
+        // an explicit estimated extrapolation over the declared 273.15-372.7 K
+        // range (capped below the 0.1 MPa boiling point).
         let mut hot = base_request();
         hot.heater_on = true;
         hot.heater_setpoint_k = 323.15;

@@ -11,11 +11,13 @@ Exhaustive check of the decay adapter and Bateman solver over every IAEA
 - Every one of the 3,386 IAEA ground-state nuclides is used as the initial
   nuclide (`1.0e6` atoms) and its reachable decay network is built with
   `IaeaGroundStateDataset::build_decay_network`.
-- Networks that build are solved at four fixed spans: **1 s, 1 hour, 1 day,
-  1 year** (solver unit seconds).
-- All errors are collected without short-circuiting; no error is truncated
-  or omitted.
-- Audit runtime was about 140 s in release mode.
+- Networks that build are solved at four fixed spans: **1 µs, 1 s, 1 year,
+  1e10 years** (solver unit seconds; 1 year = 31,557,600 s Julian year).
+- Build failures happen before solving and therefore block all four spans;
+  they are listed once as `stage=build_decay_network | span=build`.
+- All solve errors are collected per span without short-circuiting; no error
+  is truncated or omitted.
+- Audit runtime was about 152 s in release mode.
 
 ## Summary
 
@@ -24,30 +26,90 @@ Exhaustive check of the decay adapter and Bateman solver over every IAEA
 | Total IAEA ground-state nuclides | 3,386 |
 | Nuclides built and solved at all four spans | 2,266 |
 | Nuclides failing network build | 1,120 |
+| Build failures (block all four spans) | 1,120 |
 | Solve attempts | 9,064 |
 | Solve failures | 0 |
 | Nuclides with warnings | 2,030 |
-| Warning entries across built networks | 6,391 |
+| Warning entries across built networks | 6,439 |
 
-Key findings:
+## Results by time span
 
-- All 1,120 failures happen in the IAEA adapter/build stage, not in the
-  numerical solver; all 9,064 solve attempts succeed.
-- Root causes of the 1,120 build errors (error-entry counts; one starting
-  nuclide can inherit the same bad reachable nuclide):
-  - 774: source decay mode has no branching percentage
-  - 226: unstable source nuclide has no half-life in seconds
-  - 62: source marks a nuclide stable but lists decay modes
-  - 40: unstable source nuclide has no decay modes
-  - 18: source has no positive branching percentages
-- These are source-data gaps/anomalies preserved from the imported IAEA
-  snapshot; the adapter reports them explicitly rather than inventing values.
-- Branch-sum behavior verified in the audit: source sums above 100% emit
-  explicit warnings and are normalized for the stochastic solver; sums below
-  100% emit warnings and route the unlisted fraction to the explicit sink.
-- Decay heat is a Q-value estimate, not a radiation-transport calculation;
-  assumptions and unaccounted activity are reported in every CLI/UI heat
-  output.
+| Span | Solve attempts | Solve failures | Errors at span |
+| --- | ---: | ---: | --- |
+| 1 µs | 2,266 | 0 | none |
+| 1 s | 2,266 | 0 | none |
+| 1 year | 2,266 | 0 | none |
+| 1e10 years | 2,266 | 0 | none |
+
+All 1,120 build failures happen in the IAEA adapter/build stage, not in the
+numerical solver; every solve attempt at every span succeeds.
+
+## Build-failure root causes
+
+Error-entry counts (one starting nuclide can inherit the same bad reachable
+nuclide):
+
+- 774: source decay mode has no branching percentage
+- 226: unstable source nuclide has no half-life in seconds
+- 62: source marks a nuclide stable but lists decay modes
+- 40: unstable source nuclide has no decay modes
+- 18: source has no positive branching percentages
+
+These are source-data gaps/anomalies preserved from the imported IAEA
+snapshot; the adapter reports them explicitly rather than inventing values.
+Branch-sum behavior verified in the audit: source sums above 100% emit
+explicit warnings and are normalized for the stochastic solver; sums below
+100% emit warnings and route the unlisted fraction to the explicit sink.
+
+## Commonly used nuclides
+
+The eight listed commonly used nuclides were checked against the 1,120 build
+failures and separately built/solved at all four audit spans:
+
+**0 of the 1,120 build failures affect Co-60, Cs-137, I-131,
+U-235, U-238, Ra-226, Pu-239 or Am-241.** All eight build and solve at all
+four spans (also covered by `commonly_used_nuclides_build_and_solve_at_all_audit_spans`).
+
+| Nuclide | Build failure | Solve failures |
+| --- | --- | ---: |
+| Co-60 | no | 0 |
+| Cs-137 | no | 0 |
+| I-131 | no | 0 |
+| U-235 | no | 0 |
+| U-238 | no | 0 |
+| Ra-226 | no | 0 |
+| Pu-239 | no | 0 |
+| Am-241 | no | 0 |
+
+## Proposal for missing branch data (not implemented; owner approval required)
+
+792 of the 1,120 build failures are branch-data gaps where the half-life is
+known: 774 rows name a decay mode but omit its branching percentage, and 18
+rows name only modes with zero percentages (no positive branching). DamaLab
+currently refuses to build any reachable network containing such a row; it
+does not assume 100% or split the missing percentage evenly. Proposed
+conservative handling for owner approval:
+
+1. Preserve the source record unchanged and keep the strict error available as
+   the default or selectable policy.
+2. Add an explicit **unknown-branch sink** distinct from the physical
+   unmodelled sink. When a nuclide has a known half-life and source-stated
+   branch percentages whose sum is at most 100%, preserve the stated branches
+   and route the unexplained fraction to the unknown-branch sink. Do not route
+   it to a guessed daughter; if no percentage is stated, or all stated
+   percentages are zero, route all decay of that nuclide to the
+   unknown-branch sink.
+3. Emit a per-nuclide warning and keep derived accuracy `unknown`; route heat
+   associated with the unknown fraction to unaccounted activity.
+4. Keep missing half-life, missing decay modes and stable-with-modes conflicts
+   as explicit unsolvable `Unknown` boundaries/errors, because no decay rate or
+   valid branch set can be justified (328 error entries here).
+5. Label any CLI/UI result downstream of an unknown-branch boundary as partial
+   with `accuracy = unknown` and list the affected nuclides.
+
+This would remove the 792 branch-data build failures without inventing branch
+splits; the other source gaps would still require source correction or an
+explicit `Unknown` result.
 
 ## Complete error list (all 1,120 entries)
 
@@ -59,13 +121,18 @@ DamaLab IAEA decay audit
 database_pack: iaea-livechart-ground-states-2023-10-18-ground_states-csv
 source: Imported dataset iaea-livechart-ground-states-2023-10-18 | dataset_id=iaea-livechart-ground-states-2023-10-18 | version=IAEA LiveChart Data Download API (v1), fields=ground_states&nuclides=all; extraction_date 2023-10-18; retrieved 2026-12-28 | licence=IAEA Terms of Use (NUCLEUS)
 method: every IAEA ground-state nuclide is built into its reachable decay network and solved at four fixed time spans with the same solver used by the CLI/UI
-time_spans: 1 s, 1 hour, 1 day, 1 year
+time_spans: 1 µs, 1 s, 1 year, 1e10 years
 nuclides_total: 3386
 nuclides_passed: 2266
 nuclides_failed: 1120
+build_failures: 1120
 solve_attempts: 9064
 solve_failures: 0
-nuclides_with_warnings: 2030 | warning_entries: 6391
+span: 1 µs | solve_attempts=2266 | solve_failures=0
+span: 1 s | solve_attempts=2266 | solve_failures=0
+span: 1 year | solve_attempts=2266 | solve_failures=0
+span: 1e10 years | solve_attempts=2266 | solve_failures=0
+nuclides_with_warnings: 2030 | warning_entries: 6439
 errors (1120):
   - n-4 | stage=build_decay_network | span=build | unstable nuclide `n-4` has no decay modes in IAEA data
   - n-6 | stage=build_decay_network | span=build | unstable nuclide `n-6` has no half-life in seconds in IAEA data

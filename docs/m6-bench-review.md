@@ -60,13 +60,14 @@
   Mg, etc.).
 - Legacy curated equilibrium packs are valid at 298.15 K and 1 bar only and
   return an explicit range error when heated. Automatically assembled Davies
-  models support interactive heating over their declared 273.15–373.15 K range
-  using IAPWS-derived A(T) and source logK expressions where available
-  (missing-enthalpy logK held constant labelled estimated). Automatic Pitzer
-  models declare 273.15–373.15 K only when every active parameter has a
-  multi-coefficient source record, otherwise 298.15 K only. The heater slider
-  is bounded to the active model's declared range and out-of-range requests
-  return explicit errors.
+  models support interactive heating over their declared 273.15–372.7 K range
+  (capped below the 0.1 MPa boiling point because pressure/vapor-liquid phase
+  handling is not modelled) using IAPWS-derived A(T) and source logK
+  expressions where available (missing-enthalpy logK held constant labelled
+  estimated). Automatic Pitzer models declare 273.15–372.7 K only when every
+  active parameter has a multi-coefficient source record, otherwise 298.15 K
+  only. The heater slider is bounded to the active model's declared range and
+  out-of-range requests return explicit errors.
 - Stirrer/hotplate has interactive RPM and heater setpoint controls, four
   schematic vessel styles (beaker, Erlenmeyer flask, test tube, round-bottom
   flask), solid-phase dosing and extra gas components. Stirring RPM is an

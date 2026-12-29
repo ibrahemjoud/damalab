@@ -9,7 +9,8 @@ owner acceptance and chemist review. Prepared 2026-12-28.
 > its curated logK ranges, but Davies `A(T)` is now source-derived from IAPWS
 > SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static
 > dielectric constant (schema v11; A(298.15 K) = 0.509776), and automatic
-> Davies models allow heating within their declared 273.15-373.15 K range.
+> Davies models allow heating within their declared 273.15-372.7 K range
+> (capped below the 0.1 MPa boiling point; no pressure/phase handling).
 > See `docs/activity-temperature-review.md`.
 
 This document is the reviewer packet for M3 (aqueous acids, bases and

@@ -208,15 +208,17 @@ local Android debug keystore; no release keystore is committed.
   values remain unchanged in the pack); sums below 100% route the unlisted
   remainder to the explicit sink. Half-life values carrying source operators
   `LT`, `AP`, `GT` or `GE` are labelled **estimated** in the CLI/UI/report;
-  other IAEA records remain `accuracy = unknown`. Every chain carries an
-  explicit ground-state/isomer caveat (for example Cs-137 and U-238 chains
-  pass through omitted metastable isomers). A Q-value-based decay-heat
-  estimate (per-nuclide and total watts, with mapped/unaccounted activity) is
-  reported with explicit assumptions and unknown source accuracy; neutrino/
-  gamma escape, isomer cascades and modes without source Q mappings are not
-  modelled. `damalab-cli decay-audit` runs every IAEA ground-state nuclide
-  through the solver at four fixed spans (1 s, 1 hour, 1 day, 1 year) and
-  reports every build/solve error; see [`docs/m2-decay-audit.md`](docs/m2-decay-audit.md).
+  other IAEA records remain `accuracy = unknown`. Every decaying chain carries
+  a ground-state/isomer caveat, and chains containing the Cs-137 -> Ba-137 or
+  Th-234 -> Pa-234 ground-state transitions emit chain-specific isomer
+  warnings naming the omitted Ba-137m / Pa-234m states. A Q-value-based
+  decay-heat estimate (per-nuclide and total watts, with mapped/unaccounted
+  activity) is reported with explicit assumptions and unknown source accuracy;
+  neutrino/gamma escape, isomer cascades and modes without source Q mappings
+  are not modelled. `damalab-cli decay-audit` runs every IAEA ground-state
+  nuclide through the solver at four fixed spans (1 µs, 1 s, 1 year,
+  1e10 years) and reports every build/solve error and per-span counts; see
+  [`docs/m2-decay-audit.md`](docs/m2-decay-audit.md).
 - **M3 (equilibrium):**
   - `sim-core::equilibrium` solves constrained aqueous Gibbs-energy
     minimisation as KKT element/charge balances plus mass-action equations,
@@ -464,16 +466,18 @@ local Android debug keystore; no release keystore is committed.
     placeholder) and 3D view (coming later).
   - **Interactive equipment:** four schematic vessel styles (beaker,
     Erlenmeyer flask, test tube, round-bottom flask), stirrer/hotplate with
-    live 0–1500 rpm slider and animated stir bar/vortex, heater toggle with
-    0–100 °C setpoint control, solid-phase dosing (pure solids from the active
-    model), CO2/O2 + additional gas-component inputs, and a phase summary for
-    liquid/gas/solids. Heating re-solves equilibrium at the selected setpoint
-    on automatically assembled Davies models over their declared 273.15–373.15
-    K range using IAPWS-derived A(T) and source analytical/van't Hoff logK
-    expressions (missing-enthalpy reactions held constant in T are labelled
-    estimated); automatic Pitzer models are declared 273.15–373.15 K only when
-    every active interaction has a multi-coefficient source record, otherwise
-    298.15 K only. The heater slider is bounded to the active model's declared
+    live 0–1500 rpm slider and animated stir bar/vortex, heater toggle bounded
+    to the active declared range (automatic aqueous models cap at 372.7 K,
+    below the 0.1 MPa boiling point), solid-phase dosing (pure solids from the
+    active model), CO2/O2 + additional gas-component inputs, and a phase
+    summary for liquid/gas/solids. Heating re-solves equilibrium at the
+    selected setpoint on automatically assembled Davies models over their
+    declared 273.15–372.7 K range using IAPWS-derived A(T) and source
+    analytical/van't Hoff logK expressions (missing-enthalpy reactions held
+    constant in T are labelled estimated); automatic Pitzer models are
+    declared 273.15–372.7 K only when every active interaction has a
+    multi-coefficient source record, otherwise 298.15 K only. The heater slider
+    is bounded to the active model's declared
     range; legacy curated packs remain 298.15 K-only and out-of-range requests
     return explicit range errors. Stirring RPM is an operating/display record
     only: equilibrium assumes complete mixing and no mixing-rate model is
@@ -503,7 +507,8 @@ local Android debug keystore; no release keystore is committed.
     from selected elements, performs basis/reaction closure, eliminates the
     electron with an O2/H2O reference, and reports unavailable elements or
     omitted records. Aqueous models can use Davies with IAPWS-derived `A(T)`
-    (declared 273.15–373.15 K) or Pitzer with IAPWS-derived `A_phi(T)` and
+    (declared 273.15–372.7 K, capped below the 0.1 MPa boiling point) or
+    Pitzer with IAPWS-derived `A_phi(T)` and
     source interaction parameters (`pitzer.dat`): multi-coefficient records
     use the approved PHREEQC temperature expression, single-value records are
     strictly 298.15 K-only, and unsymmetric-mixing `Etheta` remains a separate
@@ -529,8 +534,10 @@ local Android debug keystore; no release keystore is committed.
     extra gas components, liquid/solid/gas phase summary and a phase-rich
     schematic vessel (solid layer/particles, gas headspace cloud/bubbles,
     stirred vortex and heater glow). Automatically assembled Davies models
-    declare an estimated 273.15–373.15 K range for interactive heating; Pitzer
-    and legacy packs remain 298.15 K-only with explicit errors.
+    declare an estimated 273.15–372.7 K range for interactive heating (capped
+    below the 0.1 MPa boiling point); automatic Pitzer models require
+    multi-coefficient parameters for wider heating, and legacy packs remain
+    298.15 K-only with explicit errors.
   - Molecule pipeline implements database lookup across catalogs → structure-
     based Joback-Reid estimation (pure Rust, MIT `thermo` JOBACK_GROUPS table;
     explicitly `estimated`, gas/pure-component only, no aqueous solvation/pKa/

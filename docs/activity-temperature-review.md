@@ -95,7 +95,8 @@ Implementation rules:
   `[298.15, 298.15] K` if any interaction has only one coefficient.
 - If every active interaction has two or more coefficients, the model range
   may be declared up to the IAPWS bounds; the automatic model builder declares
-  273.15-373.15 K for such a model.
+  273.15-372.7 K for such a model (capped below the 0.1 MPa boiling point
+  because pressure and vapor-liquid phase equilibrium are not modelled).
 - `Etheta` remains unimplemented and is reported in the model note/UI.
 - The automatic Pitzer model accuracy is the weakest of the IAPWS-derived
   `A_phi` (`calculated`), universal `b` assumption (`estimated`) and source
@@ -104,14 +105,21 @@ Implementation rules:
 
 ## Automatic heating ranges / UI
 
-- Automatic Davies models declare **273.15-373.15 K** and use IAPWS-derived
+- Automatic Davies models declare **273.15-372.7 K** and use IAPWS-derived
   `A(T)`. LogK models use source analytical/van't Hoff expressions where
   available; reactions lacking source enthalpy are held constant in T and
   explicitly labelled estimated.
-- Automatic Pitzer models declare **273.15-373.15 K** only when every active
+- Automatic Pitzer models declare **273.15-372.7 K** only when every active
   Pitzer interaction has a multi-coefficient record; otherwise they declare
   **298.15 K only**. No single-value parameter is silently held constant
   outside 298.15 K.
+- Automatic aqueous temperature ranges are capped at **372.7 K**, below the
+  ~0.1 MPa boiling point of water (~372.7 K), because DamaLab fixes pressure at
+  0.1 MPa and does not model pressure dependence or vapor-liquid phase
+  equilibrium. The IAPWS SR6-08 correlation itself remains valid over
+  253.15-383.15 K (including metastable liquid); explicit schema-declared
+  model ranges remain bounded by that IAPWS range, while the automatic builder
+  stays below boiling.
 - Curated M3/M4/M6 packs remain 298.15 K-only because their curated logK and
   source records declare 298.15 K ranges.
 - `BenchState` heater slider is bounded to the active model's declared range
@@ -127,4 +135,4 @@ Implementation rules:
   multi-coefficient PHREEQC temperature evaluation and IAPWS `A_phi(T)`.
 - `sim-data` tests cover schema v11 validation, IAPWS Davies automatic model
   heating/range rejection and single-value Pitzer range rejection.
-- Workspace results: `cargo fmt --all -- --check` passed; clippy with `-D warnings` passed; `cargo test --workspace` passed **207 tests, 0 failed, 0 ignored** (29 suites); `sim-core`, `sim-data`, `sim-view` wasm32 checks and native `damalab` build passed; all 11 generated packs validate and all 5 schema dumps match.
+- Workspace results: `cargo fmt --all -- --check` passed; clippy with `-D warnings` passed; `cargo test --workspace` passed **208 tests, 0 failed, 0 ignored** (29 suites); `sim-core`, `sim-data`, `sim-view` wasm32 checks and native `damalab` build passed; all 11 generated packs validate and all 5 schema dumps match.

@@ -347,8 +347,38 @@ impl IaeaGroundStateDataset {
         }
         if nuclides.iter().any(|nuclide| !nuclide.branches.is_empty()) {
             warnings.push(
-                "Isomer/excited-state caveat: the IAEA ground_states snapshot contains ground states only; chains such as Cs-137 and U-238 pass through metastable isomers (for example Ba-137m and Pa-234m) that are not represented, so those transitions are collapsed to direct ground-state steps without isomer residence time or delayed gamma heat".to_owned(),
+                "Isomer/excited-state caveat: the IAEA ground_states snapshot contains ground states only; any omitted metastable isomers or excited levels are collapsed to direct ground-state steps without isomer residence time or delayed gamma/isomer-transition heat".to_owned(),
             );
+            let ids_by_name: BTreeMap<&str, NuclideId> = nuclides
+                .iter()
+                .map(|nuclide| (nuclide.name.as_str(), nuclide.id))
+                .collect();
+            let has_branch = |parent_name: &str, daughter_name: &str| -> bool {
+                let (Some(&parent), Some(&daughter)) =
+                    (ids_by_name.get(parent_name), ids_by_name.get(daughter_name))
+                else {
+                    return false;
+                };
+                nuclides
+                    .iter()
+                    .find(|nuclide| nuclide.id == parent)
+                    .is_some_and(|parent| {
+                        parent
+                            .branches
+                            .iter()
+                            .any(|branch| branch.daughter == Some(daughter))
+                    })
+            };
+            if has_branch("Cs-137", "Ba-137") {
+                warnings.push(
+                    "Isomer warning (Cs-137 chain): IAEA ground_states reports Cs-137 -> Ba-137 as a direct ground-state transition; the metastable isomer Ba-137m is omitted, so its residence time and delayed gamma/isomer-transition heat are not represented".to_owned(),
+                );
+            }
+            if has_branch("Th-234", "Pa-234") {
+                warnings.push(
+                    "Isomer warning (U-238 chain): IAEA ground_states reports Th-234 -> Pa-234 as a direct ground-state transition; the metastable isomer Pa-234m is omitted, so its residence time and delayed gamma/isomer-transition heat are not represented".to_owned(),
+                );
+            }
         }
         warnings.sort();
         warnings.dedup();
@@ -480,10 +510,10 @@ impl IaeaGroundStateDataset {
 
 /// Time spans used by the exhaustive IAEA nuclide decay audit.
 pub const IAEA_DECAY_AUDIT_TIME_SPANS: [(&str, f64); 4] = [
+    ("1 µs", 1.0e-6),
     ("1 s", 1.0),
-    ("1 hour", 3_600.0),
-    ("1 day", 86_400.0),
     ("1 year", 31_557_600.0),
+    ("1e10 years", 31_557_600.0e10),
 ];
 
 /// One error observed during the exhaustive IAEA decay audit.
@@ -499,6 +529,17 @@ pub struct IaeaDecayAuditError {
     pub error: String,
 }
 
+/// Per-time-span solve counts for the exhaustive IAEA decay audit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IaeaDecayAuditSpanSummary {
+    /// Human-readable time-span label.
+    pub label: String,
+    /// Solve attempts at this span (nuclides whose network built).
+    pub solve_attempts: usize,
+    /// Solve attempts that returned an error at this span.
+    pub solve_failures: usize,
+}
+
 /// Result of running every IAEA ground-state nuclide through the solver at
 /// the four [`IAEA_DECAY_AUDIT_TIME_SPANS`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -509,10 +550,14 @@ pub struct IaeaDecayAuditReport {
     pub passed_nuclides: usize,
     /// Nuclides with at least one build or solve error.
     pub failed_nuclides: usize,
+    /// Nuclides whose network build failed (blocks all four solve spans).
+    pub build_failures: usize,
     /// Total solve attempts (four per nuclide whose network built).
     pub total_solves: usize,
     /// Solve attempts that returned an error.
     pub failed_solves: usize,
+    /// Per-span solve attempt/failure counts for all four time spans.
+    pub span_summaries: Vec<IaeaDecayAuditSpanSummary>,
     /// Nuclides whose build produced at least one warning.
     pub nuclides_with_warnings: usize,
     /// Total warning entries across all builds.
@@ -536,8 +581,17 @@ pub fn run_iaea_decay_audit(
         total_nuclides: 0,
         passed_nuclides: 0,
         failed_nuclides: 0,
+        build_failures: 0,
         total_solves: 0,
         failed_solves: 0,
+        span_summaries: IAEA_DECAY_AUDIT_TIME_SPANS
+            .iter()
+            .map(|(label, _)| IaeaDecayAuditSpanSummary {
+                label: (*label).to_owned(),
+                solve_attempts: 0,
+                solve_failures: 0,
+            })
+            .collect(),
         nuclides_with_warnings: 0,
         warning_entries: 0,
         time_spans: IAEA_DECAY_AUDIT_TIME_SPANS
@@ -555,15 +609,17 @@ pub fn run_iaea_decay_audit(
                     report.nuclides_with_warnings += 1;
                 }
                 let mut failed = false;
-                for (label, seconds) in IAEA_DECAY_AUDIT_TIME_SPANS {
+                for (index, (label, seconds)) in IAEA_DECAY_AUDIT_TIME_SPANS.iter().enumerate() {
                     report.total_solves += 1;
-                    if let Err(error) = network.solve(&[(nuclide.id, atoms)], seconds) {
+                    report.span_summaries[index].solve_attempts += 1;
+                    if let Err(error) = network.solve(&[(nuclide.id, atoms)], *seconds) {
                         report.failed_solves += 1;
+                        report.span_summaries[index].solve_failures += 1;
                         failed = true;
                         report.errors.push(IaeaDecayAuditError {
                             nuclide: nuclide.name.clone(),
                             stage: "solve".to_owned(),
-                            time_span: Some(label.to_owned()),
+                            time_span: Some((*label).to_owned()),
                             error: error.to_string(),
                         });
                     }
@@ -576,6 +632,7 @@ pub fn run_iaea_decay_audit(
             }
             Err(error) => {
                 report.failed_nuclides += 1;
+                report.build_failures += 1;
                 report.errors.push(IaeaDecayAuditError {
                     nuclide: nuclide.name.clone(),
                     stage: "build_decay_network".to_owned(),
@@ -912,7 +969,7 @@ mod tests {
         assert!(
             warnings
                 .iter()
-                .any(|warning| warning.contains("Isomer") && warning.contains("Cs-137")),
+                .any(|warning| warning.contains("Isomer") && warning.contains("ground states only")),
             "{warnings:?}"
         );
         let branches = &network.nuclide(parent).unwrap().branches;
@@ -1017,8 +1074,17 @@ mod tests {
         assert_eq!(report.total_nuclides, 3);
         assert_eq!(report.passed_nuclides, 2);
         assert_eq!(report.failed_nuclides, 1);
+        assert_eq!(report.build_failures, 1);
         assert_eq!(report.total_solves, 8);
         assert_eq!(report.failed_solves, 0);
+        assert_eq!(report.time_spans, ["1 µs", "1 s", "1 year", "1e10 years"]);
+        assert_eq!(report.span_summaries.len(), 4);
+        assert!(
+            report
+                .span_summaries
+                .iter()
+                .all(|span| span.solve_attempts == 2 && span.solve_failures == 0)
+        );
         assert_eq!(report.errors.len(), 1);
         assert_eq!(report.errors[0].nuclide, "Bad-100");
         assert_eq!(report.errors[0].stage, "build_decay_network");

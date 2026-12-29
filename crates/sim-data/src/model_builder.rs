@@ -93,7 +93,11 @@ fn generated_assumption_source() -> Source {
 }
 
 const ESTIMATED_TEMP_MIN_K: f64 = 273.15;
-const ESTIMATED_TEMP_MAX_K: f64 = 373.15;
+/// Conservative upper cap below the 0.1 MPa liquid-water boiling point
+/// (~372.7 K). DamaLab assumes 0.1 MPa and does not model pressure or
+/// vapor-liquid phase equilibrium, so automatic aqueous models must stay in
+/// the liquid regime below boiling.
+const ESTIMATED_TEMP_MAX_K: f64 = 372.7;
 
 fn widen_aqueous_log_k(
     log_k: &mut EquilibriumLogKRecord,
@@ -120,7 +124,7 @@ fn widen_aqueous_log_k(
                     delta_h_j_per_mol: delta_h,
                 };
                 log_k.note = Some(format!(
-                    "{existing_note} Temperature dependence estimated from source reaction enthalpy via constant-enthalpy van't Hoff over 273.15-373.15 K (source does not state per-record range; 298.15 K is the calibrated reference). Reaction `{reaction_label}`."
+                    "{existing_note} Temperature dependence estimated from source reaction enthalpy via constant-enthalpy van't Hoff over 273.15-372.7 K (source does not state per-record range; 298.15 K is the calibrated reference; capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented). Reaction `{reaction_label}`."
                 ));
             } else {
                 *constant_without_enthalpy += 1;
@@ -133,13 +137,13 @@ fn widen_aqueous_log_k(
         Log10KModelRecord::Analytical { .. } => {
             log_k.temperature_range = range;
             log_k.note = Some(format!(
-                "{existing_note} PHREEQC analytical expression evaluated over 273.15-373.15 K as an estimated extrapolation (source does not state per-record range; 298.15 K is calibrated reference). Reaction `{reaction_label}`."
+                "{existing_note} PHREEQC analytical expression evaluated over 273.15-372.7 K as an estimated extrapolation (source does not state per-record range; 298.15 K is calibrated reference; capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented). Reaction `{reaction_label}`."
             ));
         }
         Log10KModelRecord::VanTHoff { .. } => {
             log_k.temperature_range = range;
             log_k.note = Some(format!(
-                "{existing_note} Constant-enthalpy van't Hoff model evaluated over 273.15-373.15 K as estimated extrapolation for `{reaction_label}`."
+                "{existing_note} Constant-enthalpy van't Hoff model evaluated over 273.15-372.7 K as estimated extrapolation for `{reaction_label}` (capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented)."
             ));
         }
         Log10KModelRecord::NasaPolynomial { .. } => {}
@@ -635,7 +639,7 @@ fn build_aqueous_model(
                 accuracy: AccuracyLabel::Estimated,
                 note: Some("Warn above 0.5 mol/kg ionic strength.".to_owned()),
             },
-            note: Some("Davies approximate activity model with source-derived A(T) from IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static dielectric constant; declared range 273.15-373.15 K; 298.15 K is the reference point.".to_owned()),
+            note: Some("Davies approximate activity model with source-derived A(T) from IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static dielectric constant; declared range 273.15-372.7 K, capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented; 298.15 K is the reference point.".to_owned()),
         },
         "pitzer" => {
             let mut pitzer_accuracy = AccuracyLabel::Calculated;
@@ -655,7 +659,7 @@ fn build_aqueous_model(
                 }
             };
             let note = if pitzer_all_temperature_dependent {
-                "Pitzer model with IAPWS-derived A_phi(T), universal b = 1.2, and multi-coefficient source Pitzer parameter records using the approved PHREEQC temperature form over the declared 273.15-373.15 K range; Etheta unsymmetric-mixing correction is not implemented."
+                "Pitzer model with IAPWS-derived A_phi(T), universal b = 1.2, and multi-coefficient source Pitzer parameter records using the approved PHREEQC temperature form over the declared 273.15-372.7 K range (capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented); Etheta unsymmetric-mixing correction is not implemented."
             } else {
                 "Pitzer model with IAPWS-derived A_phi(T) and source Pitzer parameters; one or more active single-value parameter records are valid at 298.15 K only, so the model is restricted to 298.15 K. Etheta unsymmetric-mixing correction is not implemented."
             };
@@ -871,7 +875,7 @@ fn build_aqueous_model(
             redox_couples: Vec::new(),
             solvent_heat_capacity: None,
             species_components: BTreeMap::new(),
-            standard_state_note: format!("Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases unit activity; ideal gas f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); {}.", if allow_estimated_temperature { "298.15 K is the validated reference; 273.15-373.15 K is allowed within the declared model ranges using source logK expressions/van't Hoff where available and IAPWS-derived water-property activity parameters; missing-enthalpy logK held constant is an estimated approximation" } else { "temperature restricted to 298.15 K (single-value Pitzer parameters are valid at 298.15 K only)" }),
+            standard_state_note: format!("Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases unit activity; ideal gas f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); {}.", if allow_estimated_temperature { "298.15 K is the validated reference; 273.15-372.7 K is allowed within the declared model ranges (capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented) using source logK expressions/van't Hoff where available and IAPWS-derived water-property activity parameters; missing-enthalpy logK held constant is an estimated approximation" } else { "temperature restricted to 298.15 K (single-value Pitzer parameters are valid at 298.15 K only)" }),
             note: Some(format!(
                 "Auto-generated from catalog {}; omitted {} records. Source-faithful thermodynamic equilibrium; kinetics/timing remain Unknown.{}{}",
                 catalog.catalog.id,
@@ -879,7 +883,7 @@ fn build_aqueous_model(
                 if options.redox_policy == RedoxPolicy::FrozenRedox { " Redox reactions excluded by policy." } else if omitted.iter().any(|item| item.contains("falling back to frozen-redox")) { " Electron reference unavailable; fell back to frozen-redox filtering." } else { " Source-faithful redox via O2/H2O electron elimination; kinetics not implied." },
                 if allow_estimated_temperature {
                     format!(
-                        " Temperature: 298.15 K validated reference; 273.15-373.15 K allowed within declared model ranges. Activity model: {} with IAPWS water properties. LogK: source analytical/van't Hoff expressions used where available, with {constant_without_enthalpy} reaction(s) lacking source enthalpy held constant in T as an estimated approximation.",
+                        " Temperature: 298.15 K validated reference; 273.15-372.7 K allowed within declared model ranges (capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented). Activity model: {} with IAPWS water properties. LogK: source analytical/van't Hoff expressions used where available, with {constant_without_enthalpy} reaction(s) lacking source enthalpy held constant in T as an estimated approximation.",
                         if activity_choice == "pitzer" { "Pitzer (all active interaction parameters have multi-coefficient source expressions; Etheta not implemented)" } else { "Davies (source-derived A(T))" }
                     )
                 } else {
@@ -908,7 +912,7 @@ fn build_aqueous_model(
                     format!("Omitted records: {}", omitted.join("; "))
                 },
                 if allow_estimated_temperature {
-                    " Heating allowed only within the declared 273.15-373.15 K model range; 298.15 K is the validated reference."
+                    " Heating allowed only within the declared 273.15-372.7 K model range (capped below the 0.1 MPa boiling point because no pressure/vapor-liquid phase model is implemented); 298.15 K is the validated reference."
                 } else {
                     " Heating restricted to the declared 298.15 K model range (single-value Pitzer parameters)."
                 }

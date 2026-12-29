@@ -653,11 +653,13 @@ derived, never hand-written.
     incomplete.
   - Heating is strictly bounded by the active model's declared temperature
     range; the Bench heater slider/readout follows that range. Automatically
-    assembled Davies models declare 273.15–373.15 K with IAPWS-derived `A(T)`;
-    automatic Pitzer models declare 273.15–373.15 K only when every active
-    parameter has a multi-coefficient source record and otherwise 298.15 K
-    only; curated legacy packs remain 298.15 K-only due to their curated
-    source/logK ranges. Out-of-range requests return explicit range errors.
+    assembled Davies models declare 273.15–372.7 K with IAPWS-derived `A(T)`,
+    capped below the 0.1 MPa boiling point because pressure/vapor-liquid phase
+    equilibrium is not modelled; automatic Pitzer models declare 273.15–372.7 K
+    only when every active parameter has a multi-coefficient source record and
+    otherwise 298.15 K only; curated legacy packs remain 298.15 K-only due to
+    their curated source/logK ranges. Out-of-range requests return explicit
+    range errors.
     Stirrer RPM is display/record only (equilibrium assumes complete mixing);
     concentration dosing does not add delivered solvent volume to water mass.
   - Coverage is finite: `build_aqueous_input_for_pack` validates additions
@@ -721,10 +723,12 @@ derived, never hand-written.
 - Half-life values carrying IAEA source operators `LT`, `AP`, `GT` or `GE`
   are labelled `estimated` in warnings, the Decay Lab UI, periodic-table
   browser and decay report; other IAEA records remain `accuracy = unknown`.
-  Every non-stable chain carries an isomer caveat: the IAEA `ground_states`
-  endpoint omits metastable isomers/excited levels (for example Cs-137 and
-  U-238 chains pass through omitted isomers), which are collapsed to direct
-  ground-state steps without isomer residence time or delayed gamma heat.
+  Every decaying chain carries a generic isomer caveat: the IAEA
+  `ground_states` endpoint omits metastable isomers/excited levels, which are
+  collapsed to direct ground-state steps without isomer residence time or
+  delayed gamma heat. Chains containing Cs-137 -> Ba-137 or Th-234 -> Pa-234
+  emit chain-specific warnings naming omitted Ba-137m and Pa-234m
+  respectively.
 - Decay heat is an explicit Q-value estimate: branch activity multiplied by
   source Q values mapped `B- -> qbm`, `B-N -> qbm_n`, `A -> qa`,
   `EC/B+/EC+B+ -> qec`; it assumes local deposition of all Q energy and
@@ -732,9 +736,9 @@ derived, never hand-written.
   carry `accuracy = unknown`, so the estimate inherits unknown accuracy; the
   CLI report and Decay Lab show per-nuclide and total watts with assumptions.
 - `damalab-cli decay-audit` runs every IAEA ground-state nuclide through the
-  network builder and solver at four fixed spans (1 s, 1 hour, 1 day, 1 year),
-  collecting every error; results are recorded in
-  [`m2-decay-audit.md`](m2-decay-audit.md).
+  network builder and solver at four fixed spans (1 µs, 1 s, 1 year,
+  1e10 years), collecting every error and per-span solve counts; results are
+  recorded in [`m2-decay-audit.md`](m2-decay-audit.md).
 - Analytic stiff-chain tests use closed-form Bateman values generated
   independently at 120-digit Decimal precision by
   `scripts/decay_bateman_reference.py` (for example 4.5-billion-year parent
@@ -944,10 +948,10 @@ derived, never hand-written.
   M6, while the Data Browser embeds/displays all M4 metadata.
 - Shared model limits: curated M3/M4/M6 packs remain 298.15 K-only because
   their curated logK/phase/gas source records declare 298.15 K ranges; 1 bar
-  is the only pressure. Automatic Davies models declare 273.15–373.15 K with
-  IAPWS-derived A(T) (accuracy calculated) and source analytical/van't Hoff
-  logK where available (missing-enthalpy reactions held constant and labelled
-  estimated). Automatic Pitzer models use IAPWS A_phi(T) and multi-coefficient
+  is the only pressure. Automatic Davies models declare 273.15–372.7 K
+  (capped below the 0.1 MPa boiling point) with IAPWS-derived A(T) (accuracy
+  calculated) and source analytical/van't Hoff logK where available
+  (missing-enthalpy reactions held constant and labelled estimated). Automatic Pitzer models use IAPWS A_phi(T) and multi-coefficient
   source parameter records over the declared range only when every active
   parameter has at least two coefficients; any single-value parameter forces
   298.15 K-only and an explicit range error elsewhere. `Etheta`

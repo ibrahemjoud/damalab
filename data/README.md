@@ -84,9 +84,10 @@ with transformation records):
   `accuracy`; generated Pitzer records reference the same IAPWS formulation,
   declare their temperature range, and retain source parameter values A0..A5
   (one coefficient = 298.15 K only; two to six = PHREEQC temperature
-  expression). Automatic Davies models declare 273.15-373.15 K; automatic
-  Pitzer models declare 273.15-373.15 K only when every active parameter has
-  multiple coefficients, otherwise 298.15 K only.
+  expression). Automatic Davies models declare 273.15-372.7 K, capped below
+  the 0.1 MPa boiling point because pressure/vapor-liquid phase handling is
+  not modelled; automatic Pitzer models declare 273.15-372.7 K only when every
+  active parameter has multiple coefficients, otherwise 298.15 K only.
 - `data/generated/catalogs/` holds five schema-v1 per-source thermodynamic
   catalogs built mechanically by `damalab-cli catalog build` from the approved
   `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`, NASA CEA `thermo.inp` and CHNOSZ
