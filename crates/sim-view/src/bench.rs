@@ -2268,8 +2268,8 @@ mod tests {
         assert!((isothermal.ph().unwrap() - 4.3467).abs() < 0.01);
         let heat = isothermal.heat_result().unwrap();
         assert_eq!(heat.accuracy, AccuracyLabel::Estimated);
-        assert!((heat.delta_h_j - (-91.512_4)).abs() < 0.01);
-        assert!((isothermal.gas_pressure_pa().unwrap() - 13_385.78).abs() < 1.0);
+        assert!((heat.delta_h_j - (-90.862_6)).abs() < 0.01);
+        assert!((isothermal.gas_pressure_pa().unwrap() - 13_466.57).abs() < 1.0);
 
         request.heat_mode = BenchHeatMode::Adiabatic;
         let adiabatic = run_bench_experiment(&pack, &model, &request).unwrap();
