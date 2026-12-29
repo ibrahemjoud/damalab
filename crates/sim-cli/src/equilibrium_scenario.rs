@@ -240,6 +240,16 @@ pub fn run_equilibrium_scenario(
     solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input)
         .map_err(|error| format!("equilibrium calculation failed: {error}"))
 }
+fn format_temperature_range(range: &sim_data::TemperatureRange) -> String {
+    match range {
+        sim_data::TemperatureRange::Valid { min_k, max_k } => {
+            format!("[{min_k:.2}, {max_k:.2}] K")
+        }
+        sim_data::TemperatureRange::NotApplicable { reason } => {
+            format!("not applicable ({reason})")
+        }
+    }
+}
 
 /// Format a human-readable equilibrium report.
 #[must_use]
@@ -272,28 +282,46 @@ pub fn format_equilibrium_report(
     if let Some(equilibrium) = &pack.equilibrium {
         match &equilibrium.activity_model {
             ActivityModelRecord::Davies {
-                debye_huckel_a,
+                water_properties,
+                temperature_range,
+                accuracy,
                 ionic_strength_warning_threshold,
                 ..
             } => {
+                let a_reference = match sim_core::water::debye_huckel_a(298.15) {
+                    Ok(value) => format!("{value:.6}"),
+                    Err(error) => format!("unavailable ({error})"),
+                };
                 let _ = writeln!(
                     out,
-                    "  Davies A = {} {} | warning threshold = {} {}",
-                    debye_huckel_a.value,
-                    debye_huckel_a.unit.symbol(),
+                    "  Davies A(T) from {} [{}] | A(298.15 K) = {a_reference} | warning threshold = {} {} | accuracy {}",
+                    water_properties.label(),
+                    format_temperature_range(temperature_range),
                     ionic_strength_warning_threshold.value,
-                    ionic_strength_warning_threshold.unit.symbol()
+                    ionic_strength_warning_threshold.unit.symbol(),
+                    accuracy.as_str()
                 );
             }
             ActivityModelRecord::Pitzer { model } => {
+                let a_phi_reference = match sim_core::water::pitzer_a_phi(298.15) {
+                    Ok(value) => format!("{value:.6}"),
+                    Err(error) => format!("unavailable ({error})"),
+                };
+                let single_value_parameters = model
+                    .parameters
+                    .iter()
+                    .filter(|parameter| parameter.values.len() == 1)
+                    .count();
                 let _ = writeln!(
                     out,
-                    "  Pitzer A_phi = {} {} | b = {} {} | {} parameter records",
-                    model.a_phi.value,
-                    model.a_phi.unit.symbol(),
+                    "  Pitzer A_phi(T) from {} | A_phi(298.15 K) = {a_phi_reference} | b = {} {} | {} parameter records ({} single-value 298.15 K only) | range {} | accuracy {}",
+                    model.water_properties.label(),
                     model.b.value,
                     model.b.unit.symbol(),
-                    model.parameters.len()
+                    model.parameters.len(),
+                    single_value_parameters,
+                    format_temperature_range(&model.temperature_range),
+                    model.accuracy.as_str()
                 );
             }
         }
@@ -611,7 +639,7 @@ mod tests {
         AccuracyLabel, ActivityModelRecord, DataPack, EquilibriumLogKRecord, EquilibriumModel,
         EquilibriumValue, Log10KModelRecord, Origin, PackMetadata, Phase, ReactionRecord,
         ReferenceState, SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty,
-        WaterActivityModelRecord,
+        WaterActivityModelRecord, WaterPropertyModelRecord,
     };
 
     fn fixture_value(value: f64, unit: &str) -> EquilibriumValue {
@@ -731,7 +759,12 @@ mod tests {
                 solvent_molar_mass: fixture_value(0.018_016, "kg/mol"),
                 basis_species: vec!["H2O".to_owned(), "H+".to_owned(), "HA".to_owned()],
                 activity_model: ActivityModelRecord::Davies {
-                    debye_huckel_a: fixture_value(0.509, "1"),
+                    water_properties: WaterPropertyModelRecord::Iapws,
+                    temperature_range: TemperatureRange::Valid {
+                        min_k: 298.15,
+                        max_k: 298.15,
+                    },
+                    accuracy: AccuracyLabel::Calculated,
                     ionic_strength_warning_threshold: fixture_value(0.5, "mol/kg"),
                     note: Some("Synthetic fixture only.".to_owned()),
                 },

@@ -1,6 +1,6 @@
 //! Embedded generated data packs and display summaries for the GUI.
 
-use sim_data::{DataPack, SourceModelRecord};
+use sim_data::{DataPack, SourceModelRecord, half_life_operator_is_estimated};
 
 /// Key of the IAEA ground-state pack used by the decay lab.
 pub const IAEA_PACK_KEY: &str = "iaea-livechart-ground-states-2023-10-18-ground_states-csv";
@@ -297,14 +297,26 @@ pub fn record_summary(record: &SourceModelRecord) -> (String, String) {
             mass_number,
             symbol,
             half_life_text,
+            half_life_operator,
             half_life_unit,
             stable,
             decay_modes,
             source_line,
             ..
         } => {
+            let operator = half_life_operator
+                .as_deref()
+                .map(str::trim)
+                .filter(|op| !op.is_empty());
+            let estimated = operator.is_some_and(half_life_operator_is_estimated);
             let half_life = match half_life_text {
-                Some(text) => format!("{text} {}", half_life_unit.as_deref().unwrap_or("")),
+                Some(text) => format!(
+                    "{}{} {}{}",
+                    operator.map(|op| format!("{op} ")).unwrap_or_default(),
+                    text,
+                    half_life_unit.as_deref().unwrap_or(""),
+                    if estimated { " [estimated]" } else { "" }
+                ),
                 None if *stable => "STABLE".to_owned(),
                 None => "half-life not given".to_owned(),
             };

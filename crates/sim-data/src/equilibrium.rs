@@ -22,6 +22,7 @@ use crate::schema::{
     Log10KModelRecord, Origin, PackMetadata, Phase, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
     ReactionRecord, RedoxCoupleStatus, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
     SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
+    WaterPropertyModelRecord,
 };
 use crate::units::Unit;
 use crate::validate::{validate_import_record, validate_pack};
@@ -762,39 +763,40 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
 
     let activity: Box<dyn ActivityModel> = match &equilibrium.activity_model {
         ActivityModelRecord::Davies {
-            debye_huckel_a,
+            water_properties: WaterPropertyModelRecord::Iapws,
+            temperature_range,
+            accuracy,
             ionic_strength_warning_threshold,
             ..
         } => {
-            let range = match debye_huckel_a.temperature_range {
-                TemperatureRange::Valid { min_k, max_k } => (min_k, max_k),
+            let range = match temperature_range {
+                TemperatureRange::Valid { min_k, max_k } => (*min_k, *max_k),
                 TemperatureRange::NotApplicable { .. } => {
                     return Err(
-                        "Davies A parameter requires an explicit valid temperature range"
+                        "Davies activity model requires an explicit valid temperature range"
                             .to_owned(),
                     );
                 }
             };
-            let a_value = debye_huckel_a.unit.to_si(debye_huckel_a.value);
             let threshold = ionic_strength_warning_threshold
                 .unit
                 .to_si(ionic_strength_warning_threshold.value);
+            model_accuracy = model_accuracy.weakest(accuracy.to_core());
             Box::new(
-                DaviesActivity::new(a_value, range, threshold, debye_huckel_a.accuracy.to_core())
+                DaviesActivity::new(range, threshold, accuracy.to_core())
                     .map_err(|error| format!("invalid Davies activity data: {error}"))?,
             )
         }
         ActivityModelRecord::Pitzer { model } => {
-            let range = match model.a_phi.temperature_range {
+            let range = match model.temperature_range {
                 TemperatureRange::Valid { min_k, max_k } => (min_k, max_k),
                 TemperatureRange::NotApplicable { .. } => {
                     return Err(
-                        "Pitzer A_phi parameter requires an explicit valid temperature range"
+                        "Pitzer activity model requires an explicit valid temperature range"
                             .to_owned(),
                     );
                 }
             };
-            let a_phi = model.a_phi.unit.to_si(model.a_phi.value);
             let b = model.b.unit.to_si(model.b.value);
             let threshold = model
                 .ionic_strength_warning_threshold
@@ -806,7 +808,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
                 .map(|record| sim_core::pitzer::PitzerInteraction {
                     kind: record.kind.clone(),
                     components: record.components.clone(),
-                    value: record.values.first().copied().unwrap_or(0.0),
+                    coefficients: record.values.clone(),
                 })
                 .collect();
             let charges: BTreeMap<String, i32> = pack
@@ -814,14 +816,14 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
                 .iter()
                 .map(|species| (species.id.clone(), species.charge))
                 .collect();
+            model_accuracy = model_accuracy.weakest(model.accuracy.to_core());
             Box::new(
                 sim_core::pitzer::PitzerActivity::new(
-                    a_phi,
                     b,
                     &interactions,
                     &charges,
                     threshold,
-                    model.a_phi.accuracy.to_core(),
+                    model.accuracy.to_core(),
                     range,
                 )
                 .map_err(|error| format!("invalid Pitzer activity data: {error}"))?,
@@ -871,6 +873,37 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
         equilibrium_id: equilibrium.id.clone(),
         sources,
     })
+}
+
+fn iapws_davies_model(
+    threshold_source: &str,
+    temperature_range: (f64, f64),
+    note: &str,
+) -> ActivityModelRecord {
+    ActivityModelRecord::Davies {
+        water_properties: WaterPropertyModelRecord::Iapws,
+        temperature_range: TemperatureRange::Valid {
+            min_k: temperature_range.0,
+            max_k: temperature_range.1,
+        },
+        accuracy: AccuracyLabel::Calculated,
+        ionic_strength_warning_threshold: EquilibriumValue {
+            value: 0.5,
+            unit: Unit::MolPerKilogram,
+            uncertainty: Uncertainty::NotStated,
+            temperature_range: TemperatureRange::NotApplicable {
+                reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
+                    .to_owned(),
+            },
+            source: threshold_source.to_owned(),
+            accuracy: AccuracyLabel::Estimated,
+            note: Some(
+                "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
+                    .to_owned(),
+            ),
+        },
+        note: Some(note.to_owned()),
+    }
 }
 
 /// Build the complete curated M3 acid/base equilibrium pack from the
@@ -1011,7 +1044,7 @@ pub fn curate_m3_equilibrium_pack(
         dataset_id: None,
         url: None,
         notes: Some(
-            "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
+            "Used only for model-assumption parameters (ionic-strength warning threshold); Davies A(T) is derived from IAPWS water properties and imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
                 .to_owned(),
         ),
     };
@@ -1239,42 +1272,11 @@ pub fn curate_m3_equilibrium_pack(
             "Na+".to_owned(),
             "CH3COOH".to_owned(),
         ],
-        activity_model: ActivityModelRecord::Davies {
-            debye_huckel_a: EquilibriumValue {
-                value: 0.509,
-                unit: Unit::Dimensionless,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::Valid {
-                    min_k: REFERENCE_TEMPERATURE_K,
-                    max_k: REFERENCE_TEMPERATURE_K,
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification value `A about 0.509 at 25 C`; no owner-approved temperature-dependent A source, so only 298.15 K is enabled."
-                        .to_owned(),
-                ),
-            },
-            ionic_strength_warning_threshold: EquilibriumValue {
-                value: 0.5,
-                unit: Unit::MolPerKilogram,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::NotApplicable {
-                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
-                        .to_owned(),
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
-                        .to_owned(),
-                ),
-            },
-            note: Some(
-                "Davies model kept behind the ActivityModel trait; Pitzer is future work."
-                    .to_owned(),
-            ),
-        },
+        activity_model: iapws_davies_model(
+            &assumptions_id,
+            (REFERENCE_TEMPERATURE_K, REFERENCE_TEMPERATURE_K),
+            "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); this curated M3 pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K.",
+        ),
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
         phases: Vec::new(),
@@ -1282,7 +1284,7 @@ pub fn curate_m3_equilibrium_pack(
         redox_couples: Vec::new(),
         solvent_heat_capacity: None,
         species_components: BTreeMap::new(),
-        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range."
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because the curated source logK records declare 298.15 K ranges; Davies A(T) itself is available from IAPWS water properties within its declared range."
             .to_owned(),
         note: Some(
             "Acetic acid/acetate thermodynamics come from CHNOSZ v2.3.0 OBIGT organic_aq.csv (Shock, 1995); the dissociation log10 K is derived explicitly from the source Gibbs energies. PHREEQC and CHNOSZ-derived records retain accuracy unknown because the upstream files supply no per-record accuracy labels."
@@ -1787,42 +1789,11 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
             "Cl-".to_owned(),
             "NO3-".to_owned(),
         ],
-        activity_model: ActivityModelRecord::Davies {
-            debye_huckel_a: EquilibriumValue {
-                value: 0.509,
-                unit: Unit::Dimensionless,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::Valid {
-                    min_k: REFERENCE_TEMPERATURE_K,
-                    max_k: REFERENCE_TEMPERATURE_K,
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled; source -gamma parameters not used."
-                        .to_owned(),
-                ),
-            },
-            ionic_strength_warning_threshold: EquilibriumValue {
-                value: 0.5,
-                unit: Unit::MolPerKilogram,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::NotApplicable {
-                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
-                        .to_owned(),
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
-                        .to_owned(),
-                ),
-            },
-            note: Some(
-                "Davies activity model applied to every ion; upstream wateq4f -gamma parameters are retained in raw data but not used in this curated pack. Pitzer is future work."
-                    .to_owned(),
-            ),
-        },
+        activity_model: iapws_davies_model(
+            &assumptions_id,
+            (REFERENCE_TEMPERATURE_K, REFERENCE_TEMPERATURE_K),
+            "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); upstream wateq4f -gamma parameters are retained in raw data but not used. This curated pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K.",
+        ),
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
         phases: vec![phase],
@@ -1830,7 +1801,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
         redox_couples: Vec::new(),
         solvent_heat_capacity: None,
         species_components: BTreeMap::new(),
-        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage."
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage (curated logK/source ranges are 298.15 K)."
             .to_owned(),
         note: Some(
             "Selected wateq4f.dat aqueous Ag/Na/Cl/NO3/OH species and Cerargyrite (AgCl) phase. Source -gamma parameters are not used (Davies for all ions). Gases, redox and heat are not in this precipitation stage."
@@ -2180,42 +2151,11 @@ pub fn curate_m4_co2_gas_pack(
             )),
         },
         basis_species: vec!["H2O".to_owned(), "H+".to_owned(), "CO3-2".to_owned()],
-        activity_model: ActivityModelRecord::Davies {
-            debye_huckel_a: EquilibriumValue {
-                value: 0.509,
-                unit: Unit::Dimensionless,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::Valid {
-                    min_k: REFERENCE_TEMPERATURE_K,
-                    max_k: REFERENCE_TEMPERATURE_K,
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled."
-                        .to_owned(),
-                ),
-            },
-            ionic_strength_warning_threshold: EquilibriumValue {
-                value: 0.5,
-                unit: Unit::MolPerKilogram,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::NotApplicable {
-                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
-                        .to_owned(),
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
-                        .to_owned(),
-                ),
-            },
-            note: Some(
-                "Davies applied to all ions; source -gamma parameters not used in this curated pack."
-                    .to_owned(),
-            ),
-        },
+        activity_model: iapws_davies_model(
+            &assumptions_id,
+            (REFERENCE_TEMPERATURE_K, REFERENCE_TEMPERATURE_K),
+            "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); this curated CO2 gas/headspace pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K.",
+        ),
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
         phases: Vec::new(),
@@ -2223,7 +2163,7 @@ pub fn curate_m4_co2_gas_pack(
         redox_couples: Vec::new(),
         solvent_heat_capacity: Some(solvent_heat_capacity),
         species_components: BTreeMap::new(),
-        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage."
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage (curated logK/source ranges are 298.15 K)."
             .to_owned(),
         note: Some(
             "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume. Reaction enthalpies are retained from PHREEQC -delta_h or derived from the PHREEQC analytical logK expression; solvent H2O(L) molar heat capacity is evaluated from NASA CEA thermo.inp at 298.15 K."
@@ -2968,42 +2908,11 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
             "Fe+2".to_owned(),
             "Cl-".to_owned(),
         ],
-        activity_model: ActivityModelRecord::Davies {
-            debye_huckel_a: EquilibriumValue {
-                value: 0.509,
-                unit: Unit::Dimensionless,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::Valid {
-                    min_k: REFERENCE_TEMPERATURE_K,
-                    max_k: REFERENCE_TEMPERATURE_K,
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled; source -gamma parameters not used."
-                        .to_owned(),
-                ),
-            },
-            ionic_strength_warning_threshold: EquilibriumValue {
-                value: 0.5,
-                unit: Unit::MolPerKilogram,
-                uncertainty: Uncertainty::NotStated,
-                temperature_range: TemperatureRange::NotApplicable {
-                    reason: "Ionic-strength warning threshold is a model-usage threshold independent of temperature."
-                        .to_owned(),
-                },
-                source: assumptions_id.clone(),
-                accuracy: AccuracyLabel::Estimated,
-                note: Some(
-                    "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
-                        .to_owned(),
-                ),
-            },
-            note: Some(
-                "Davies applied to all ions; source -gamma parameters not used in this curated pack."
-                    .to_owned(),
-            ),
-        },
+        activity_model: iapws_davies_model(
+            &assumptions_id,
+            (REFERENCE_TEMPERATURE_K, REFERENCE_TEMPERATURE_K),
+            "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); this curated Fe/O2 redox pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K.",
+        ),
         water_activity_model: WaterActivityModelRecord::IdealMoleFraction,
         log_k_models,
         phases: Vec::new(),
@@ -3011,7 +2920,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         redox_couples,
         solvent_heat_capacity: None,
         species_components: BTreeMap::new(),
-        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); closed-system redox conserves elements and charge without a separate electron species; T = 298.15 K only in this M4 redox stage."
+        standard_state_note: "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); closed-system redox conserves elements and charge without a separate electron species; T = 298.15 K only in this M4 redox stage (curated logK/source ranges are 298.15 K)."
             .to_owned(),
         note: Some(
             "Selected phreeqc.dat water, O2(aq), O2(g), Cl-, Fe(II)/Fe(III) and complex species. Fe/O2 redox is equilibrium-only (timing Unknown); nitrogen, sulfur and carbon redox couples are explicitly disabled with visible notes. No kinetic rate law is included."

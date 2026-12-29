@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use egui::{Color32, ComboBox, RichText, ScrollArea, TextEdit, Ui};
 use sim_core::decay::{DecayNetwork, DecayState};
-use sim_data::{DataPack, Dimension, IaeaGroundStateDataset, Unit};
+use sim_data::{
+    AccuracyLabel, DataPack, Dimension, IaeaDecayHeatEstimate, IaeaGroundStateDataset, Unit,
+};
 
 const TIME_UNITS: [Unit; 5] = [
     Unit::Second,
@@ -21,6 +23,8 @@ pub struct DecayDisplay {
     pub network: DecayNetwork,
     /// Atom inventory at the requested time.
     pub state: DecayState,
+    /// Q-based decay-heat estimate for this state.
+    pub heat: IaeaDecayHeatEstimate,
     /// Adaptation/sink warnings.
     pub warnings: Vec<String>,
     /// Requested time in seconds.
@@ -71,6 +75,7 @@ pub fn run_decay(
     let state = network
         .solve(&[(nuclide.id, atoms)], seconds)
         .map_err(|error| format!("decay solve failed: {error}"))?;
+    let heat = dataset.decay_heat(&network, &state)?;
     let samples = 25usize;
     let mut parent_series = Vec::with_capacity(samples);
     for index in 0..samples {
@@ -91,6 +96,7 @@ pub fn run_decay(
     Ok(DecayDisplay {
         network,
         state,
+        heat,
         warnings,
         time_seconds: seconds,
         time_label: format!("{time_text} {}", time_unit.symbol()),
@@ -259,7 +265,27 @@ impl DecayLabState {
                 (None, _, Some(seconds)) => format!("{seconds:.6e} s"),
                 (None, _, None) => "not stated".to_owned(),
             };
-            ui.label(RichText::new(format!("Selected: {} ({half_life})", nuclide.name)).strong());
+            let half_life_label = if nuclide.half_life_accuracy() == AccuracyLabel::Estimated {
+                " [estimated]"
+            } else {
+                ""
+            };
+            ui.label(
+                RichText::new(format!(
+                    "Selected: {} ({half_life}){half_life_label}",
+                    nuclide.name
+                ))
+                .strong(),
+            );
+            if nuclide.half_life_accuracy() == AccuracyLabel::Estimated {
+                ui.small(format!(
+                    "Half-life value labelled estimated because the source operator `{}` qualifies it as a bound/approximation.",
+                    nuclide
+                        .half_life_operator
+                        .as_deref()
+                        .unwrap_or("(operator)")
+                ));
+            }
             if !nuclide.decay_modes.is_empty() {
                 let modes = nuclide
                     .decay_modes
@@ -371,21 +397,26 @@ impl DecayLabState {
             ui.small("Warnings: none");
         } else {
             egui::CollapsingHeader::new(format!("Warnings ({})", result.warnings.len()))
-                .default_open(false)
+                .default_open(true)
                 .show(ui, |ui| {
                     for warning in &result.warnings {
                         ui.small(format!("- {warning}"));
                     }
                 });
         }
-        let mut rows: Vec<(&str, f64, f64)> = result
+        let mut rows: Vec<(&str, f64, f64, f64)> = result
             .state
             .atoms
             .iter()
             .filter_map(|(&id, &atoms)| {
                 let nuclide = result.network.nuclide(id)?;
                 let lambda = result.network.decay_constant(id).unwrap_or(0.0);
-                Some((nuclide.name.as_str(), atoms, lambda * atoms))
+                let heat_watts = result
+                    .heat
+                    .by_nuclide
+                    .get(&id)
+                    .map_or(0.0, |item| item.heat_watts);
+                Some((nuclide.name.as_str(), atoms, lambda * atoms, heat_watts))
             })
             .collect();
         rows.sort_by(|left, right| right.1.total_cmp(&left.1));
@@ -394,17 +425,19 @@ impl DecayLabState {
             .max_height(280.0)
             .show(ui, |ui| {
                 egui::Grid::new("decay_results_grid")
-                    .num_columns(3)
+                    .num_columns(4)
                     .striped(true)
                     .show(ui, |ui| {
                         ui.strong("Nuclide");
                         ui.strong("Atoms");
                         ui.strong("Activity (Bq)");
+                        ui.strong("Decay heat (W, Q-based estimate)");
                         ui.end_row();
-                        for (name, atoms, activity) in &rows {
+                        for (name, atoms, activity, heat_watts) in &rows {
                             ui.monospace(*name);
                             ui.monospace(format!("{atoms:.6e}"));
                             ui.monospace(format!("{activity:.6e}"));
+                            ui.monospace(format!("{heat_watts:.6e}"));
                             ui.end_row();
                         }
                     });
@@ -413,6 +446,13 @@ impl DecayLabState {
             "Tracked total: {:.6e} atoms | unmodelled sink: {:.6e} atoms",
             result.state.total_atoms(),
             result.state.sink_atoms()
+        ));
+        ui.small(format!(
+            "Decay heat (Q-based estimate): {:.6e} W | mapped activity {:.6e} Bq | unaccounted activity {:.6e} Bq | accuracy: {} (source Q records unknown; estimated method)",
+            result.heat.total_heat_watts,
+            result.heat.mapped_activity_bq,
+            result.heat.unaccounted_activity_bq,
+            result.heat.accuracy.as_str()
         ));
         ui.separator();
         draw_decay_time_graph(ui, &result.nuclide_name, &result.parent_series);
@@ -423,11 +463,12 @@ impl DecayLabState {
                     "Bateman matrix exponential via uniformization + scaling/squaring with quad-double arithmetic (minimum rate ratio 1e-48), explicit sink compartment, and post-solve atom-conservation check.",
                 );
                 ui.small(
-                    "Ground-state IAEA nuclides only; branch fractions = source branch_percent / sum(branch_percent) per nuclide; unmodelled branches (SF, cluster, unsupported modes) are reported sinks.",
+                    "Ground-state IAEA nuclides only (no metastable isomers/excited levels; chains such as Cs-137 and U-238 pass through omitted isomers modelled as direct ground-state steps). Source branch percentages below 100% leave the remainder as an unmodelled sink; source sums above 100% are normalized and warned; unmodelled branches (SF, cluster, unsupported modes) are reported sinks.",
                 );
                 ui.small(
-                    "Accuracy label: unknown (input model records carry accuracy=unknown; source uncertainties are retained in the packed data).",
+                    "Half-life values with source operators LT/AP/GT/GE are labelled estimated; other IAEA input records carry accuracy=unknown and derived decay/heat results inherit unknown accuracy.",
                 );
+                ui.small(result.heat.assumptions);
             });
     }
 }
@@ -520,7 +561,7 @@ fn draw_decay_time_graph(ui: &mut Ui, nuclide_name: &str, series: &[(f64, f64)])
         FontId::proportional(11.0),
         Color32::from_gray(200),
     );
-    ui.small("Cached parent-nuclide atom inventory vs time (0 to requested time); accuracy label unknown from IAEA ground-state records.");
+    ui.small("Cached parent-nuclide atom inventory vs time (0 to requested time); accuracy label unknown from IAEA ground-state records (half-life values with LT/AP/GT/GE operators are labelled estimated in the result).");
 }
 
 #[cfg(test)]
@@ -539,5 +580,17 @@ mod tests {
         let cobalt = sim_core::decay::NuclideId::new(27, 33);
         let remaining = result.state.atoms.get(&cobalt).copied().unwrap_or(0.0);
         assert!((remaining / 1.0e6 - 0.5).abs() < 1.0e-6);
+        assert!(result.heat.total_heat_watts > 0.0);
+        assert_eq!(result.heat.accuracy, AccuracyLabel::Unknown);
+        assert!(
+            result
+                .warnings
+                .iter()
+                .any(|warning| warning.contains("Isomer"))
+        );
+        assert_eq!(
+            dataset.find_by_name("B-16").unwrap().half_life_accuracy(),
+            AccuracyLabel::Estimated
+        );
     }
 }

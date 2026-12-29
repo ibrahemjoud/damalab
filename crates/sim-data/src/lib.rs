@@ -45,7 +45,12 @@ pub use equilibrium::{
 };
 pub use formula::{Formula, FormulaError, atomic_number, element_symbol, normalize_element_symbol};
 pub use gas::{prepare_gas_pack, solve_gas_pack};
-pub use iaea::{IaeaGroundStateDataset, IaeaGroundStateNuclide, parse_iaea_ground_states};
+pub use iaea::{
+    IAEA_DECAY_AUDIT_TIME_SPANS, IAEA_DECAY_HEAT_ASSUMPTIONS, IaeaDecayAuditError,
+    IaeaDecayAuditReport, IaeaDecayHeatEstimate, IaeaGroundStateDataset, IaeaGroundStateNuclide,
+    NuclideDecayHeat, half_life_operator_is_estimated, parse_iaea_ground_states,
+    run_iaea_decay_audit,
+};
 pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
@@ -73,6 +78,7 @@ pub use schema::{
     PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
     ReactionRecord, RedoxCoupleStatus, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
     SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
+    WaterPropertyModelRecord,
 };
 pub use units::{Dimension, Unit};
 pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};

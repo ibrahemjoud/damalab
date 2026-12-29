@@ -1,4 +1,4 @@
-# Universal chemistry layer review (schema v10)
+# Universal chemistry layer review (schema v10; activity records migrated to schema v11)
 
 Status: implementation complete for owner review; not committed.
 
@@ -208,12 +208,15 @@ Schema-versioned JSON containing:
   supported Joback organic structures estimate; quantum is optional native and
   raw-energy-only; aqueous solvation/pKa/redox/kinetics remain Unknown unless
   separately validated.
-- Aqueous generated Davies slices expose a declared **estimated**
-  273.15–373.15 K range for interactive heating: source analytical/van't Hoff
-  expressions are used where available, reactions lacking source enthalpy are
-  held constant in T, and Davies A is fixed at 0.509; 298.15 K remains the
-  validated reference and the model/UI labels the extrapolation. Pitzer remains
-  298.15 K only and lacks `Etheta`. Legacy curated packs remain 298.15 K only.
+- Aqueous generated Davies slices declare 273.15–373.15 K (schema v11) with
+  source-derived IAPWS A(T) and source analytical/van't Hoff logK expressions
+  where available; reactions lacking source enthalpy are held constant in T and
+  explicitly labelled estimated. Pitzer uses IAPWS A_phi(T), approved
+  multi-coefficient PHREEQC temperature expressions when every active parameter
+  is multi-coefficient, and strictly 298.15 K-only single-value parameters
+  otherwise; `Etheta` remains a separate follow-up. Legacy curated packs remain
+  298.15 K only because their curated source/logK ranges are 298.15 K. See
+  `docs/activity-temperature-review.md`.
 - NASA CEA full catalog conversion includes ions, but neutral gas solver slice
   excludes charged species; high-T ionization/plasma equilibrium is not
   enabled. Gas solver has been tested on C/H/O neutral equilibrium.
@@ -239,7 +242,7 @@ Schema-versioned JSON containing:
 
 - `cargo fmt --all -- --check` — passed.
 - `cargo clippy --workspace --all-targets -- -D warnings` — passed.
-- `cargo test --workspace` — **196 passed, 0 failed, 0 ignored** (28 suites).
+- `cargo test --workspace` — **207 passed, 0 failed, 0 ignored** (29 suites).
 - `cargo check -p sim-core|sim-data|sim-view|sim-app --target wasm32-unknown-unknown` — passed (all four).
 - `cargo build -p sim-app --bin damalab` (native debug) — passed.
 - `damalab-cli validate` — all 11 generated packs valid.

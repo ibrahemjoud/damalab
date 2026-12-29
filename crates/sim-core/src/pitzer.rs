@@ -1,35 +1,102 @@
 //! Pitzer specific-ion-interaction activity model.
 //!
 //! Implements the standard Pitzer equations for ions and neutral species
-//! using source-supplied interaction parameters. Only the first coefficient of
-//! each source parameter is used because the approved source file does not
-//! state a validated temperature range for temperature-dependent extensions;
-//! requesting another temperature returns an explicit range error rather than
-//! extrapolating. The unsymmetric-mixing (`Etheta`) correction is not included;
-//! this limitation is recorded in the model note.
+//! using source-supplied interaction parameters. Multi-coefficient source
+//! records use the approved PHREEQC temperature form
+//! `P(T) = A0 + A1(1/T - 1/Tr) + A2 ln(T/Tr) + A3(T - Tr) + A4(T^2 - Tr^2) + A5(1/T^2 - 1/Tr^2)`
+//! with `Tr = 298.15 K`; single-value records are valid
+//! at 298.15 K only and a wider declared range is rejected. `A_phi(T)` is
+//! derived from IAPWS water properties via the Debye-Huckel `A(T)` relation
+//! `A_phi = A ln(10)/3`. The unsymmetric-mixing (`Etheta`) correction is not
+//! included; this limitation is recorded in the model note.
 
 use std::collections::BTreeMap;
 
 use crate::accuracy::AccuracyLabel;
 use crate::equilibrium::{ActivityError, ActivityEvaluation, ActivityModel, ActivitySpeciesInput};
+use crate::water;
 
-/// One source Pitzer parameter record reduced to its 298.15 K value.
+/// One source Pitzer parameter record with its temperature coefficients.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PitzerInteraction {
     /// Parameter kind (`b0`, `b1`, `b2`, `c0`, `theta`, `lambda`, `psi`, `zeta`).
     pub kind: String,
     /// Species names in source order.
     pub components: Vec<String>,
-    /// First source coefficient (the 298.15 K value).
-    pub value: f64,
+    /// One to six PHREEQC temperature coefficients (`A0..A5`). One coefficient
+    /// is a 298.15 K-only value; two or more use the approved PHREEQC
+    /// temperature expression.
+    pub coefficients: Vec<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct PitzerCoefficients {
+    values: Vec<f64>,
+}
+
+impl PitzerCoefficients {
+    fn new(values: &[f64]) -> Result<Self, ActivityError> {
+        if values.is_empty() || values.len() > 6 || values.iter().any(|v| !v.is_finite()) {
+            return Err(ActivityError::InvalidParameter(
+                "Pitzer parameter requires one to six finite temperature coefficients".to_owned(),
+            ));
+        }
+        Ok(Self {
+            values: values.to_vec(),
+        })
+    }
+
+    fn is_298_15_only(&self) -> bool {
+        self.values.len() == 1
+    }
+
+    fn evaluate(&self, temperature_k: f64) -> f64 {
+        let a0 = self.values[0];
+        if self.values.len() == 1 || (temperature_k - 298.15).abs() < 1.0e-9 {
+            return a0;
+        }
+        let tr = 298.15_f64;
+        let get = |index: usize| self.values.get(index).copied().unwrap_or(0.0);
+        a0 + get(1) * (1.0 / temperature_k - 1.0 / tr)
+            + get(2) * (temperature_k / tr).ln()
+            + get(3) * (temperature_k - tr)
+            + get(4) * (temperature_k * temperature_k - tr * tr)
+            + get(5) * (1.0 / (temperature_k * temperature_k) - 1.0 / (tr * tr))
+    }
+}
+
+fn eval_option(value: Option<&PitzerCoefficients>, temperature_k: f64) -> f64 {
+    value.map_or(0.0, |coefficients| coefficients.evaluate(temperature_k))
+}
+
+fn resolved_pair(
+    map: &BTreeMap<(String, String), PitzerCoefficients>,
+    key: (String, String),
+    temperature_k: f64,
+) -> f64 {
+    map.get(&key)
+        .map_or(0.0, |coefficients| coefficients.evaluate(temperature_k))
+}
+
+fn resolved_triple(
+    map: &BTreeMap<(String, String, String), PitzerCoefficients>,
+    key: (String, String, String),
+    temperature_k: f64,
+) -> f64 {
+    map.get(&key)
+        .map_or(0.0, |coefficients| coefficients.evaluate(temperature_k))
+}
+
+fn temperature_in_range(temperature_k: f64, min_k: f64, max_k: f64) -> bool {
+    temperature_k.is_finite() && temperature_k >= min_k - 1.0e-9 && temperature_k <= max_k + 1.0e-9
 }
 
 #[derive(Debug, Clone, Default)]
 struct Binary {
-    b0: Option<f64>,
-    b1: Option<f64>,
-    b2: Option<f64>,
-    cphi: Option<f64>,
+    b0: Option<PitzerCoefficients>,
+    b1: Option<PitzerCoefficients>,
+    b2: Option<PitzerCoefficients>,
+    cphi: Option<PitzerCoefficients>,
 }
 
 fn pair_key(a: &str, b: &str) -> (String, String) {
@@ -47,26 +114,24 @@ fn triple_key(a: &str, b: &str, c: &str) -> (String, String, String) {
     (x, y, z)
 }
 
-/// A Pitzer activity model with validated 298.15 K parameter values.
+/// A Pitzer activity model with validated source parameters.
 #[derive(Debug, Clone)]
 pub struct PitzerActivity {
-    a_phi: f64,
     b: f64,
     binary: BTreeMap<(String, String), Binary>,
-    theta: BTreeMap<(String, String), f64>,
-    lambda: BTreeMap<(String, String), f64>,
-    psi: BTreeMap<(String, String, String), f64>,
-    zeta: BTreeMap<(String, String, String), f64>,
+    theta: BTreeMap<(String, String), PitzerCoefficients>,
+    lambda: BTreeMap<(String, String), PitzerCoefficients>,
+    psi: BTreeMap<(String, String, String), PitzerCoefficients>,
+    zeta: BTreeMap<(String, String, String), PitzerCoefficients>,
     ionic_strength_warning_mol_per_kg: Option<f64>,
     accuracy: AccuracyLabel,
     temperature_range: (f64, f64),
 }
 
 impl PitzerActivity {
-    /// Construct a Pitzer model.
-    #[allow(clippy::too_many_arguments)]
+    /// Construct a Pitzer model using IAPWS-derived `A_phi(T)` and source
+    /// interaction records.
     pub fn new(
-        a_phi: f64,
         b: f64,
         interactions: &[PitzerInteraction],
         species_charges: &BTreeMap<String, i32>,
@@ -74,11 +139,6 @@ impl PitzerActivity {
         accuracy: AccuracyLabel,
         temperature_range: (f64, f64),
     ) -> Result<Self, ActivityError> {
-        if !a_phi.is_finite() || a_phi <= 0.0 {
-            return Err(ActivityError::InvalidParameter(
-                "Pitzer A_phi must be finite and positive".to_owned(),
-            ));
-        }
         if !b.is_finite() || b <= 0.0 {
             return Err(ActivityError::InvalidParameter(
                 "Pitzer b must be finite and positive".to_owned(),
@@ -90,17 +150,30 @@ impl PitzerActivity {
                 "invalid Pitzer temperature range".to_owned(),
             ));
         }
+        if min_k < water::IAPWS_LIQUID_T_MIN_K - 1.0e-9
+            || max_k > water::IAPWS_LIQUID_T_MAX_K + 1.0e-9
+        {
+            return Err(ActivityError::InvalidParameter(format!(
+                "Pitzer temperature range [{min_k}, {max_k}] K is outside the IAPWS water-property range [{}, {}] K",
+                water::IAPWS_LIQUID_T_MIN_K,
+                water::IAPWS_LIQUID_T_MAX_K
+            )));
+        }
+        if 298.15 < min_k - 1.0e-9 || 298.15 > max_k + 1.0e-9 {
+            return Err(ActivityError::InvalidParameter(format!(
+                "Pitzer temperature range [{min_k}, {max_k}] K must contain the 298.15 K reference"
+            )));
+        }
+        let mut has_single_value_parameter = false;
         let mut binary: BTreeMap<(String, String), Binary> = BTreeMap::new();
         let mut theta = BTreeMap::new();
         let mut lambda = BTreeMap::new();
         let mut psi = BTreeMap::new();
         let mut zeta = BTreeMap::new();
         for interaction in interactions {
-            if !interaction.value.is_finite() {
-                return Err(ActivityError::InvalidParameter(format!(
-                    "non-finite Pitzer parameter value for {:?}",
-                    interaction.components
-                )));
+            let coefficients = PitzerCoefficients::new(&interaction.coefficients)?;
+            if coefficients.is_298_15_only() {
+                has_single_value_parameter = true;
             }
             if !species_charges.is_empty() {
                 for component in &interaction.components {
@@ -124,10 +197,10 @@ impl PitzerActivity {
                     };
                     let entry = binary.entry(pair_key(left, right)).or_default();
                     match kind.as_str() {
-                        "b0" => entry.b0 = Some(interaction.value),
-                        "b1" => entry.b1 = Some(interaction.value),
-                        "b2" => entry.b2 = Some(interaction.value),
-                        "c0" => entry.cphi = Some(interaction.value),
+                        "b0" => entry.b0 = Some(coefficients),
+                        "b1" => entry.b1 = Some(coefficients),
+                        "b2" => entry.b2 = Some(coefficients),
+                        "c0" => entry.cphi = Some(coefficients),
                         _ => {}
                     }
                 }
@@ -140,7 +213,7 @@ impl PitzerActivity {
                             ));
                         }
                     };
-                    theta.insert(pair_key(left, right), interaction.value);
+                    theta.insert(pair_key(left, right), coefficients);
                 }
                 "lambda" => {
                     let [left, right] = match interaction.components.as_slice() {
@@ -151,7 +224,7 @@ impl PitzerActivity {
                             ));
                         }
                     };
-                    lambda.insert(pair_key(left, right), interaction.value);
+                    lambda.insert(pair_key(left, right), coefficients);
                 }
                 "psi" => {
                     let [a, bcomp, c] = match interaction.components.as_slice() {
@@ -162,7 +235,7 @@ impl PitzerActivity {
                             ));
                         }
                     };
-                    psi.insert(triple_key(a, bcomp, c), interaction.value);
+                    psi.insert(triple_key(a, bcomp, c), coefficients);
                 }
                 "zeta" => {
                     let [a, bcomp, c] = match interaction.components.as_slice() {
@@ -173,7 +246,7 @@ impl PitzerActivity {
                             ));
                         }
                     };
-                    zeta.insert(triple_key(a, bcomp, c), interaction.value);
+                    zeta.insert(triple_key(a, bcomp, c), coefficients);
                 }
                 other => {
                     return Err(ActivityError::InvalidParameter(format!(
@@ -182,8 +255,14 @@ impl PitzerActivity {
                 }
             }
         }
+        if has_single_value_parameter
+            && ((min_k - 298.15).abs() > 1.0e-9 || (max_k - 298.15).abs() > 1.0e-9)
+        {
+            return Err(ActivityError::InvalidParameter(
+                "single-value Pitzer parameters are valid at 298.15 K only; the model temperature range must be [298.15, 298.15] K".to_owned(),
+            ));
+        }
         Ok(Self {
-            a_phi,
             b,
             binary,
             theta,
@@ -196,14 +275,23 @@ impl PitzerActivity {
         })
     }
 
-    /// Pitzer `A_phi` parameter.
-    #[must_use]
-    pub fn a_phi(&self) -> f64 {
-        self.a_phi
+    /// IAPWS-derived Pitzer `A_phi(T)` parameter at the given temperature.
+    pub fn a_phi_at(&self, temperature_k: f64) -> Result<f64, ActivityError> {
+        let (min_k, max_k) = self.temperature_range;
+        if !temperature_in_range(temperature_k, min_k, max_k) {
+            return Err(ActivityError::UnsupportedTemperature {
+                temperature_k,
+                min_k,
+                max_k,
+            });
+        }
+        water::pitzer_a_phi(temperature_k)
+            .map_err(|error| ActivityError::InvalidParameter(error.to_string()))
     }
 
     fn binary_terms(
         &self,
+        temperature_k: f64,
         cation: &str,
         anion: &str,
         zc: i32,
@@ -211,11 +299,11 @@ impl PitzerActivity {
         ionic_strength: f64,
     ) -> (f64, f64, f64) {
         let key = pair_key(cation, anion);
-        let params = self.binary.get(&key).cloned().unwrap_or_default();
-        let b0 = params.b0.unwrap_or(0.0);
-        let b1 = params.b1.unwrap_or(0.0);
-        let b2 = params.b2.unwrap_or(0.0);
-        let cphi = params.cphi.unwrap_or(0.0);
+        let params = self.binary.get(&key);
+        let b0 = params.map_or(0.0, |p| eval_option(p.b0.as_ref(), temperature_k));
+        let b1 = params.map_or(0.0, |p| eval_option(p.b1.as_ref(), temperature_k));
+        let b2 = params.map_or(0.0, |p| eval_option(p.b2.as_ref(), temperature_k));
+        let cphi = params.map_or(0.0, |p| eval_option(p.cphi.as_ref(), temperature_k));
         let (alpha1, alpha2) = if zc.abs() == 2 && za.abs() == 2 {
             (1.4, 12.0)
         } else {
@@ -261,6 +349,8 @@ impl PitzerActivity {
     /// Compute ln gamma values and excess Gibbs function for one composition.
     fn compute(
         &self,
+        temperature_k: f64,
+        a_phi: f64,
         species: &[ActivitySpeciesInput<'_>],
         molalities: &[f64],
     ) -> (Vec<f64>, f64, f64) {
@@ -278,7 +368,7 @@ impl PitzerActivity {
         let sqrt_i = ionic_strength.sqrt();
         let b = self.b;
         let b_sqrt = b * sqrt_i;
-        let f_gamma = -self.a_phi * (sqrt_i / (1.0 + b_sqrt) + (2.0 / b) * (1.0 + b_sqrt).ln());
+        let f_gamma = -a_phi * (sqrt_i / (1.0 + b_sqrt) + (2.0 / b) * (1.0 + b_sqrt).ln());
         let cations: Vec<usize> = species
             .iter()
             .enumerate()
@@ -303,6 +393,7 @@ impl PitzerActivity {
         for &ci in &cations {
             for &ai in &anions {
                 let (bv, bp, cv) = self.binary_terms(
+                    temperature_k,
                     species[ci].id,
                     species[ai].id,
                     species[ci].charge,
@@ -315,7 +406,7 @@ impl PitzerActivity {
         }
 
         let mut ln_gammas = vec![0.0; count];
-        let mut g_excess = -(4.0 * ionic_strength * self.a_phi / b) * (1.0 + b_sqrt).ln();
+        let mut g_excess = -(4.0 * ionic_strength * a_phi / b) * (1.0 + b_sqrt).ln();
         for &ci in &cations {
             for &ai in &anions {
                 if let Some(&(bv, _, cv)) = pair_cache.get(&(ci, ai)) {
@@ -329,11 +420,11 @@ impl PitzerActivity {
             for j in (i + 1)..cations.len() {
                 let ci = cations[i];
                 let cj = cations[j];
-                let value = self
-                    .theta
-                    .get(&pair_key(species[ci].id, species[cj].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                let value = resolved_pair(
+                    &self.theta,
+                    pair_key(species[ci].id, species[cj].id),
+                    temperature_k,
+                );
                 if value != 0.0 {
                     g_excess += molalities[ci] * molalities[cj] * 2.0 * value;
                 }
@@ -343,11 +434,11 @@ impl PitzerActivity {
             for j in (i + 1)..anions.len() {
                 let ai = anions[i];
                 let aj = anions[j];
-                let value = self
-                    .theta
-                    .get(&pair_key(species[ai].id, species[aj].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                let value = resolved_pair(
+                    &self.theta,
+                    pair_key(species[ai].id, species[aj].id),
+                    temperature_k,
+                );
                 if value != 0.0 {
                     g_excess += molalities[ai] * molalities[aj] * 2.0 * value;
                 }
@@ -355,21 +446,21 @@ impl PitzerActivity {
         }
         for &ni in &neutrals {
             for &ci in &cations {
-                let lambda = self
-                    .lambda
-                    .get(&pair_key(species[ni].id, species[ci].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                let lambda = resolved_pair(
+                    &self.lambda,
+                    pair_key(species[ni].id, species[ci].id),
+                    temperature_k,
+                );
                 if lambda != 0.0 {
                     g_excess += 2.0 * molalities[ni] * molalities[ci] * lambda;
                 }
             }
             for &ai in &anions {
-                let lambda = self
-                    .lambda
-                    .get(&pair_key(species[ni].id, species[ai].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                let lambda = resolved_pair(
+                    &self.lambda,
+                    pair_key(species[ni].id, species[ai].id),
+                    temperature_k,
+                );
                 if lambda != 0.0 {
                     g_excess += 2.0 * molalities[ni] * molalities[ai] * lambda;
                 }
@@ -378,21 +469,21 @@ impl PitzerActivity {
                 for j in (i + 1)..neutrals.len() {
                     let ni2 = neutrals[i];
                     let nj2 = neutrals[j];
-                    let lambda = self
-                        .lambda
-                        .get(&pair_key(species[ni2].id, species[nj2].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let lambda = resolved_pair(
+                        &self.lambda,
+                        pair_key(species[ni2].id, species[nj2].id),
+                        temperature_k,
+                    );
                     if lambda != 0.0 {
                         g_excess += 2.0 * molalities[ni2] * molalities[nj2] * lambda;
                     }
                 }
             }
-            let self_lambda = self
-                .lambda
-                .get(&pair_key(species[ni].id, species[ni].id))
-                .copied()
-                .unwrap_or(0.0);
+            let self_lambda = resolved_pair(
+                &self.lambda,
+                pair_key(species[ni].id, species[ni].id),
+                temperature_k,
+            );
             if self_lambda != 0.0 {
                 g_excess += molalities[ni] * molalities[ni] * self_lambda;
             }
@@ -403,11 +494,11 @@ impl PitzerActivity {
                 let ci = cations[i];
                 let cj = cations[j];
                 for &ai in &anions {
-                    let value = self
-                        .psi
-                        .get(&triple_key(species[ci].id, species[cj].id, species[ai].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let value = resolved_triple(
+                        &self.psi,
+                        triple_key(species[ci].id, species[cj].id, species[ai].id),
+                        temperature_k,
+                    );
                     if value != 0.0 {
                         g_excess += molalities[ci] * molalities[cj] * molalities[ai] * value;
                     }
@@ -419,11 +510,11 @@ impl PitzerActivity {
                 let ai = anions[i];
                 let aj = anions[j];
                 for &ci in &cations {
-                    let value = self
-                        .psi
-                        .get(&triple_key(species[ai].id, species[aj].id, species[ci].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let value = resolved_triple(
+                        &self.psi,
+                        triple_key(species[ai].id, species[aj].id, species[ci].id),
+                        temperature_k,
+                    );
                     if value != 0.0 {
                         g_excess += molalities[ai] * molalities[aj] * molalities[ci] * value;
                     }
@@ -433,11 +524,11 @@ impl PitzerActivity {
         for &ni in &neutrals {
             for &ci in &cations {
                 for &ai in &anions {
-                    let value = self
-                        .zeta
-                        .get(&triple_key(species[ni].id, species[ci].id, species[ai].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let value = resolved_triple(
+                        &self.zeta,
+                        triple_key(species[ni].id, species[ci].id, species[ai].id),
+                        temperature_k,
+                    );
                     if value != 0.0 {
                         g_excess += 2.0 * molalities[ni] * molalities[ci] * molalities[ai] * value;
                     }
@@ -458,19 +549,19 @@ impl PitzerActivity {
                 if cj == ci {
                     continue;
                 }
-                let phi = self
-                    .theta
-                    .get(&pair_key(species[ci].id, species[cj].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                let phi = resolved_pair(
+                    &self.theta,
+                    pair_key(species[ci].id, species[cj].id),
+                    temperature_k,
+                );
                 let mut psi_sum = 0.0;
                 for &ai in &anions {
                     psi_sum += molalities[ai]
-                        * self
-                            .psi
-                            .get(&triple_key(species[ci].id, species[cj].id, species[ai].id))
-                            .copied()
-                            .unwrap_or(0.0);
+                        * resolved_triple(
+                            &self.psi,
+                            triple_key(species[ci].id, species[cj].id, species[ai].id),
+                            temperature_k,
+                        );
                 }
                 value += molalities[cj] * (2.0 * phi + psi_sum);
             }
@@ -478,11 +569,11 @@ impl PitzerActivity {
                 for j in (i + 1)..anions.len() {
                     let ai = anions[i];
                     let aj = anions[j];
-                    let psi = self
-                        .psi
-                        .get(&triple_key(species[ci].id, species[ai].id, species[aj].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let psi = resolved_triple(
+                        &self.psi,
+                        triple_key(species[ci].id, species[ai].id, species[aj].id),
+                        temperature_k,
+                    );
                     value += molalities[ai] * molalities[aj] * psi;
                 }
             }
@@ -498,19 +589,19 @@ impl PitzerActivity {
             for &ni in &neutrals {
                 value += 2.0
                     * molalities[ni]
-                    * self
-                        .lambda
-                        .get(&pair_key(species[ni].id, species[ci].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    * resolved_pair(
+                        &self.lambda,
+                        pair_key(species[ni].id, species[ci].id),
+                        temperature_k,
+                    );
                 for &ai in &anions {
                     value += molalities[ni]
                         * molalities[ai]
-                        * self
-                            .zeta
-                            .get(&triple_key(species[ni].id, species[ci].id, species[ai].id))
-                            .copied()
-                            .unwrap_or(0.0);
+                        * resolved_triple(
+                            &self.zeta,
+                            triple_key(species[ni].id, species[ci].id, species[ai].id),
+                            temperature_k,
+                        );
                 }
             }
             ln_gammas[ci] = value;
@@ -528,19 +619,19 @@ impl PitzerActivity {
                 if aj == ai {
                     continue;
                 }
-                let phi = self
-                    .theta
-                    .get(&pair_key(species[ai].id, species[aj].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                let phi = resolved_pair(
+                    &self.theta,
+                    pair_key(species[ai].id, species[aj].id),
+                    temperature_k,
+                );
                 let mut psi_sum = 0.0;
                 for &ci in &cations {
                     psi_sum += molalities[ci]
-                        * self
-                            .psi
-                            .get(&triple_key(species[ai].id, species[aj].id, species[ci].id))
-                            .copied()
-                            .unwrap_or(0.0);
+                        * resolved_triple(
+                            &self.psi,
+                            triple_key(species[ai].id, species[aj].id, species[ci].id),
+                            temperature_k,
+                        );
                 }
                 value += molalities[aj] * (2.0 * phi + psi_sum);
             }
@@ -548,11 +639,11 @@ impl PitzerActivity {
                 for j in (i + 1)..cations.len() {
                     let ci = cations[i];
                     let cj = cations[j];
-                    let psi = self
-                        .psi
-                        .get(&triple_key(species[ci].id, species[cj].id, species[ai].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    let psi = resolved_triple(
+                        &self.psi,
+                        triple_key(species[ci].id, species[cj].id, species[ai].id),
+                        temperature_k,
+                    );
                     value += molalities[ci] * molalities[cj] * psi;
                 }
             }
@@ -568,19 +659,19 @@ impl PitzerActivity {
             for &ni in &neutrals {
                 value += 2.0
                     * molalities[ni]
-                    * self
-                        .lambda
-                        .get(&pair_key(species[ni].id, species[ai].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    * resolved_pair(
+                        &self.lambda,
+                        pair_key(species[ni].id, species[ai].id),
+                        temperature_k,
+                    );
                 for &ci in &cations {
                     value += molalities[ni]
                         * molalities[ci]
-                        * self
-                            .zeta
-                            .get(&triple_key(species[ni].id, species[ci].id, species[ai].id))
-                            .copied()
-                            .unwrap_or(0.0);
+                        * resolved_triple(
+                            &self.zeta,
+                            triple_key(species[ni].id, species[ci].id, species[ai].id),
+                            temperature_k,
+                        );
                 }
             }
             ln_gammas[ai] = value;
@@ -591,29 +682,29 @@ impl PitzerActivity {
             for &ci in &cations {
                 value += 2.0
                     * molalities[ci]
-                    * self
-                        .lambda
-                        .get(&pair_key(species[ni].id, species[ci].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    * resolved_pair(
+                        &self.lambda,
+                        pair_key(species[ni].id, species[ci].id),
+                        temperature_k,
+                    );
                 for &ai in &anions {
                     value += molalities[ci]
                         * molalities[ai]
-                        * self
-                            .zeta
-                            .get(&triple_key(species[ni].id, species[ci].id, species[ai].id))
-                            .copied()
-                            .unwrap_or(0.0);
+                        * resolved_triple(
+                            &self.zeta,
+                            triple_key(species[ni].id, species[ci].id, species[ai].id),
+                            temperature_k,
+                        );
                 }
             }
             for &ai in &anions {
                 value += 2.0
                     * molalities[ai]
-                    * self
-                        .lambda
-                        .get(&pair_key(species[ni].id, species[ai].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    * resolved_pair(
+                        &self.lambda,
+                        pair_key(species[ni].id, species[ai].id),
+                        temperature_k,
+                    );
             }
             for &nj in &neutrals {
                 if nj == ni {
@@ -621,19 +712,19 @@ impl PitzerActivity {
                 }
                 value += 2.0
                     * molalities[nj]
-                    * self
-                        .lambda
-                        .get(&pair_key(species[ni].id, species[nj].id))
-                        .copied()
-                        .unwrap_or(0.0);
+                    * resolved_pair(
+                        &self.lambda,
+                        pair_key(species[ni].id, species[nj].id),
+                        temperature_k,
+                    );
             }
             value += 2.0
                 * molalities[ni]
-                * self
-                    .lambda
-                    .get(&pair_key(species[ni].id, species[ni].id))
-                    .copied()
-                    .unwrap_or(0.0);
+                * resolved_pair(
+                    &self.lambda,
+                    pair_key(species[ni].id, species[ni].id),
+                    temperature_k,
+                );
             ln_gammas[ni] = value;
         }
         (ln_gammas, g_excess, ionic_strength)
@@ -700,7 +791,9 @@ impl ActivityModel for PitzerActivity {
                 return Err(ActivityError::InvalidIonicStrength(*molality));
             }
         }
-        let (ln_gammas, g_excess, ionic_strength) = self.compute(species, molalities);
+        let a_phi = self.a_phi_at(temperature_k)?;
+        let (ln_gammas, g_excess, ionic_strength) =
+            self.compute(temperature_k, a_phi, species, molalities);
         let mw = 0.018_015_28_f64;
         let total: f64 = molalities.iter().sum();
         let mut ln_aw = if ionic_strength == 0.0 {
@@ -727,8 +820,9 @@ impl ActivityModel for PitzerActivity {
             minus[column] = (m - h).max(0.0);
             let denominator = plus[column] - minus[column];
             if denominator > 0.0 {
-                let (plus_gammas, plus_g, _) = self.compute(species, &plus);
-                let (minus_gammas, minus_g, _) = self.compute(species, &minus);
+                let (plus_gammas, plus_g, _) = self.compute(temperature_k, a_phi, species, &plus);
+                let (minus_gammas, minus_g, _) =
+                    self.compute(temperature_k, a_phi, species, &minus);
                 for row in 0..count {
                     derivatives[row][column] = (plus_gammas[row] - minus_gammas[row]) / denominator;
                 }
@@ -766,39 +860,8 @@ mod tests {
     use super::*;
     use crate::equilibrium::ActivityModel;
 
-    #[test]
-    fn pitzer_nacl_one_molal_matches_reference_activity_coefficient() {
-        let mut charges = BTreeMap::new();
-        charges.insert("Na+".to_owned(), 1);
-        charges.insert("Cl-".to_owned(), -1);
-        let interactions = vec![
-            PitzerInteraction {
-                kind: "b0".to_owned(),
-                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
-                value: 0.0765,
-            },
-            PitzerInteraction {
-                kind: "b1".to_owned(),
-                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
-                value: 0.2664,
-            },
-            PitzerInteraction {
-                kind: "c0".to_owned(),
-                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
-                value: 0.00127,
-            },
-        ];
-        let model = PitzerActivity::new(
-            0.3915,
-            1.2,
-            &interactions,
-            &charges,
-            None,
-            AccuracyLabel::Estimated,
-            (298.15, 298.15),
-        )
-        .unwrap();
-        let species = vec![
+    fn nacl_species() -> Vec<ActivitySpeciesInput<'static>> {
+        vec![
             ActivitySpeciesInput {
                 id: "Na+",
                 charge: 1,
@@ -807,7 +870,46 @@ mod tests {
                 id: "Cl-",
                 charge: -1,
             },
+        ]
+    }
+
+    fn nacl_charges() -> BTreeMap<String, i32> {
+        let mut charges = BTreeMap::new();
+        charges.insert("Na+".to_owned(), 1);
+        charges.insert("Cl-".to_owned(), -1);
+        charges
+    }
+
+    #[test]
+    fn pitzer_nacl_one_molal_matches_reference_activity_coefficient() {
+        let charges = nacl_charges();
+        let interactions = vec![
+            PitzerInteraction {
+                kind: "b0".to_owned(),
+                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
+                coefficients: vec![0.0765],
+            },
+            PitzerInteraction {
+                kind: "b1".to_owned(),
+                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
+                coefficients: vec![0.2664],
+            },
+            PitzerInteraction {
+                kind: "c0".to_owned(),
+                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
+                coefficients: vec![0.00127],
+            },
         ];
+        let model = PitzerActivity::new(
+            1.2,
+            &interactions,
+            &charges,
+            None,
+            AccuracyLabel::Estimated,
+            (298.15, 298.15),
+        )
+        .unwrap();
+        let species = nacl_species();
         let evaluation = model.evaluate(298.15, &species, &[1.0, 1.0]).unwrap();
         let gamma_plus = evaluation.ln_gammas[0].exp();
         let gamma_minus = evaluation.ln_gammas[1].exp();
@@ -817,5 +919,63 @@ mod tests {
         assert!(evaluation.d_ln_gamma_d_molality[0][0].is_finite());
         assert!(evaluation.ln_water_activity.unwrap() < 0.0);
         assert!(model.evaluate(303.15, &species, &[1.0, 1.0]).is_err());
+
+        // Single-value records cannot claim a wider declared range.
+        assert!(
+            PitzerActivity::new(
+                1.2,
+                &interactions,
+                &charges,
+                None,
+                AccuracyLabel::Estimated,
+                (273.15, 373.15),
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn pitzer_multi_coefficient_records_use_phreeqc_temperature_form() {
+        let charges = nacl_charges();
+        // Source coefficients from the approved pitzer.dat Cl-/Na+ records.
+        let interactions = vec![
+            PitzerInteraction {
+                kind: "b0".to_owned(),
+                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
+                coefficients: vec![7.534e-2, 9598.4, 35.48, -5.8731e-2, 1.798e-5, -5.0e5],
+            },
+            PitzerInteraction {
+                kind: "b1".to_owned(),
+                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
+                coefficients: vec![0.2769, 1.377e4, 46.8, -6.9512e-2, 2.0e-5, -7.4823e5],
+            },
+            PitzerInteraction {
+                kind: "c0".to_owned(),
+                components: vec!["Na+".to_owned(), "Cl-".to_owned()],
+                coefficients: vec![1.48e-3, -120.5, -0.2081, 0.0, 1.166e-7, 11121.0],
+            },
+        ];
+        let model = PitzerActivity::new(
+            1.2,
+            &interactions,
+            &charges,
+            None,
+            AccuracyLabel::Unknown,
+            (273.15, 373.15),
+        )
+        .unwrap();
+        let species = nacl_species();
+        let cold = model.evaluate(273.15, &species, &[1.0, 1.0]).unwrap();
+        let reference = model.evaluate(298.15, &species, &[1.0, 1.0]).unwrap();
+        let hot = model.evaluate(323.15, &species, &[1.0, 1.0]).unwrap();
+        assert!(cold.ln_gammas[0].is_finite());
+        assert!(reference.ln_gammas[0].is_finite());
+        assert!(hot.ln_gammas[0].is_finite());
+        assert!((cold.ln_gammas[0] - reference.ln_gammas[0]).abs() > 1.0e-6);
+        assert!((hot.ln_gammas[0] - reference.ln_gammas[0]).abs() > 1.0e-6);
+        assert!(model.evaluate(373.16, &species, &[1.0, 1.0]).is_err());
+        let a_phi_25 = model.a_phi_at(298.15).unwrap();
+        let a_phi_50 = model.a_phi_at(323.15).unwrap();
+        assert!(a_phi_50 > a_phi_25);
     }
 }

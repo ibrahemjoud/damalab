@@ -277,7 +277,7 @@ impl BenchSnapshot {
     fn assumptions_text(&self) -> String {
         let temperature = self.solution.temperature_k;
         let extrapolation = if (temperature - BENCH_TEMPERATURE_K).abs() > 1.0e-6 {
-            " Temperature differs from the 298.15 K validated calibration point; shifted-temperature equilibrium is an estimated extrapolation using the model's declared temperature expressions/ranges and fixed Davies parameters where noted; see the pack/model notes."
+            " Temperature differs from the 298.15 K validated reference; equilibrium uses the model's declared temperature expressions/ranges and IAPWS-derived activity parameters where applicable; source logK records without enthalpy held constant in T are an estimated approximation (see pack/model notes)."
         } else {
             ""
         };
@@ -476,8 +476,7 @@ fn requested_temperature_k(request: &BenchRequest) -> Result<f64, String> {
     Ok(request.heater_setpoint_k)
 }
 
-fn validate_heater(request: &BenchRequest, prepared: &PreparedEquilibrium) -> Result<f64, String> {
-    let temperature_k = requested_temperature_k(request)?;
+fn model_temperature_range(prepared: &PreparedEquilibrium) -> (f64, f64) {
     let (mut lower, mut upper) = prepared.activity.valid_temperature_range();
     for reaction in &prepared.model.reactions {
         lower = lower.max(reaction.temperature_range.0);
@@ -491,17 +490,23 @@ fn validate_heater(request: &BenchRequest, prepared: &PreparedEquilibrium) -> Re
         lower = lower.max(gas.temperature_range.0);
         upper = upper.min(gas.temperature_range.1);
     }
+    (lower, upper)
+}
+
+fn validate_heater(request: &BenchRequest, prepared: &PreparedEquilibrium) -> Result<f64, String> {
+    let temperature_k = requested_temperature_k(request)?;
+    let (lower, upper) = model_temperature_range(prepared);
     if temperature_k < lower - 1.0e-9 || temperature_k > upper + 1.0e-9 || lower > upper {
         let narrow = (upper - lower) < 0.1
             && lower <= BENCH_TEMPERATURE_K + 1.0e-9
             && upper >= BENCH_TEMPERATURE_K - 1.0e-9;
         return Err(format!(
-            "Temperature {temperature_k:.2} K ({:.2} °C) is outside the active model's valid range [{lower:.2}, {upper:.2}] K.{} Use the heater within the supported range or load a model with a declared temperature extrapolation.",
+            "Temperature {temperature_k:.2} K ({:.2} °C) is outside the active model's declared valid range [{lower:.2}, {upper:.2}] K.{} Use the heater within the declared model range or load a different model.",
             temperature_k - 273.15,
             if narrow {
-                " Curated legacy data are valid at 298.15 K (25 °C) only."
+                " Curated legacy data and single-value Pitzer parameters are valid at 298.15 K (25 °C) only."
             } else {
-                " Pitzer parameters and some models are restricted to 298.15 K; automatically assembled Davies models declare an estimated 273.15–373.15 K range."
+                " The declared range may be narrower than 273.15–373.15 K; automatic Davies models declare 0–100 °C using IAPWS-derived A(T)."
             }
         ));
     }
@@ -1230,6 +1235,10 @@ impl BenchState {
                     .collect()
             })
             .unwrap_or_default();
+        let declared_range_c = self.prepared.as_ref().map(|prepared| {
+            let (lower, upper) = model_temperature_range(prepared);
+            (lower - 273.15, upper - 273.15)
+        });
         egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label("Vessel:");
@@ -1266,25 +1275,37 @@ impl BenchState {
             });
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut self.heater_on, "Heater");
-                let mut setpoint = self
-                    .heater_setpoint_c_text
-                    .trim()
-                    .parse::<f32>()
-                    .unwrap_or(25.0);
-                let slider = ui.add_enabled(
-                    self.heater_on,
-                    egui::Slider::new(&mut setpoint, 0.0..=100.0)
-                        .text("setpoint °C")
-                        .fixed_decimals(1),
-                );
-                if slider.changed() {
-                    self.heater_setpoint_c_text = format!("{setpoint:.1}");
+                let (min_c, max_c) = declared_range_c.unwrap_or((25.0, 25.0));
+                let has_heating_range = max_c - min_c > 0.01;
+                if has_heating_range {
+                    let mut setpoint = self
+                        .heater_setpoint_c_text
+                        .trim()
+                        .parse::<f32>()
+                        .unwrap_or(25.0)
+                        .clamp(min_c as f32, max_c as f32);
+                    let slider = ui.add_enabled(
+                        self.heater_on,
+                        egui::Slider::new(&mut setpoint, min_c as f32..=max_c as f32)
+                            .text("setpoint °C")
+                            .fixed_decimals(1),
+                    );
+                    if slider.changed() {
+                        self.heater_setpoint_c_text = format!("{setpoint:.1}");
+                    }
+                    ui.label("or type:");
+                    ui.add(
+                        TextEdit::singleline(&mut self.heater_setpoint_c_text).desired_width(56.0),
+                    );
+                    ui.label("°C");
+                } else {
+                    if self.heater_on {
+                        self.heater_setpoint_c_text = format!("{min_c:.1}");
+                    }
+                    ui.label(format!(
+                        "Declared model range: {min_c:.1} °C only — heating not available"
+                    ));
                 }
-                ui.label("or type:");
-                ui.add(
-                    TextEdit::singleline(&mut self.heater_setpoint_c_text).desired_width(56.0),
-                );
-                ui.label("°C");
                 ui.separator();
                 ui.label("Thermal mode:");
                 for mode in [BenchHeatMode::Isothermal, BenchHeatMode::Adiabatic] {
@@ -1296,22 +1317,47 @@ impl BenchState {
                     }
                 }
             });
+            if let Some((min_c, max_c)) = declared_range_c {
+                if max_c - min_c > 0.01 {
+                    wrapped_small(
+                        ui,
+                        &format!(
+                            "Declared model range: {min_c:.1}–{max_c:.1} °C. Heater setpoint is the equilibrium temperature when enabled and is strictly limited to this declared range."
+                        ),
+                    );
+                } else {
+                    wrapped_small(
+                        ui,
+                        &format!(
+                            "Declared model range: {min_c:.1} °C only (single-value Pitzer parameters or curated 298.15 K source data); heating outside this range is not available."
+                        ),
+                    );
+                }
+            }
             if self.heater_on {
                 let temp = self
                     .heater_setpoint_c_text
                     .trim()
                     .parse::<f64>()
                     .unwrap_or(25.0);
-                if (temp - 25.0).abs() > 1.0e-6 {
+                let (min_c, max_c) = declared_range_c.unwrap_or((25.0, 25.0));
+                if temp < min_c - 0.05 || temp > max_c + 0.05 {
                     wrapped_colored(
                         ui,
                         Color32::from_rgb(220, 150, 40),
-                        "Heating above/below 25 °C: automatically assembled Davies models declare 0–100 °C as estimated extrapolation (Davies A fixed; source logK/delta_h used where available). Legacy curated packs and Pitzer models are 25 °C-only and return an explicit range error.",
+                        &format!(
+                            "Heater setpoint {temp:.1} °C is outside the declared model range [{min_c:.1}, {max_c:.1}] °C; runs return an explicit range error."
+                        ),
+                    );
+                } else if (temp - 25.0).abs() > 1.0e-6 {
+                    wrapped_small(
+                        ui,
+                        "Heating re-solves equilibrium at the setpoint within the declared model range. Automatic Davies models use IAPWS-derived A(T); source logK expressions/van't Hoff where available are used, and missing-enthalpy logK held constant in T is an estimated approximation. Adiabatic mode adds a reaction-heat temperature estimate only.",
                     );
                 }
                 wrapped_small(
                     ui,
-                    "Heater setpoint is the equilibrium temperature when enabled. Adiabatic mode adds a reaction-heat temperature estimate; it does not re-equilibrate at the shifted temperature.",
+                    "Adiabatic mode adds a reaction-heat temperature estimate; it does not re-equilibrate at the shifted temperature.",
                 );
             } else {
                 wrapped_small(
@@ -2417,7 +2463,7 @@ mod tests {
         assert!(
             hot_snapshot
                 .assumptions_text()
-                .contains("estimated extrapolation")
+                .contains("IAPWS-derived activity parameters")
         );
         assert!(hot_snapshot.assumptions_text().contains("1200 rpm"));
 

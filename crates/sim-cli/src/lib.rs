@@ -16,7 +16,7 @@ use sim_data::{
 
 pub use decay_scenario::{
     DecayRun, DecayScenario, InitialNuclide, ScenarioTime, TimeResult, format_decay_report,
-    parse_scenario_json, parse_scenario_toml, run_decay_scenario,
+    format_iaea_decay_audit_report, parse_scenario_json, parse_scenario_toml, run_decay_scenario,
 };
 pub use equilibrium_scenario::{
     EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, HeatModeScenario,

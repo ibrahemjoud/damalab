@@ -533,14 +533,11 @@ impl DecayNetwork {
             let ratio_f64 = lambdas[local_j] / lambda_max;
             let ratio = QD::from_f64(ratio_f64);
             let branch_sum: f64 = nuclide.branches.iter().map(|branch| branch.fraction).sum();
-            let normalization = if branch_sum > 1.0 {
-                1.0 / branch_sum
-            } else {
-                1.0
-            };
             let mut sink_fraction = 0.0_f64;
             for branch in &nuclide.branches {
-                let fraction = branch.fraction * normalization;
+                // Branch fractions are used exactly as validated by
+                // `DecayNetwork::new`; no hidden renormalization is applied.
+                let fraction = branch.fraction;
                 if let Some(daughter) = branch.daughter {
                     let global_d =
                         *self

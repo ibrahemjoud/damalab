@@ -17,7 +17,7 @@ use crate::schema::{
     GasEquilibriumModel, GasThermoIntervalRecord, Log10KModelRecord, ModelSelectionRecord, Origin,
     PackMetadata, Phase, PitzerModelRecord, PitzerParameterRecord, REFERENCE_PRESSURE_PA,
     REFERENCE_TEMPERATURE_K, ReactionRecord, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
-    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty,
+    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterPropertyModelRecord,
 };
 use crate::validate::validate_pack;
 
@@ -81,7 +81,7 @@ fn generated_assumption_source() -> Source {
         licence: "GPL-3.0-or-later".to_owned(),
         accessed: "2026-12-29".to_owned(),
         origin: Origin::Generated,
-        reference: "DamaLab automatic model builder: Davies A = 0.509 at 25 C and warning threshold 0.5 mol/kg (project specification); Pitzer A_phi derived as A*ln(10)/3 from that A value, universal Pitzer b = 1.2, parameters from the approved pitzer.dat catalog; active only at 298.15 K.".to_owned(),
+        reference: "DamaLab automatic model builder: Davies ionic-strength warning threshold 0.5 mol/kg (project specification); IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static dielectric constant for source-derived Debye-Huckel A(T) and Pitzer A_phi(T); universal Pitzer b = 1.2; Pitzer interaction parameters from the approved pitzer.dat catalog.".to_owned(),
         attribution: "DamaLab automatic model-builder assumption parameters.".to_owned(),
         upstream_version: None,
         dataset_id: None,
@@ -94,24 +94,6 @@ fn generated_assumption_source() -> Source {
 
 const ESTIMATED_TEMP_MIN_K: f64 = 273.15;
 const ESTIMATED_TEMP_MAX_K: f64 = 373.15;
-
-fn dimensionless_value_range(
-    value: f64,
-    source: &str,
-    note: &str,
-    min_k: f64,
-    max_k: f64,
-) -> EquilibriumValue {
-    EquilibriumValue {
-        value,
-        unit: crate::units::Unit::Dimensionless,
-        uncertainty: Uncertainty::NotStated,
-        temperature_range: TemperatureRange::Valid { min_k, max_k },
-        source: source.to_owned(),
-        accuracy: AccuracyLabel::Estimated,
-        note: Some(note.to_owned()),
-    }
-}
 
 fn widen_aqueous_log_k(
     log_k: &mut EquilibriumLogKRecord,
@@ -593,7 +575,23 @@ fn build_aqueous_model(
         .activity_model_override
         .clone()
         .unwrap_or(default_activity);
-    let allow_estimated_temperature = activity_choice == "davies";
+    let active_pitzer_parameters: Vec<PitzerParameterRecord> = catalog
+        .pitzer_parameters
+        .iter()
+        .filter(|parameter| {
+            parameter
+                .components
+                .iter()
+                .all(|component| active_ids.contains(component))
+        })
+        .cloned()
+        .collect();
+    let pitzer_all_temperature_dependent = !active_pitzer_parameters.is_empty()
+        && active_pitzer_parameters
+            .iter()
+            .all(|parameter| parameter.values.len() >= 2);
+    let allow_estimated_temperature = activity_choice == "davies"
+        || (activity_choice == "pitzer" && pitzer_all_temperature_dependent);
     let mut constant_without_enthalpy = 0usize;
     let mut final_reactions: Vec<(EquilibriumLogKRecord, ReactionRecord)> = Vec::new();
     for (index, (_, terms, log_k, record)) in derived_reactions.into_iter().enumerate() {
@@ -620,13 +618,12 @@ fn build_aqueous_model(
     let assumption_source = generated_assumption_source();
     let activity_model = match activity_choice.as_str() {
         "davies" => ActivityModelRecord::Davies {
-            debye_huckel_a: dimensionless_value_range(
-                0.509,
-                &assumption_source.id,
-                "Project-specification Davies A at 25 C; held constant over 273.15-373.15 K as an estimated extrapolation because no source temperature dependence is available.",
-                ESTIMATED_TEMP_MIN_K,
-                ESTIMATED_TEMP_MAX_K,
-            ),
+            water_properties: WaterPropertyModelRecord::Iapws,
+            temperature_range: TemperatureRange::Valid {
+                min_k: ESTIMATED_TEMP_MIN_K,
+                max_k: ESTIMATED_TEMP_MAX_K,
+            },
+            accuracy: AccuracyLabel::Calculated,
             ionic_strength_warning_threshold: EquilibriumValue {
                 value: 0.5,
                 unit: crate::units::Unit::MolPerKilogram,
@@ -638,36 +635,43 @@ fn build_aqueous_model(
                 accuracy: AccuracyLabel::Estimated,
                 note: Some("Warn above 0.5 mol/kg ionic strength.".to_owned()),
             },
-            note: Some("Davies approximate activity model; A fixed at 0.509 for estimated 273.15-373.15 K extrapolation; 298.15 K is the validated reference.".to_owned()),
+            note: Some("Davies approximate activity model with source-derived A(T) from IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static dielectric constant; declared range 273.15-373.15 K; 298.15 K is the reference point.".to_owned()),
         },
         "pitzer" => {
-            let a_phi = 0.509 * std::f64::consts::LN_10 / 3.0;
-            let parameters: Vec<PitzerParameterRecord> = catalog
-                .pitzer_parameters
-                .iter()
-                .filter(|parameter| {
-                    parameter
-                        .components
-                        .iter()
-                        .all(|component| active_ids.contains(component))
-                })
-                .cloned()
-                .collect();
+            let mut pitzer_accuracy = AccuracyLabel::Calculated;
+            pitzer_accuracy = pitzer_accuracy.weakest(AccuracyLabel::Estimated);
+            for parameter in &active_pitzer_parameters {
+                pitzer_accuracy = pitzer_accuracy.weakest(parameter.accuracy);
+            }
+            let pitzer_range = if pitzer_all_temperature_dependent {
+                TemperatureRange::Valid {
+                    min_k: ESTIMATED_TEMP_MIN_K,
+                    max_k: ESTIMATED_TEMP_MAX_K,
+                }
+            } else {
+                TemperatureRange::Valid {
+                    min_k: REFERENCE_TEMPERATURE_K,
+                    max_k: REFERENCE_TEMPERATURE_K,
+                }
+            };
+            let note = if pitzer_all_temperature_dependent {
+                "Pitzer model with IAPWS-derived A_phi(T), universal b = 1.2, and multi-coefficient source Pitzer parameter records using the approved PHREEQC temperature form over the declared 273.15-373.15 K range; Etheta unsymmetric-mixing correction is not implemented."
+            } else {
+                "Pitzer model with IAPWS-derived A_phi(T) and source Pitzer parameters; one or more active single-value parameter records are valid at 298.15 K only, so the model is restricted to 298.15 K. Etheta unsymmetric-mixing correction is not implemented."
+            };
             ActivityModelRecord::Pitzer {
                 model: PitzerModelRecord {
-                    a_phi: dimensionless_value(
-                        a_phi,
-                        &assumption_source.id,
-                        "Derived as A_Davies*ln(10)/3 from the project-specification A = 0.509 at 25 C; 298.15 K only.",
-                    ),
+                    water_properties: WaterPropertyModelRecord::Iapws,
+                    temperature_range: pitzer_range,
+                    accuracy: pitzer_accuracy,
                     b: dimensionless_value(
                         1.2,
                         &assumption_source.id,
                         "Universal Pitzer b = 1.2 kg^1/2 mol^-1/2 parameter used by the Pitzer equations (Pitzer 1973/1991).",
                     ),
                     ionic_strength_warning_threshold: None,
-                    parameters,
-                    note: Some("Pitzer model using 298.15 K parameter values from the approved source; Etheta unsymmetric-mixing correction is not implemented and no temperature extrapolation is performed.".to_owned()),
+                    parameters: active_pitzer_parameters,
+                    note: Some(note.to_owned()),
                 },
             }
         }
@@ -867,16 +871,22 @@ fn build_aqueous_model(
             redox_couples: Vec::new(),
             solvent_heat_capacity: None,
             species_components: BTreeMap::new(),
-            standard_state_note: format!("Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases unit activity; ideal gas f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); {}.", if allow_estimated_temperature { "298.15 K is the validated reference; 273.15-373.15 K is an explicit estimated extrapolation (Davies A fixed, source logK expressions/delta_h used where available)" } else { "automatic Pitzer model valid at 298.15 K only" }),
+            standard_state_note: format!("Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases unit activity; ideal gas f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); {}.", if allow_estimated_temperature { "298.15 K is the validated reference; 273.15-373.15 K is allowed within the declared model ranges using source logK expressions/van't Hoff where available and IAPWS-derived water-property activity parameters; missing-enthalpy logK held constant is an estimated approximation" } else { "temperature restricted to 298.15 K (single-value Pitzer parameters are valid at 298.15 K only)" }),
             note: Some(format!(
                 "Auto-generated from catalog {}; omitted {} records. Source-faithful thermodynamic equilibrium; kinetics/timing remain Unknown.{}{}",
                 catalog.catalog.id,
                 omitted.len(),
                 if options.redox_policy == RedoxPolicy::FrozenRedox { " Redox reactions excluded by policy." } else if omitted.iter().any(|item| item.contains("falling back to frozen-redox")) { " Electron reference unavailable; fell back to frozen-redox filtering." } else { " Source-faithful redox via O2/H2O electron elimination; kinetics not implied." },
                 if allow_estimated_temperature {
-                    format!(" Temperature: 298.15 K validated reference; 273.15-373.15 K estimated extrapolation using source analytical/van't Hoff logK, with {constant_without_enthalpy} reaction(s) lacking source enthalpy held constant in T; Davies A fixed at 0.509.")
+                    format!(
+                        " Temperature: 298.15 K validated reference; 273.15-373.15 K allowed within declared model ranges. Activity model: {} with IAPWS water properties. LogK: source analytical/van't Hoff expressions used where available, with {constant_without_enthalpy} reaction(s) lacking source enthalpy held constant in T as an estimated approximation.",
+                        if activity_choice == "pitzer" { "Pitzer (all active interaction parameters have multi-coefficient source expressions; Etheta not implemented)" } else { "Davies (source-derived A(T))" }
+                    )
                 } else {
-                    " Temperature restricted to 298.15 K for Pitzer parameters.".to_owned()
+                    format!(
+                        " Temperature restricted to 298.15 K because {}.",
+                        if activity_choice == "pitzer" { "one or more active Pitzer parameter records are single-value (298.15 K only)" } else { "the activity model declares 298.15 K only" }
+                    )
                 }
             )),
         }),
@@ -898,9 +908,9 @@ fn build_aqueous_model(
                     format!("Omitted records: {}", omitted.join("; "))
                 },
                 if allow_estimated_temperature {
-                    " Heating: 273.15-373.15 K available as estimated extrapolation; 298.15 K validated reference."
+                    " Heating allowed only within the declared 273.15-373.15 K model range; 298.15 K is the validated reference."
                 } else {
-                    " Heating restricted to 298.15 K for Pitzer."
+                    " Heating restricted to the declared 298.15 K model range (single-value Pitzer parameters)."
                 }
             )),
         }),

@@ -5,7 +5,10 @@ use std::fmt::Write as _;
 
 use serde::{Deserialize, Serialize};
 use sim_core::decay::{DecayNetwork, DecayState, NuclideId};
-use sim_data::{DataPack, Dimension, IaeaGroundStateDataset, Unit, validate_pack};
+use sim_data::{
+    DataPack, Dimension, IaeaDecayAuditReport, IaeaDecayHeatEstimate, IaeaGroundStateDataset, Unit,
+    validate_pack,
+};
 
 /// Decay scenario file schema version.
 pub const DECAY_SCENARIO_SCHEMA_VERSION: u32 = 1;
@@ -49,6 +52,9 @@ pub struct TimeResult {
     pub time_seconds: f64,
     /// Solver state at this time.
     pub state: DecayState,
+    /// Q-based decay-heat estimate for this state (partial when unaccounted
+    /// activity is non-zero).
+    pub heat: IaeaDecayHeatEstimate,
 }
 
 /// Complete result of running a decay scenario.
@@ -141,9 +147,11 @@ pub fn run_decay_scenario(scenario: &DecayScenario, pack: &DataPack) -> Result<D
         let state = network
             .solve(&initial, seconds)
             .map_err(|error| format!("decay solve failed: {error}"))?;
+        let heat = dataset.decay_heat(&network, &state)?;
         times.push(TimeResult {
             time_seconds: seconds,
             state,
+            heat,
         });
     }
     Ok(DecayRun {
@@ -182,12 +190,15 @@ pub fn format_decay_report(
     );
     let _ = writeln!(
         out,
-        "assumptions: ground-state nuclides only; decay branch fractions computed from source branch_percent / sum(branch_percent) for each nuclide; unmodelled branches treated as sinks"
+        "assumptions: ground-state nuclides only (no metastable isomers/excited levels); source branch percentages <100% leave the remainder as an unmodelled sink; source sums >100% are normalized and warned; unmodelled branches treated as sinks"
     );
     let _ = writeln!(
         out,
-        "accuracy: unknown (input model records carry accuracy=unknown; source half-life/branching uncertainties are retained in the generated pack)"
+        "accuracy: half-life values with source operators LT/AP/GT/GE are labelled estimated; other IAEA input records carry accuracy=unknown and derived decay/heat results inherit unknown accuracy"
     );
+    if let Some(first) = run.times.first() {
+        let _ = writeln!(out, "decay_heat_method: {}", first.heat.assumptions);
+    }
     let _ = writeln!(out, "warnings:");
     if run.warnings.is_empty() {
         let _ = writeln!(out, "  none");
@@ -207,7 +218,10 @@ pub fn format_decay_report(
     }
     for result in &run.times {
         let _ = writeln!(out, "time_seconds: {:.6e}", result.time_seconds);
-        let _ = writeln!(out, "  nuclide         atoms          activity_Bq");
+        let _ = writeln!(
+            out,
+            "  nuclide         atoms          activity_Bq    decay_heat_W"
+        );
         let mut tracked_total = 0.0;
         for (&id, &atoms) in &result.state.atoms {
             let Some(nuclide) = run.network.nuclide(id) else {
@@ -215,18 +229,79 @@ pub fn format_decay_report(
             };
             let lambda = run.network.decay_constant(id).unwrap_or(0.0);
             let activity = lambda * atoms;
+            let heat_watts = result
+                .heat
+                .by_nuclide
+                .get(&id)
+                .map_or(0.0, |item| item.heat_watts);
             tracked_total += atoms;
             let _ = writeln!(
                 out,
-                "  {:<12}  {:>13.6e}  {:>13.6e}",
-                nuclide.name, atoms, activity
+                "  {:<12}  {:>13.6e}  {:>13.6e}  {:>13.6e}",
+                nuclide.name, atoms, activity, heat_watts
             );
         }
         let sink = result.state.sink_atoms();
         let _ = writeln!(out, "  tracked_total_atoms: {tracked_total:.6e}");
         let _ = writeln!(out, "  unmodelled_sink_atoms: {sink:.6e}");
+        let _ = writeln!(
+            out,
+            "  decay_heat_W: {:.6e} [Q-based estimate; accuracy {}; mapped_activity_bq {:.6e}; unaccounted_activity_bq {:.6e}; total_activity_bq {:.6e}]",
+            result.heat.total_heat_watts,
+            result.heat.accuracy.as_str(),
+            result.heat.mapped_activity_bq,
+            result.heat.unaccounted_activity_bq,
+            result.heat.total_activity_bq
+        );
     }
     let _ = scenario;
+    out
+}
+
+/// Format the exhaustive IAEA decay audit report, including every error.
+#[must_use]
+pub fn format_iaea_decay_audit_report(pack: &DataPack, report: &IaeaDecayAuditReport) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "DamaLab IAEA decay audit");
+    let _ = writeln!(out, "database_pack: {}", pack.pack.id);
+    if let Some(source) = pack.sources.first() {
+        let _ = writeln!(
+            out,
+            "source: {} | dataset_id={} | version={} | licence={}",
+            source.title,
+            source.dataset_id.as_deref().unwrap_or("?"),
+            source.version,
+            source.licence
+        );
+    }
+    let _ = writeln!(
+        out,
+        "method: every IAEA ground-state nuclide is built into its reachable decay network and solved at four fixed time spans with the same solver used by the CLI/UI"
+    );
+    let _ = writeln!(out, "time_spans: {}", report.time_spans.join(", "));
+    let _ = writeln!(out, "nuclides_total: {}", report.total_nuclides);
+    let _ = writeln!(out, "nuclides_passed: {}", report.passed_nuclides);
+    let _ = writeln!(out, "nuclides_failed: {}", report.failed_nuclides);
+    let _ = writeln!(out, "solve_attempts: {}", report.total_solves);
+    let _ = writeln!(out, "solve_failures: {}", report.failed_solves);
+    let _ = writeln!(
+        out,
+        "nuclides_with_warnings: {} | warning_entries: {}",
+        report.nuclides_with_warnings, report.warning_entries
+    );
+    let _ = writeln!(out, "errors ({}):", report.errors.len());
+    if report.errors.is_empty() {
+        let _ = writeln!(out, "  none");
+    } else {
+        for error in &report.errors {
+            let span = error.time_span.as_deref().unwrap_or("build");
+            let _ = writeln!(
+                out,
+                "  - {} | stage={} | span={} | {}",
+                error.nuclide, error.stage, span, error.error
+            );
+        }
+    }
     out
 }
 

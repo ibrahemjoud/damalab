@@ -1,5 +1,5 @@
 {
-  "schema_version": 10,
+  "schema_version": 11,
   "pack": {
     "id": "damalab-m3-aqueous-davies-25c",
     "name": "DamaLab M3 curated aqueous acid/base model (25 C)",
@@ -53,7 +53,7 @@
       "upstream_version": "m3-1",
       "dataset_id": null,
       "url": null,
-      "notes": "Used only for model-assumption parameters (Davies A and warning threshold); imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
+      "notes": "Used only for model-assumption parameters (ionic-strength warning threshold); Davies A(T) is derived from IAPWS water properties and imported PHREEQC and CHNOSZ data retain their own source, licence, and accuracy labels."
     }
   ],
   "elements": [],
@@ -248,21 +248,13 @@
     ],
     "activity_model": {
       "kind": "davies",
-      "debye_huckel_a": {
-        "value": 0.509,
-        "unit": "1",
-        "uncertainty": {
-          "kind": "not_stated"
-        },
-        "temperature_range": {
-          "kind": "valid",
-          "min_k": 298.15,
-          "max_k": 298.15
-        },
-        "source": "damalab-m3-model-assumptions",
-        "accuracy": "estimated",
-        "note": "Project-specification value `A about 0.509 at 25 C`; no owner-approved temperature-dependent A source, so only 298.15 K is enabled."
+      "water_properties": "iapws",
+      "temperature_range": {
+        "kind": "valid",
+        "min_k": 298.15,
+        "max_k": 298.15
       },
+      "accuracy": "calculated",
       "ionic_strength_warning_threshold": {
         "value": 0.5,
         "unit": "mol/kg",
@@ -277,7 +269,7 @@
         "accuracy": "estimated",
         "note": "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
       },
-      "note": "Davies model kept behind the ActivityModel trait; Pitzer is future work."
+      "note": "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); this curated M3 pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K."
     },
     "water_activity_model": "ideal_mole_fraction",
     "log_k_models": [
@@ -350,7 +342,7 @@
         "note": "Derived log10 K = -Delta G0/(R T ln 10) at 298.15 K from CHNOSZ organic_aq.csv: G(CH3COOH,aq) = -94760 cal/mol (line 63), G(CH3COO-,aq) = -88270 cal/mol (line 88), G(H+,aq) = 0 standard-state convention; Delta G0 = 6490 cal/mol; R = 8.314462618 J/(mol K), 1 cal = 4.184 J; result = -4.757203012440628. Original source values are unchanged in the imported CSV; only 298.15 K is validated in M3 and CHNOSZ states no per-record uncertainty."
       }
     ],
-    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because curated source records and Davies A lack a source-stated wider validity range.",
+    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pH = -log10(a_H+); T = 298.15 K only in M3 because the curated source logK records declare 298.15 K ranges; Davies A(T) itself is available from IAPWS water properties within its declared range.",
     "note": "Acetic acid/acetate thermodynamics come from CHNOSZ v2.3.0 OBIGT organic_aq.csv (Shock, 1995); the dissociation log10 K is derived explicitly from the source Gibbs energies. PHREEQC and CHNOSZ-derived records retain accuracy unknown because the upstream files supply no per-record accuracy labels."
   }
 }

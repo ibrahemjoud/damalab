@@ -18,7 +18,7 @@ Currently imported (owner-approved 2026-12-28, unmodified raw files):
   Imported files are read-only source records and must not be edited in place
   or mixed with generated data.
 
-Currently generated (schema v10, validated and derived from the imported files
+Currently generated (schema v11, validated and derived from the imported files
 with transformation records):
 
 - `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
@@ -32,10 +32,13 @@ with transformation records):
   autoprotolysis, HCl association, Na+ spectator), CHNOSZ v2.3.0
   `organic_aq.csv` records (acetic acid and acetate, with the dissociation
   logK explicitly derived from their Gibbs energies and Shock 1995
-  attribution), and a generated project-assumptions source for Davies A =
-  0.509 and the 0.5 mol/kg warning threshold at 25 °C. Its PHREEQC- and
-  CHNOSZ-derived records retain `accuracy = unknown` and source lines; the
-  model is valid at 298.15 K and 1 bar only. The GPL-3 CHNOSZ licence/notice
+  attribution), and a generated project-assumptions source for the 0.5 mol/kg
+  ionic-strength warning threshold. Davies A(T) is derived from IAPWS
+  SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static
+  dielectric constant (schema v11; A(298.15 K) = 0.509776). Its PHREEQC- and
+  CHNOSZ-derived records retain `accuracy = unknown` and source lines; this
+  curated model declares 298.15 K and 1 bar only through its curated logK/
+  phase/gas ranges. The GPL-3 CHNOSZ licence/notice
   and original raw files remain under `data/imported/chnosz-v2.3.0-obigt-organic-aq/`.
 - `data/generated/damalab-m4-agcl-davies-25c/pack.json` — curated M4
   precipitation-stage model selecting `wateq4f.dat` aqueous Ag/Na/Cl/NO3/OH
@@ -66,7 +69,7 @@ with transformation records):
 - `data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json` — combined M6
   full virtual lab model built reproducibly by `damalab-cli curate m6-lab` from
   the approved curated M3 aqueous, M4 AgCl, M4 CO2 gas/heat and M4 Fe/O2 redox
-  packs. Adds schema v10 `species_components` overrides mapping organic carbon
+  packs. Adds schema v11 `species_components` overrides mapping organic carbon
   in `CH3COOH`/`CH3COO-` to a separate `C_org` component so disabled carbon
   redox is respected while inorganic C(+4), CO2 gas, AgCl precipitation and
   Fe/O2 redox coexist; documents the canonical phreeqc.dat line 212 water
@@ -76,6 +79,14 @@ with transformation records):
   `KHCO3`) and `calcite`/`fluorite` phases selected from the same already
   approved `phreeqc.dat` source pack. No new third-party data was added.
 
+- Schema v11 activity records: generated Davies records reference
+  `water_properties = iapws` with an explicit `temperature_range` and
+  `accuracy`; generated Pitzer records reference the same IAPWS formulation,
+  declare their temperature range, and retain source parameter values A0..A5
+  (one coefficient = 298.15 K only; two to six = PHREEQC temperature
+  expression). Automatic Davies models declare 273.15-373.15 K; automatic
+  Pitzer models declare 273.15-373.15 K only when every active parameter has
+  multiple coefficients, otherwise 298.15 K only.
 - `data/generated/catalogs/` holds five schema-v1 per-source thermodynamic
   catalogs built mechanically by `damalab-cli catalog build` from the approved
   `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat`, NASA CEA `thermo.inp` and CHNOSZ

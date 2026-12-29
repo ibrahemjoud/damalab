@@ -970,7 +970,7 @@
           "minimum": 0
         },
         "values": {
-          "description": "Source parameter coefficients (temperature-dependence coefficients as\nsupplied; only the 298.15 K value is currently validated for use).",
+          "description": "Source parameter coefficients A0..A5. One coefficient means the\nparameter is valid at 298.15 K only; two to six coefficients use the\nPHREEQC temperature expression\n`P(T) = A0 + A1(1/T - 1/Tr) + A2 ln(T/Tr) + A3(T - Tr) + A4(T^2 - Tr^2) + A5(1/T^2 - 1/Tr^2)`\nwith `Tr = 298.15 K`.",
           "type": "array",
           "items": {
             "type": "number",

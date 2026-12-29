@@ -13,7 +13,7 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
-offline import verification), source-model dataset conversion (schema v10),
+offline import verification), source-model dataset conversion (schema v11),
 **M2** (decay engine and CLI), **M3** (aqueous acid/base equilibrium engine,
 curated data, CLI, and GUI tab), **M4** (precipitation, fixed-volume gases,
 Fe/O2 redox with disabled slow-couple metadata, and reaction heat/heat-loss
@@ -24,7 +24,7 @@ effects, probes, panels, accuracy inspector, guided experiments, periodic
 table/isotopes and menu views), and the **universal chemistry layer**
 (per-source full PHREEQC/NASA CEA/CHNOSZ catalogs, automatic element-driven
 model assembly, Pitzer activity model, ideal-gas/pure-condensed equilibrium,
-coverage reports and tiered molecule pipeline; schema v10). The owner-approved USGS PHREEQC
+coverage reports and tiered molecule pipeline; schema v11). The owner-approved USGS PHREEQC
 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
 (extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
 stored unmodified under `data/imported/` with completed, owner-approved import
@@ -86,6 +86,7 @@ cargo run -p sim-cli -- convert nasa-thermo data/imported/nasa-cea-v3.3.4/import
 cargo run -p sim-cli -- convert nasa-transport data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 trans.inp data/generated/nasa-cea-v3.3.4-trans-inp/pack.json
 cargo run -p sim-cli -- convert iaea-ground-states data/imported/iaea-livechart-ground-states-2023-10-18/import-record.toml data/imported/iaea-livechart-ground-states-2023-10-18 ground_states.csv data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
 cargo run -p sim-cli -- decay scenario.toml --database data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
+cargo run --release -p sim-cli -- decay-audit --database data/generated/iaea-livechart-ground-states-2023-10-18/pack.json
 cargo run -p sim-cli -- curate equilibrium-m3 data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/imported/chnosz-v2.3.0-obigt-organic-aq/import-record.toml data/imported/chnosz-v2.3.0-obigt-organic-aq data/generated/damalab-m3-aqueous-davies-25c/pack.json
 cargo run -p sim-cli -- curate m4-agcl data/generated/usgs-phreeqc-3.8.6-17100-wateq4f-dat/pack.json data/generated/damalab-m4-agcl-davies-25c/pack.json
 cargo run -p sim-cli -- curate m4-co2-gas data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json data/generated/damalab-m4-co2-gas-davies-25c/pack.json
@@ -178,7 +179,7 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v10):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v11):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
@@ -202,9 +203,20 @@ local Android debug keystore; no release keystore is committed.
   runs `<scenario.toml|json>` files with `damalab-cli decay` (atom inventories,
   activities, conservation/sink accounting, warnings, and source/model
   metadata). Real-data checks pass for Co-60 half-life and the U-238 chain
-  (including SF branches treated as reported sinks). Ground-state data only:
-  isomers/excited levels are not in this IAEA endpoint and decay heat is not
-  yet implemented.
+  (including SF branches treated as reported sinks). Source branch sums above
+  100% are explicitly warned and normalized for the stochastic solver (source
+  values remain unchanged in the pack); sums below 100% route the unlisted
+  remainder to the explicit sink. Half-life values carrying source operators
+  `LT`, `AP`, `GT` or `GE` are labelled **estimated** in the CLI/UI/report;
+  other IAEA records remain `accuracy = unknown`. Every chain carries an
+  explicit ground-state/isomer caveat (for example Cs-137 and U-238 chains
+  pass through omitted metastable isomers). A Q-value-based decay-heat
+  estimate (per-nuclide and total watts, with mapped/unaccounted activity) is
+  reported with explicit assumptions and unknown source accuracy; neutrino/
+  gamma escape, isomer cascades and modes without source Q mappings are not
+  modelled. `damalab-cli decay-audit` runs every IAEA ground-state nuclide
+  through the solver at four fixed spans (1 s, 1 hour, 1 day, 1 year) and
+  reports every build/solve error; see [`docs/m2-decay-audit.md`](docs/m2-decay-audit.md).
 - **M3 (equilibrium):**
   - `sim-core::equilibrium` solves constrained aqueous Gibbs-energy
     minimisation as KKT element/charge balances plus mass-action equations,
@@ -212,9 +224,10 @@ local Android debug keystore; no release keystore is committed.
     self-consistent activity coefficients. It reports pH from `a_H+`, ionic
     strength, water activity, species activities/molalities, residuals,
     convergence, warnings, and propagated accuracy. `sim-core::activity`
-    defines an `ActivityModel` trait with a data-parameterised Davies
-    implementation (no hardcoded `A`; warning above 0.5 mol/kg; no invented
-    temperature dependence).
+    defines an `ActivityModel` trait; `sim-core::water` implements the IAPWS
+    SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static
+    dielectric constant used to derive Debye-Huckel `A(T)` and Pitzer
+    `A_phi(T)` (no fitted temperature polynomial; warning above 0.5 mol/kg).
   - `data/generated/damalab-m3-aqueous-davies-25c/pack.json` is reproducibly
     curated with `damalab-cli curate equilibrium-m3` from specific
     `phreeqc.dat` records (water autoprotolysis line 212; HCl association line
@@ -225,9 +238,11 @@ local Android debug keystore; no release keystore is committed.
     from the CHNOSZ Gibbs energies with `G(H+,aq)=0` convention and documented
     in the pack/provenance; original source values and files are retained. The
     pack stores source lines, hashes, provenance, and honest
-    `accuracy = unknown`; the `A = 0.509` and `0.5 mol/kg` warning threshold
-    are labelled project-specification assumptions. Temperature is restricted
-    to 298.15 K and pressure to 1 bar.
+    `accuracy = unknown`; the `0.5 mol/kg` warning threshold is a
+    project-specification assumption and Davies `A(T)` is derived from IAPWS
+    water properties (A = 0.509776 at 298.15 K; accuracy calculated). This
+    curated M3 pack is restricted to its declared 298.15 K range and 1 bar by
+    its curated logK/source records.
   - `damalab-cli equilibrium scenario.toml --database <pack>` runs scenarios;
     the report prints data sources/licences, method, assumptions, accuracy,
     convergence and conservation residuals, pH, species table, and warnings.
@@ -358,13 +373,19 @@ local Android debug keystore; no release keystore is committed.
     heat capacities not included) and constant reaction enthalpy; adiabatic/
     lossy estimates do not re-solve equilibrium at shifted temperature;
     upstream PHREEQC/NASA/CHNOSZ records carry `accuracy = unknown`.
+- **Temperature-dependent activity (schema v11):** see
+  [`docs/activity-temperature-review.md`](docs/activity-temperature-review.md)
+  for IAPWS water-property correlations, derived `A(T)`/`A_phi(T)`, Pitzer
+  multi-coefficient rule, single-value 298.15 K-only rule, declared heating
+  ranges and verification values.
+
 - **M5 (time-dependent kinetics — synthetic analytic verification; production rate data gated):**
   - Schema v8 adds an optional top-level `kinetics` block with explicit
     species list, balanced-reaction references, mass-action rate laws
     (integer orders 1 or 2), Arrhenius pre-exponential factors with
     order-matched units (`1/s`, `m3/(mol*s)`), activation energies and full
     parameter provenance/uncertainty/temperature ranges. Generated packs are
-    now regenerated at schema v10; M5 added no new data pack.
+    now regenerated at schema v11; M5 added no new data pack.
   - `sim-core::kinetics` integrates constant-volume isothermal batch networks
     with TR-BDF2 (L-stable second-order), step-doubling Richardson
     extrapolation, Newton iterations with an analytic Jacobian, adaptive step
@@ -406,7 +427,7 @@ local Android debug keystore; no release keystore is committed.
     pack): acid/base, buffers, Ca/K/F chemistry (for example Ca(OH)2, KOH, HF),
     AgCl/calcite/fluorite precipitation, CO2 gas/heat and Fe/O2 redox can
     coexist in the same vessel.
-  - The combined model uses schema v10 `species_components` conservation
+  - The combined model uses schema v11 `species_components` conservation
     overrides for organic carbon: `CH3COOH`/`CH3COO-` conserve a separate
     `C_org` component while inorganic C(+4) (CO2/HCO3-/CO3-2) uses `C`.
     This preserves the approved disabled carbon-redox policy while allowing
@@ -447,15 +468,19 @@ local Android debug keystore; no release keystore is committed.
     0–100 °C setpoint control, solid-phase dosing (pure solids from the active
     model), CO2/O2 + additional gas-component inputs, and a phase summary for
     liquid/gas/solids. Heating re-solves equilibrium at the selected setpoint
-    on automatically assembled Davies models over a declared **estimated**
-    273.15–373.15 K range (Davies A fixed at 0.509; source analytical/delta_h
-    expressions used where available); legacy curated packs and Pitzer models
-    remain 298.15 K-only and return an explicit range error. Stirring RPM is an
-    operating/display record only: equilibrium assumes complete mixing and no
-    mixing-rate model is available. Concentration dosing computes moles = C × L
-    and does not add delivered solvent volume to model water mass. M5 has no
-    production rate pack, so no synthetic kinetic fixture is presented as a
-    production experiment.
+    on automatically assembled Davies models over their declared 273.15–373.15
+    K range using IAPWS-derived A(T) and source analytical/van't Hoff logK
+    expressions (missing-enthalpy reactions held constant in T are labelled
+    estimated); automatic Pitzer models are declared 273.15–373.15 K only when
+    every active interaction has a multi-coefficient source record, otherwise
+    298.15 K only. The heater slider is bounded to the active model's declared
+    range; legacy curated packs remain 298.15 K-only and out-of-range requests
+    return explicit range errors. Stirring RPM is an operating/display record
+    only: equilibrium assumes complete mixing and no mixing-rate model is
+    available. Concentration dosing computes moles = C × L and does not add
+    delivered solvent volume to model water mass. M5 has no production rate
+    pack, so no synthetic kinetic fixture is presented as a production
+    experiment.
   - Tests cover full-lab recipes and mixed chemistry (AgCl + acetic acid +
     CO2 + Fe/O2 in one vessel), Ca(OH)2/KOH/HF chemistry, calcite/fluorite
     precipitation, organic-carbon separation, C_org/C/Ag/Fe balances, CO2
@@ -464,7 +489,7 @@ local Android debug keystore; no release keystore is committed.
     combined-pack reproducibility, and headless egui rendering of Bench plus
     all menu views.
     See [`docs/m6-bench-review.md`](docs/m6-bench-review.md).
-- **Universal chemistry (schema v10, per-source catalogs and automatic model builder):**
+- **Universal chemistry (schema v11, per-source catalogs and automatic model builder):**
   - Five machine-generated per-source catalogs under `data/generated/catalogs/`:
     full approved `phreeqc.dat` (227 species, 201 reactions, 56 phases),
     `wateq4f.dat` (347 species, 305 reactions, 217 phases), `pitzer.dat`
@@ -477,9 +502,12 @@ local Android debug keystore; no release keystore is committed.
   - `sim-data::model_builder` automatically selects species/reactions/phases
     from selected elements, performs basis/reaction closure, eliminates the
     electron with an O2/H2O reference, and reports unavailable elements or
-    omitted records. Aqueous models can use Davies or the new Pitzer activity
-    model (`ActivityModelRecord::Pitzer`, from `pitzer.dat` parameters;
-    unsymmetric-mixing `Etheta` not implemented, 298.15 K only). NASA CEA
+    omitted records. Aqueous models can use Davies with IAPWS-derived `A(T)`
+    (declared 273.15–373.15 K) or Pitzer with IAPWS-derived `A_phi(T)` and
+    source interaction parameters (`pitzer.dat`): multi-coefficient records
+    use the approved PHREEQC temperature expression, single-value records are
+    strictly 298.15 K-only, and unsymmetric-mixing `Etheta` remains a separate
+    follow-up. NASA CEA
     selections build ideal-gas/pure-condensed models with a new element-
     potential Newton solver; charged CEA species are converted and preserved in
     the catalog but excluded from the neutral gas solver slice with reported

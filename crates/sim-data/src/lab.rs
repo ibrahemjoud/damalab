@@ -338,8 +338,8 @@ pub fn curate_m6_lab_pack(
         }
     }
 
-    // Activity model: all components use Davies A = 0.509 and threshold 0.5.
-    // Use the M4 gas pack activity record (generic M4 model assumptions source).
+    // Activity model: all components use IAPWS-derived Davies A(T) and
+    // threshold 0.5. Use the M4 gas pack activity record.
     let co2_eq = equilibria
         .iter()
         .find(|(label, _, _)| *label == "M4 CO2 gas")
@@ -347,18 +347,18 @@ pub fn curate_m6_lab_pack(
         .ok_or_else(|| "M4 CO2 gas component missing".to_owned())?;
     let activity_model = co2_eq.activity_model.clone();
     let ActivityModelRecord::Davies {
-        debye_huckel_a,
+        water_properties: crate::schema::WaterPropertyModelRecord::Iapws,
         ionic_strength_warning_threshold,
         ..
     } = &activity_model
     else {
-        return Err("combined lab requires a Davies activity model".to_owned());
-    };
-    if (debye_huckel_a.value - 0.509).abs() > 1.0e-12
-        || (ionic_strength_warning_threshold.value - 0.5).abs() > 1.0e-12
-    {
         return Err(
-            "combined lab activity model expected Davies A=0.509 and threshold 0.5 mol/kg"
+            "combined lab requires a Davies activity model with IAPWS water properties".to_owned(),
+        );
+    };
+    if (ionic_strength_warning_threshold.value - 0.5).abs() > 1.0e-12 {
+        return Err(
+            "combined lab activity model expected Davies ionic-strength threshold 0.5 mol/kg"
                 .to_owned(),
         );
     }

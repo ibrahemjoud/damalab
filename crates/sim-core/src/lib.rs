@@ -11,6 +11,7 @@ pub mod equilibrium;
 pub mod gas_equilibrium;
 pub mod kinetics;
 pub mod units;
+pub mod water;
 
 pub use accuracy::AccuracyLabel;
 pub mod pitzer;

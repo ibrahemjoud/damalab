@@ -1,5 +1,5 @@
 {
-  "schema_version": 10,
+  "schema_version": 11,
   "pack": {
     "id": "damalab-m4-co2-gas-davies-25c",
     "name": "DamaLab M4 CO2 gas/aqueous model (25 C)",
@@ -232,21 +232,13 @@
     ],
     "activity_model": {
       "kind": "davies",
-      "debye_huckel_a": {
-        "value": 0.509,
-        "unit": "1",
-        "uncertainty": {
-          "kind": "not_stated"
-        },
-        "temperature_range": {
-          "kind": "valid",
-          "min_k": 298.15,
-          "max_k": 298.15
-        },
-        "source": "damalab-m4-model-assumptions",
-        "accuracy": "estimated",
-        "note": "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled."
+      "water_properties": "iapws",
+      "temperature_range": {
+        "kind": "valid",
+        "min_k": 298.15,
+        "max_k": 298.15
       },
+      "accuracy": "calculated",
       "ionic_strength_warning_threshold": {
         "value": 0.5,
         "unit": "mol/kg",
@@ -261,7 +253,7 @@
         "accuracy": "estimated",
         "note": "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
       },
-      "note": "Davies applied to all ions; source -gamma parameters not used in this curated pack."
+      "note": "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); this curated CO2 gas/headspace pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K."
     },
     "water_activity_model": "ideal_mole_fraction",
     "log_k_models": [
@@ -454,7 +446,7 @@
       "accuracy": "unknown",
       "note": "Evaluated at 298.15 K from NASA CEA thermo.inp H2O(L) (species line 12481, interval line 12483, range [273.15, 373.15] K, reference `Liquid. Cox,1989. Haar,1984. Keenan,1984. Stimson,1969.`) as Cp = R sum c_i T^e_i with R = 8.314462618 J/(mol K), coefficients [1326371304.0, -24482953.88, 187942.8776, -767.899505, 1.761556813, -0.002151167128, 1.092570813e-6], exponents [-2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0]. Solute partial molar heat capacities are not included."
     },
-    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage.",
+    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; ideal gas fugacity f = p/(1 bar) in a fixed-volume headspace; pH = -log10(a_H+); T = 298.15 K only in this M4 gas stage (curated logK/source ranges are 298.15 K).",
     "note": "Selected phreeqc.dat carbonate species and CO2(g); gas phase uses ideal gas law (no Peng-Robinson, no water vapour) and fixed headspace volume. Reaction enthalpies are retained from PHREEQC -delta_h or derived from the PHREEQC analytical logK expression; solvent H2O(L) molar heat capacity is evaluated from NASA CEA thermo.inp at 298.15 K."
   }
 }

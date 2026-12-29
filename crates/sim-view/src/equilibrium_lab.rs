@@ -320,7 +320,7 @@ impl EquilibriumLabState {
                 ui.small(format!("Activity model: {}", solution.activity_model));
                 ui.small(&solution.standard_state_note);
                 ui.small(
-                    "Water activity uses the ideal mole-fraction model. Accuracy is the weakest input label; PHREEQC and CHNOSZ records currently carry `unknown` because the sources state no per-record accuracy. Acetic-acid dissociation logK is derived from CHNOSZ v2.3.0 organic_aq.csv Gibbs energies (Shock, 1995) with explicit provenance. Davies A = 0.509 at 25 °C comes from the project specification (estimated); warning threshold I = 0.5 mol/kg. Phases, gases, redox and heat are not included in M3.",
+                    "Water activity uses the ideal mole-fraction model. Accuracy is the weakest input label; PHREEQC and CHNOSZ records currently carry `unknown` because the sources state no per-record accuracy. Acetic-acid dissociation logK is derived from CHNOSZ v2.3.0 organic_aq.csv Gibbs energies (Shock, 1995) with explicit provenance. Davies A(T) is derived from IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static dielectric constant (A ≈ 0.5098 at 25 °C; accuracy calculated); warning threshold I = 0.5 mol/kg (estimated project-specification threshold). This curated M3 pack is still restricted to 298.15 K by its curated logK ranges. Phases, gases, redox and heat are not included in M3.",
                 );
                 for (element, balance) in &solution.residuals.element_balances {
                     ui.small(format!(

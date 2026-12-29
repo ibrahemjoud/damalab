@@ -1060,29 +1060,43 @@ impl Validator {
 
         match &equilibrium.activity_model {
             ActivityModelRecord::Davies {
-                debye_huckel_a,
+                temperature_range,
+                accuracy: _,
                 ionic_strength_warning_threshold,
                 note,
+                ..
             } => {
-                let a_path = "equilibrium.activity_model.debye_huckel_a";
-                if let Some(value) = self.validate_equilibrium_value(
-                    a_path,
-                    debye_huckel_a,
-                    Dimension::Dimensionless,
-                    sources,
-                ) && value <= 0.0
-                {
-                    self.report
-                        .push(format!("{a_path}.value"), "Debye-Huckel A must be positive");
+                let range_path = "equilibrium.activity_model.temperature_range";
+                match temperature_range {
+                    TemperatureRange::Valid { min_k, max_k } => {
+                        if !min_k.is_finite()
+                            || !max_k.is_finite()
+                            || *min_k <= 0.0
+                            || *max_k < *min_k
+                        {
+                            self.report
+                                .push(range_path, "activity model temperature range is invalid");
+                        } else if *min_k < sim_core::water::IAPWS_LIQUID_T_MIN_K - 1.0e-9
+                            || *max_k > sim_core::water::IAPWS_LIQUID_T_MAX_K + 1.0e-9
+                        {
+                            self.report.push(
+                                range_path,
+                                "Davies activity temperature range must lie within the IAPWS liquid-water range 253.15-383.15 K",
+                            );
+                        } else if *min_k > REFERENCE_TEMPERATURE_K + 1.0e-9
+                            || *max_k < REFERENCE_TEMPERATURE_K - 1.0e-9
+                        {
+                            self.report.push(
+                                range_path,
+                                "Davies activity temperature range must contain the 298.15 K reference",
+                            );
+                        }
+                    }
+                    TemperatureRange::NotApplicable { .. } => self.report.push(
+                        range_path,
+                        "Davies activity model requires an explicit valid temperature range",
+                    ),
                 }
-                if debye_huckel_a.unit != Unit::Dimensionless {
-                    self.report
-                        .push(format!("{a_path}.unit"), "Debye-Huckel A must use unit `1`");
-                }
-                self.require_reference_temperature(
-                    &format!("{a_path}.temperature_range"),
-                    &debye_huckel_a.temperature_range,
-                );
                 let threshold_path = "equilibrium.activity_model.ionic_strength_warning_threshold";
                 if let Some(value) = self.validate_equilibrium_value(
                     threshold_path,
@@ -1113,25 +1127,34 @@ impl Validator {
             }
             ActivityModelRecord::Pitzer { model } => {
                 let base = "equilibrium.activity_model.model";
-                let a_path = format!("{base}.a_phi");
-                if let Some(value) = self.validate_equilibrium_value(
-                    &a_path,
-                    &model.a_phi,
-                    Dimension::Dimensionless,
-                    sources,
-                ) && value <= 0.0
-                {
-                    self.report
-                        .push(format!("{a_path}.value"), "Pitzer A_phi must be positive");
+                let range_path = format!("{base}.temperature_range");
+                match model.temperature_range {
+                    TemperatureRange::Valid { min_k, max_k } => {
+                        if !min_k.is_finite() || !max_k.is_finite() || min_k <= 0.0 || max_k < min_k
+                        {
+                            self.report
+                                .push(&range_path, "activity model temperature range is invalid");
+                        } else if min_k < sim_core::water::IAPWS_LIQUID_T_MIN_K - 1.0e-9
+                            || max_k > sim_core::water::IAPWS_LIQUID_T_MAX_K + 1.0e-9
+                        {
+                            self.report.push(
+                                &range_path,
+                                "Pitzer activity temperature range must lie within the IAPWS liquid-water range 253.15-383.15 K",
+                            );
+                        } else if min_k > REFERENCE_TEMPERATURE_K + 1.0e-9
+                            || max_k < REFERENCE_TEMPERATURE_K - 1.0e-9
+                        {
+                            self.report.push(
+                                &range_path,
+                                "Pitzer activity temperature range must contain the 298.15 K reference",
+                            );
+                        }
+                    }
+                    TemperatureRange::NotApplicable { .. } => self.report.push(
+                        &range_path,
+                        "Pitzer activity model requires an explicit valid temperature range",
+                    ),
                 }
-                if model.a_phi.unit != Unit::Dimensionless {
-                    self.report
-                        .push(format!("{a_path}.unit"), "Pitzer A_phi must use unit `1`");
-                }
-                self.require_reference_temperature(
-                    &format!("{a_path}.temperature_range"),
-                    &model.a_phi.temperature_range,
-                );
                 let b_path = format!("{base}.b");
                 if let Some(value) = self.validate_equilibrium_value(
                     &b_path,
@@ -1177,6 +1200,7 @@ impl Validator {
                     );
                 }
                 let known_kinds = ["b0", "b1", "b2", "c0", "theta", "lambda", "psi", "zeta"];
+                let mut has_single_value_parameter = false;
                 for (index, parameter) in model.parameters.iter().enumerate() {
                     let path = format!("{base}.parameters[{index}]");
                     if !known_kinds.contains(&parameter.kind.as_str()) {
@@ -1213,6 +1237,9 @@ impl Validator {
                             "Pitzer parameter requires one to six coefficient values",
                         );
                     }
+                    if parameter.values.len() == 1 {
+                        has_single_value_parameter = true;
+                    }
                     if parameter.values.iter().any(|value| !value.is_finite()) {
                         self.report.push(
                             format!("{path}.values"),
@@ -1228,6 +1255,16 @@ impl Validator {
                             "Pitzer parameter source is missing",
                         );
                     }
+                }
+                if has_single_value_parameter
+                    && let TemperatureRange::Valid { min_k, max_k } = model.temperature_range
+                    && ((min_k - REFERENCE_TEMPERATURE_K).abs() > 1.0e-9
+                        || (max_k - REFERENCE_TEMPERATURE_K).abs() > 1.0e-9)
+                {
+                    self.report.push(
+                        range_path,
+                        "single-value Pitzer parameter records are valid at 298.15 K only; temperature_range must be [298.15, 298.15] K",
+                    );
                 }
                 if let Some(note) = &model.note
                     && note.trim().is_empty()
@@ -3427,7 +3464,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 10"));
+        assert!(has_issue(&report, "schema_version", "expected 11"));
     }
 
     #[test]
@@ -3481,7 +3518,7 @@ mod tests {
     #[test]
     fn unknown_unit_fails_deserialization() {
         let text = r#"
-schema_version = 10
+schema_version = 11
 
 [pack]
 id = "test"

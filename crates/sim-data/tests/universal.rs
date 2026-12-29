@@ -8,10 +8,10 @@ use std::path::PathBuf;
 
 use sim_core::equilibrium::solve_equilibrium;
 use sim_data::{
-    DataPack, ModelBuildOptions, RedoxPolicy, ThermoCatalog, analyze_molecule,
-    build_chnosz_catalog, build_model_from_catalog, build_nasa_catalog, build_phreeqc_catalog,
-    estimate_from_smiles, generate_coverage_report, prepare_equilibrium_pack, prepare_gas_pack,
-    solve_gas_pack, validate_pack,
+    ActivityModelRecord, DataPack, ModelBuildOptions, RedoxPolicy, TemperatureRange, ThermoCatalog,
+    WaterPropertyModelRecord, analyze_molecule, build_chnosz_catalog, build_model_from_catalog,
+    build_nasa_catalog, build_phreeqc_catalog, estimate_from_smiles, generate_coverage_report,
+    prepare_equilibrium_pack, prepare_gas_pack, solve_gas_pack, validate_pack,
 };
 
 fn repo(relative: &str) -> PathBuf {
@@ -189,7 +189,7 @@ fn automatic_pitzer_model_reproduces_nacl_activity_coefficient() {
     .unwrap();
     let equilibrium = built.pack.equilibrium.as_ref().unwrap();
     match &equilibrium.activity_model {
-        sim_data::ActivityModelRecord::Pitzer { model } => {
+        ActivityModelRecord::Pitzer { model } => {
             assert!(!model.parameters.is_empty());
             assert!(model.note.as_deref().unwrap_or("").contains("Etheta"));
         }
@@ -219,6 +219,202 @@ fn automatic_pitzer_model_reproduces_nacl_activity_coefficient() {
         (sodium.activity_coefficient - 0.658).abs() < 0.01,
         "gamma_Na = {}",
         sodium.activity_coefficient
+    );
+}
+
+#[test]
+fn automatic_pitzer_validation_enforces_single_value_298_15_k_rule() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-pitzer.json");
+    let built = build_model_from_catalog(
+        &catalog,
+        &["H", "O", "Na", "Cl"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>(),
+        &ModelBuildOptions {
+            activity_model_override: Some("pitzer".to_owned()),
+            ..ModelBuildOptions::default()
+        },
+    )
+    .unwrap();
+    let mut pack = built.pack.clone();
+    {
+        let equilibrium = pack.equilibrium.as_mut().unwrap();
+        let ActivityModelRecord::Pitzer { model } = &mut equilibrium.activity_model else {
+            panic!("expected Pitzer activity model");
+        };
+        assert_eq!(
+            model.temperature_range,
+            TemperatureRange::Valid {
+                min_k: 298.15,
+                max_k: 298.15
+            }
+        );
+        assert!(
+            model
+                .parameters
+                .iter()
+                .any(|parameter| parameter.values.len() > 1)
+        );
+        assert!(
+            model
+                .parameters
+                .iter()
+                .any(|parameter| parameter.values.len() == 1)
+        );
+        assert_eq!(model.accuracy, sim_data::AccuracyLabel::Unknown);
+
+        // A wider declared range is rejected while any single-value parameter is active.
+        model.temperature_range = TemperatureRange::Valid {
+            min_k: 273.15,
+            max_k: 373.15,
+        };
+    }
+    let report = validate_pack(&pack);
+    assert!(!report.is_ok());
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.message.contains("single-value Pitzer")),
+        "{report}"
+    );
+
+    // Turning every active parameter into a multi-coefficient record lifts the
+    // 298.15 K-only restriction; the wider range then validates.
+    {
+        let equilibrium = pack.equilibrium.as_mut().unwrap();
+        let ActivityModelRecord::Pitzer { model } = &mut equilibrium.activity_model else {
+            panic!("expected Pitzer activity model");
+        };
+        for parameter in &mut model.parameters {
+            if parameter.values.len() == 1 {
+                parameter.values.push(0.0);
+            }
+        }
+    }
+    let report = validate_pack(&pack);
+    assert!(report.is_ok(), "{report}");
+    let prepared = prepare_equilibrium_pack(&pack).unwrap();
+    assert_eq!(
+        prepared.activity.valid_temperature_range(),
+        (273.15, 373.15)
+    );
+    let evaluation = prepared
+        .activity
+        .evaluate(
+            323.15,
+            &[
+                sim_core::equilibrium::ActivitySpeciesInput {
+                    id: "Na+",
+                    charge: 1,
+                },
+                sim_core::equilibrium::ActivitySpeciesInput {
+                    id: "Cl-",
+                    charge: -1,
+                },
+            ],
+            &[0.1, 0.1],
+        )
+        .unwrap();
+    assert!(evaluation.ln_gammas.iter().all(|value| value.is_finite()));
+}
+
+#[test]
+fn automatic_davies_model_uses_iapws_a_of_t_and_declared_range() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-phreeqc.json");
+    let built = build_model_from_catalog(
+        &catalog,
+        &["H", "O", "Na", "Cl"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>(),
+        &ModelBuildOptions::default(),
+    )
+    .unwrap();
+    let equilibrium = built.pack.equilibrium.as_ref().unwrap();
+    match &equilibrium.activity_model {
+        ActivityModelRecord::Davies {
+            water_properties,
+            temperature_range,
+            accuracy,
+            ..
+        } => {
+            assert_eq!(*water_properties, WaterPropertyModelRecord::Iapws);
+            assert_eq!(
+                *temperature_range,
+                TemperatureRange::Valid {
+                    min_k: 273.15,
+                    max_k: 373.15
+                }
+            );
+            assert_eq!(*accuracy, sim_data::AccuracyLabel::Calculated);
+        }
+        other => panic!("expected Davies model, got {other:?}"),
+    }
+    let prepared = prepare_equilibrium_pack(&built.pack).unwrap();
+    let (ln_298, _) = prepared
+        .activity
+        .ln_gamma_and_derivative(298.15, 0.01, 1)
+        .unwrap();
+    let (ln_323, _) = prepared
+        .activity
+        .ln_gamma_and_derivative(323.15, 0.01, 1)
+        .unwrap();
+    assert!(ln_298 < 0.0);
+    assert!(ln_323 < ln_298);
+    let a_323 = sim_core::water::debye_huckel_a(323.15).unwrap();
+    let expected = -std::f64::consts::LN_10 * a_323 * (0.1 / 1.1 - 0.3 * 0.01);
+    assert!((ln_323 - expected).abs() < 1.0e-12, "{ln_323} {expected}");
+
+    let input = sim_data::build_aqueous_input_for_pack(
+        &built.pack,
+        323.15,
+        100_000.0,
+        1.0,
+        &[],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap();
+    let solution = solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input).unwrap();
+    assert!(solution.residuals.converged);
+    assert!((solution.temperature_k - 323.15).abs() < 1.0e-9);
+
+    // Heating outside the declared 0-100 C range is rejected.
+    let out_of_range = sim_data::build_aqueous_input_for_pack(
+        &built.pack,
+        373.16,
+        100_000.0,
+        1.0,
+        &[],
+        &[],
+        0.0,
+        &[],
+    )
+    .unwrap();
+    assert!(solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &out_of_range).is_err());
+
+    let mut invalid = built.pack.clone();
+    if let Some(equilibrium) = invalid.equilibrium.as_mut()
+        && let ActivityModelRecord::Davies {
+            temperature_range, ..
+        } = &mut equilibrium.activity_model
+    {
+        *temperature_range = TemperatureRange::Valid {
+            min_k: 273.15,
+            max_k: 400.0,
+        };
+    }
+    let report = validate_pack(&invalid);
+    assert!(!report.is_ok());
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.message.contains("IAPWS liquid-water range")),
+        "{report}"
     );
 }
 

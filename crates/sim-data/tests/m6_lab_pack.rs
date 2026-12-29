@@ -31,7 +31,7 @@ fn combined_m6_lab_pack_is_valid_reproducible_and_documented() {
     let regenerated = curate_m6_lab_pack(&m3, &agcl, &co2, &redox, &phreeqc).unwrap();
     let committed = load("data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json");
     assert_eq!(regenerated, committed);
-    assert_eq!(committed.schema_version, 10);
+    assert_eq!(committed.schema_version, 11);
     assert!(validate_pack(&committed).is_ok());
     let equilibrium = committed.equilibrium.as_ref().unwrap();
     assert_eq!(committed.species.len(), 46);

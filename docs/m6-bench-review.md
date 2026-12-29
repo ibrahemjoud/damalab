@@ -19,7 +19,7 @@
   `CaHCO3+`, `HF`, `HF2-`, `NaF`, `KHCO3`, plus `calcite` and `fluorite`
   phases. `Ca(OH)2`, `KOH` and `HF` are quick-select reagent formulas; tests
   cover their equilibrium speciation and the two added solids.
-- **Organic carbon bookkeeping:** the combined model uses schema v10
+- **Organic carbon bookkeeping:** the combined model uses schema v11
   `equilibrium.species_components` to conserve organic carbon in acetic
   acid/acetate (`C_org`) separately from inorganic C(+4) (`C` in
   CO2/HCO3-/CO3-2). This keeps the approved disabled carbon-redox policy while
@@ -59,10 +59,14 @@
   dataset curation (for example additional curated species/phases for S, P,
   Mg, etc.).
 - Legacy curated equilibrium packs are valid at 298.15 K and 1 bar only and
-  return an explicit range error when heated; automatically assembled Davies
-  models used by default support interactive heating over a declared estimated
-  273.15–373.15 K range (298.15 K validated reference; fixed Davies A and
-  source logK expressions where available). Pitzer models stay 298.15 K-only.
+  return an explicit range error when heated. Automatically assembled Davies
+  models support interactive heating over their declared 273.15–373.15 K range
+  using IAPWS-derived A(T) and source logK expressions where available
+  (missing-enthalpy logK held constant labelled estimated). Automatic Pitzer
+  models declare 273.15–373.15 K only when every active parameter has a
+  multi-coefficient source record, otherwise 298.15 K only. The heater slider
+  is bounded to the active model's declared range and out-of-range requests
+  return explicit errors.
 - Stirrer/hotplate has interactive RPM and heater setpoint controls, four
   schematic vessel styles (beaker, Erlenmeyer flask, test tube, round-bottom
   flask), solid-phase dosing and extra gas components. Stirring RPM is an
@@ -93,7 +97,7 @@
   periodic table/isotope extraction; headless egui rendering of Bench and all
   menu views; embedded-pack loading/validation (11 packs).
 - `sim-data` tests: combined M6 lab pack reproducible from the four curated
-  component packs, validates at schema v10, has expected counts/metadata,
+  component packs, validates at schema v11, has expected counts/metadata,
   `C_org` overrides, canonical water auto selection, and reagent mapping.
 - `sim-cli` tests: `curate m6-lab` reproduces the committed combined pack.
 - Native binary build and wasm compile checks are run locally; Trunk web

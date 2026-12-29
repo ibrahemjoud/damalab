@@ -3,6 +3,15 @@
 Status: M3 implementation complete for the specification table checks, awaiting
 owner acceptance and chemist review. Prepared 2026-12-28.
 
+> **Schema v11 update (owner-approved IAPWS activity temperature):** The
+> historical M3 review below describes the original 298.15 K-only curated
+> implementation. The reviewed M3 pack remains declared 298.15 K-only through
+> its curated logK ranges, but Davies `A(T)` is now source-derived from IAPWS
+> SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97 static
+> dielectric constant (schema v11; A(298.15 K) = 0.509776), and automatic
+> Davies models allow heating within their declared 273.15-373.15 K range.
+> See `docs/activity-temperature-review.md`.
+
 This document is the reviewer packet for M3 (aqueous acids, bases and
 activity). It states what is calculated, from which data, under which
 assumptions, where the implementation stops, and what a chemist should review.

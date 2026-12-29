@@ -21,7 +21,7 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 10;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 11;
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -769,6 +769,29 @@ pub struct EquilibriumLogKRecord {
     pub reaction_enthalpy: Option<EquilibriumValue>,
 }
 
+/// Water-property formulation used for temperature-dependent Debye-Huckel
+/// activity parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WaterPropertyModelRecord {
+    /// IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97
+    /// static dielectric constant; `A(T)` and `A_phi(T)` are derived at
+    /// 0.1 MPa from these correlations.
+    Iapws,
+}
+
+impl WaterPropertyModelRecord {
+    /// Human-readable formulation name for reports and UI.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Iapws => {
+                "IAPWS SR6-08(2011) water density + IAPWS R8-97 static dielectric constant"
+            }
+        }
+    }
+}
+
 /// One Pitzer specific-ion-interaction parameter record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -777,8 +800,11 @@ pub struct PitzerParameterRecord {
     pub kind: String,
     /// Species identifiers in source order (two or three components).
     pub components: Vec<String>,
-    /// Source parameter coefficients (temperature-dependence coefficients as
-    /// supplied; only the 298.15 K value is currently validated for use).
+    /// Source parameter coefficients A0..A5. One coefficient means the
+    /// parameter is valid at 298.15 K only; two to six coefficients use the
+    /// PHREEQC temperature expression
+    /// `P(T) = A0 + A1(1/T - 1/Tr) + A2 ln(T/Tr) + A3(T - Tr) + A4(T^2 - Tr^2) + A5(1/T^2 - 1/Tr^2)`
+    /// with `Tr = 298.15 K`.
     pub values: Vec<f64>,
     /// Declared source identifier.
     pub source: String,
@@ -796,8 +822,13 @@ pub struct PitzerParameterRecord {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PitzerModelRecord {
-    /// Pitzer Debye-Huckel parameter `A_phi` with provenance.
-    pub a_phi: EquilibriumValue,
+    /// Water-property formulation used to derive `A_phi(T)`.
+    pub water_properties: WaterPropertyModelRecord,
+    /// Declared valid temperature range. Must be 298.15-298.15 K when any
+    /// interaction parameter has a single source coefficient.
+    pub temperature_range: TemperatureRange,
+    /// Accuracy label of the Pitzer model parameters.
+    pub accuracy: AccuracyLabel,
     /// Pitzer universal parameter `b` with provenance.
     pub b: EquilibriumValue,
     /// Ionic-strength warning threshold in mol/kg, when supplied.
@@ -815,11 +846,15 @@ pub struct PitzerModelRecord {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActivityModelRecord {
-    /// Davies equation, `log10 gamma = -A z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)`.
+    /// Davies equation, `log10 gamma = -A(T) z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)`
+    /// with `A(T)` derived from the declared water-property formulation.
     Davies {
-        /// Sourced Debye-Huckel `A` parameter (dimensionless). Its valid
-        /// temperature range is also the activity model's valid range.
-        debye_huckel_a: EquilibriumValue,
+        /// Water-property formulation for source-derived `A(T)`.
+        water_properties: WaterPropertyModelRecord,
+        /// Declared valid temperature range for the model.
+        temperature_range: TemperatureRange,
+        /// Accuracy label of the activity model parameters.
+        accuracy: AccuracyLabel,
         /// Ionic strength above which the solver must warn, in mol/kg.
         ionic_strength_warning_threshold: EquilibriumValue,
         /// Optional model note.
@@ -1029,7 +1064,7 @@ pub struct GasCondensedSpeciesRecord {
     pub note: Option<String>,
 }
 
-/// Solver-ready ideal-gas and pure-condensed equilibrium model (schema v10).
+/// Solver-ready ideal-gas and pure-condensed equilibrium model (schema v10+).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct GasEquilibriumModel {

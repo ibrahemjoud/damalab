@@ -1,4 +1,4 @@
-//! Conversion of schema v10 gas/condensed packs into core solver models.
+//! Conversion of schema v10+ gas/condensed packs into core solver models.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,7 @@ use sim_core::gas_equilibrium::{GasCondensedModel, GasCondensedSpecies, GasGibbs
 
 use crate::schema::DataPack;
 
-/// Prepare the ideal-gas/pure-condensed equilibrium model from a schema v10
+/// Prepare the ideal-gas/pure-condensed equilibrium model from a schema v10+
 /// data pack.
 pub fn prepare_gas_pack(pack: &DataPack) -> Result<GasCondensedModel, String> {
     let gas_model = pack

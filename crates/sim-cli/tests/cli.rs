@@ -259,7 +259,7 @@ fn validate_accepts_v7_pack_and_rejects_v1() {
     let dir = TempDir::new("validate-pack");
     let pack_path = dir.path().join("pack.toml");
     let pack = r#"
-schema_version = 10
+schema_version = 11
 
 [pack]
 id = "synthetic-cli-pack"
@@ -293,7 +293,7 @@ attribution = "None required (synthetic test fixture)"
 
     fs::write(
         &pack_path,
-        pack.replace("schema_version = 10", "schema_version = 1"),
+        pack.replace("schema_version = 11", "schema_version = 1"),
     )
     .unwrap();
     let output = cli().arg("validate").arg(&pack_path).output().unwrap();
@@ -370,6 +370,10 @@ unit = "d"
     assert!(stdout.contains("DamaLab decay report"), "{stdout}");
     assert!(stdout.contains("Co-60"), "{stdout}");
     assert!(stdout.contains("Ni-60"), "{stdout}");
+    assert!(stdout.contains("Isomer/excited-state"), "{stdout}");
+    assert!(stdout.contains("decay_heat_W:"), "{stdout}");
+    assert!(stdout.contains("decay_heat_method:"), "{stdout}");
+    assert!(stdout.contains("LT/AP/GT/GE"), "{stdout}");
 }
 
 fn extract_ph_report(stdout: &str) -> f64 {
@@ -481,7 +485,7 @@ water_mass_kg = 1.0
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("curated range is [298.15, 298.15] K"),
+        stderr.contains("declared range is [298.15, 298.15] K"),
         "{stderr}"
     );
 }
@@ -827,12 +831,12 @@ mode = "adiabatic"
     assert!(stdout.contains("heat:"), "{stdout}");
     assert!(stdout.contains("mode = adiabatic"), "{stdout}");
     assert!(
-        stdout.contains("system delta H = -91.512416 J (final - initial) [estimated]"),
+        stdout.contains("system delta H = -91.512417 J (final - initial) [estimated]"),
         "{stdout}"
     );
     assert!(
         stdout.contains(
-            "heat released at constant T = 91.512416 J (positive = exothermic) [estimated]"
+            "heat released at constant T = 91.512417 J (positive = exothermic) [estimated]"
         ),
         "{stdout}"
     );

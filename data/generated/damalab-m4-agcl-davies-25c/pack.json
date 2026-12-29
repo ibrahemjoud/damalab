@@ -1,5 +1,5 @@
 {
-  "schema_version": 10,
+  "schema_version": 11,
   "pack": {
     "id": "damalab-m4-agcl-davies-25c",
     "name": "DamaLab M4 Ag/AgCl precipitation model (25 C)",
@@ -404,21 +404,13 @@
     ],
     "activity_model": {
       "kind": "davies",
-      "debye_huckel_a": {
-        "value": 0.509,
-        "unit": "1",
-        "uncertainty": {
-          "kind": "not_stated"
-        },
-        "temperature_range": {
-          "kind": "valid",
-          "min_k": 298.15,
-          "max_k": 298.15
-        },
-        "source": "damalab-m4-model-assumptions",
-        "accuracy": "estimated",
-        "note": "Project-specification value `A about 0.509 at 25 C`; only 298.15 K enabled; source -gamma parameters not used."
+      "water_properties": "iapws",
+      "temperature_range": {
+        "kind": "valid",
+        "min_k": 298.15,
+        "max_k": 298.15
       },
+      "accuracy": "calculated",
       "ionic_strength_warning_threshold": {
         "value": 0.5,
         "unit": "mol/kg",
@@ -433,7 +425,7 @@
         "accuracy": "estimated",
         "note": "Project-specification warning threshold: warn above 0.5 mol/kg ionic strength."
       },
-      "note": "Davies activity model applied to every ion; upstream wateq4f -gamma parameters are retained in raw data but not used in this curated pack. Pitzer is future work."
+      "note": "Davies activity model with source-derived IAPWS A(T) (IAPWS SR6-08(2011) liquid-water density at 0.1 MPa + IAPWS R8-97 static dielectric constant); upstream wateq4f -gamma parameters are retained in raw data but not used. This curated pack remains restricted to its declared 298.15 K range because the curated logK/source records are validated at 298.15 K."
     },
     "water_activity_model": "ideal_mole_fraction",
     "log_k_models": [
@@ -630,7 +622,7 @@
         "note": "PHREEQC wateq4f.dat phase `Cerargyrite 439` line 3046: AgCl(s) = Ag+ + Cl-; Selected source -log_k -9.75; source also lists -delta_h, not used because only 298.15 K is enabled from PHREEQC record; pure solid unit activity; only 298.15 K is validated."
       }
     ],
-    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage.",
+    "standard_state_note": "Aqueous solute standard state: hypothetical ideal 1 mol/kg at 1 bar; water activity: ideal mole-fraction x_w; pure solid phases have unit activity with SI = log10(IAP/K); pH = -log10(a_H+); T = 298.15 K only in this M4 precipitation stage (curated logK/source ranges are 298.15 K).",
     "note": "Selected wateq4f.dat aqueous Ag/Na/Cl/NO3/OH species and Cerargyrite (AgCl) phase. Source -gamma parameters are not used (Davies for all ions). Gases, redox and heat are not in this precipitation stage."
   }
 }

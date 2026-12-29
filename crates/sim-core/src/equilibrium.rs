@@ -1001,29 +1001,38 @@ pub trait ActivityModel {
 /// dependence for `A`: outside the supplied range it returns an error.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaviesActivity {
-    debye_huckel_a: f64,
     temperature_range: (f64, f64),
     ionic_strength_warning_mol_per_kg: f64,
     accuracy: AccuracyLabel,
 }
 
 impl DaviesActivity {
-    /// Construct a Davies model from sourced parameters.
+    /// Construct a Davies model using the IAPWS-derived temperature-dependent
+    /// Debye-Huckel `A(T)` parameter.
     pub fn new(
-        debye_huckel_a: f64,
         temperature_range: (f64, f64),
         ionic_strength_warning_mol_per_kg: f64,
         accuracy: AccuracyLabel,
     ) -> Result<Self, ActivityError> {
-        if !debye_huckel_a.is_finite() || debye_huckel_a <= 0.0 {
-            return Err(ActivityError::InvalidParameter(
-                "Debye-Huckel A must be finite and positive".to_owned(),
-            ));
-        }
         let (min_k, max_k) = temperature_range;
         if !min_k.is_finite() || !max_k.is_finite() || min_k <= 0.0 || max_k < min_k {
             return Err(ActivityError::InvalidParameter(format!(
                 "invalid temperature range [{min_k}, {max_k}] K"
+            )));
+        }
+        if min_k < crate::water::IAPWS_LIQUID_T_MIN_K - 1.0e-9
+            || max_k > crate::water::IAPWS_LIQUID_T_MAX_K + 1.0e-9
+        {
+            return Err(ActivityError::InvalidParameter(format!(
+                "Davies temperature range [{min_k}, {max_k}] K is outside the IAPWS water-property range [{}, {}] K",
+                crate::water::IAPWS_LIQUID_T_MIN_K,
+                crate::water::IAPWS_LIQUID_T_MAX_K
+            )));
+        }
+        let reference_k = STANDARD_TEMPERATURE_K;
+        if reference_k < min_k - 1.0e-9 || reference_k > max_k + 1.0e-9 {
+            return Err(ActivityError::InvalidParameter(format!(
+                "Davies temperature range [{min_k}, {max_k}] K must contain the 298.15 K reference"
             )));
         }
         if !ionic_strength_warning_mol_per_kg.is_finite()
@@ -1034,17 +1043,24 @@ impl DaviesActivity {
             ));
         }
         Ok(Self {
-            debye_huckel_a,
             temperature_range,
             ionic_strength_warning_mol_per_kg,
             accuracy,
         })
     }
 
-    /// Supplied Debye-Huckel `A` parameter.
-    #[must_use]
-    pub fn debye_huckel_a(&self) -> f64 {
-        self.debye_huckel_a
+    /// IAPWS-derived Debye-Huckel `A` parameter at the given temperature.
+    pub fn debye_huckel_a_at(&self, temperature_k: f64) -> Result<f64, ActivityError> {
+        let (min_k, max_k) = self.temperature_range;
+        if !temperature_in_range(temperature_k, min_k, max_k) {
+            return Err(ActivityError::UnsupportedTemperature {
+                temperature_k,
+                min_k,
+                max_k,
+            });
+        }
+        crate::water::debye_huckel_a(temperature_k)
+            .map_err(|error| ActivityError::InvalidParameter(error.to_string()))
     }
 }
 
@@ -1087,13 +1103,14 @@ impl ActivityModel for DaviesActivity {
         if charge == 0 || ionic_strength_mol_per_kg == 0.0 {
             return Ok((0.0, 0.0));
         }
+        let debye_huckel_a = self.debye_huckel_a_at(temperature_k)?;
         let z2 = f64::from(charge) * f64::from(charge);
         let sqrt_i = ionic_strength_mol_per_kg.sqrt();
         let denominator = 1.0 + sqrt_i;
         let function = sqrt_i / denominator - 0.3 * ionic_strength_mol_per_kg;
         let derivative = 1.0 / (2.0 * sqrt_i * denominator * denominator) - 0.3;
-        let ln_gamma = -LN_10 * self.debye_huckel_a * z2 * function;
-        let d_ln_gamma_d_i = -LN_10 * self.debye_huckel_a * z2 * derivative;
+        let ln_gamma = -LN_10 * debye_huckel_a * z2 * function;
+        let d_ln_gamma_d_i = -LN_10 * debye_huckel_a * z2 * derivative;
         if ln_gamma.is_finite() && d_ln_gamma_d_i.is_finite() {
             Ok((ln_gamma, d_ln_gamma_d_i))
         } else {
@@ -1413,7 +1430,7 @@ impl fmt::Display for EquilibriumError {
                 max_k,
             } => write!(
                 f,
-                "{component} is not valid at {temperature_k} K; curated range is [{min_k}, {max_k}] K"
+                "{component} is not valid at {temperature_k} K; declared range is [{min_k}, {max_k}] K"
             ),
             Self::Activity(error) => write!(f, "{error}"),
             Self::SingularMatrix(message) => {
@@ -3552,7 +3569,7 @@ mod tests {
     }
 
     fn davies() -> DaviesActivity {
-        DaviesActivity::new(0.509, (298.15, 298.15), 0.5, AccuracyLabel::Estimated).unwrap()
+        DaviesActivity::new((298.15, 298.15), 0.5, AccuracyLabel::Calculated).unwrap()
     }
 
     #[test]

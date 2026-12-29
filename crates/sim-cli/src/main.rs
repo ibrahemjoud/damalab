@@ -5,10 +5,10 @@ use std::process::ExitCode;
 
 use sim_cli::{
     ConversionKind, convert_imported_file, format_decay_report, format_equilibrium_report,
-    format_kinetics_report, pack_to_json, parse_equilibrium_scenario_json,
-    parse_equilibrium_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
-    parse_scenario_json, parse_scenario_toml, run_decay_scenario, run_equilibrium_scenario,
-    run_kinetics_scenario, verify_import_files,
+    format_iaea_decay_audit_report, format_kinetics_report, pack_to_json,
+    parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, parse_kinetics_scenario_json,
+    parse_kinetics_scenario_toml, parse_scenario_json, parse_scenario_toml, run_decay_scenario,
+    run_equilibrium_scenario, run_kinetics_scenario, verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -21,6 +21,7 @@ Usage:
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
+  damalab-cli decay-audit --database <generated-iaea-pack.json>
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
   damalab-cli gas-equilibrium --database <gas-pack.json> --temperature <K> --pressure <Pa> --elements C=0.1,H=0.4,O=0.2
   damalab-cli kinetics <scenario.toml|scenario.json> --database <kinetics-pack.json>
@@ -116,6 +117,7 @@ fn main() -> ExitCode {
         ["decay", scenario_path, "--database", database_path] => {
             run_decay_file(scenario_path, database_path)
         }
+        ["decay-audit", "--database", database_path] => run_decay_audit_file(database_path),
         ["equilibrium", scenario_path, "--database", database_path] => {
             run_equilibrium_file(scenario_path, database_path)
         }
@@ -871,6 +873,39 @@ fn run_decay_file(scenario_path: &str, database_path: &str) -> ExitCode {
         "{}",
         format_decay_report(&pack, scenario_path, &scenario, &run)
     );
+    ExitCode::SUCCESS
+}
+
+fn run_decay_audit_file(database_path: &str) -> ExitCode {
+    let pack_text = match std::fs::read_to_string(database_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{database_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::load_json(&pack_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("database pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let dataset = match sim_data::IaeaGroundStateDataset::from_pack(&pack) {
+        Ok(dataset) => dataset,
+        Err(error) => {
+            eprintln!("IAEA dataset error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let report = match sim_data::run_iaea_decay_audit(&dataset, 1.0e6) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("IAEA decay audit failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!("{}", format_iaea_decay_audit_report(&pack, &report));
     ExitCode::SUCCESS
 }
 

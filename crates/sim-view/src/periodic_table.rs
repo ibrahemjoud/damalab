@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::{Color32, RichText, ScrollArea, TextEdit, Ui};
-use sim_data::{DataPack, SourceModelRecord};
+use sim_data::{DataPack, SourceModelRecord, half_life_operator_is_estimated};
 
 /// One ground-state isotope row shown in the isotope list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,15 +72,18 @@ impl PeriodicTableState {
                     if *z == 0 {
                         continue; // free neutron record, not an element tile
                     }
+                    let operator = half_life_operator
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|op| !op.is_empty());
+                    let estimated = operator.is_some_and(half_life_operator_is_estimated);
                     let half_life = match (half_life_text, half_life_unit, *stable) {
                         (Some(text), unit, _) => format!(
-                            "{}{} {}",
-                            half_life_operator
-                                .as_deref()
-                                .map(|op| format!("{op} "))
-                                .unwrap_or_default(),
+                            "{}{} {}{}",
+                            operator.map(|op| format!("{op} ")).unwrap_or_default(),
                             text,
-                            unit.as_deref().unwrap_or("")
+                            unit.as_deref().unwrap_or(""),
+                            if estimated { " [estimated]" } else { "" }
                         ),
                         (None, _, true) => "STABLE".to_owned(),
                         (None, _, false) => "not stated".to_owned(),
@@ -235,7 +238,7 @@ impl PeriodicTableState {
             })
             .collect();
         ui.small(format!(
-            "Showing {} of {} ground-state isotope records; accuracy label: unknown (source snapshot states no per-record accuracy). Ground states only: no isomers or excited levels.",
+            "Showing {} of {} ground-state isotope records; base accuracy label unknown (source snapshot states no per-record accuracy), with half-life values carrying LT/AP/GT/GE operators labelled estimated. Ground states only: no isomers or excited levels.",
             matching.len(),
             element.isotopes.len()
         ));
@@ -311,5 +314,19 @@ mod tests {
         assert!(cobalt.isotopes.iter().any(|row| row.name == "Co-60"));
         assert!(state.element(1).unwrap().symbol == "H");
         assert!(state.element(92).is_some());
+        let estimated_row = state
+            .elements
+            .values()
+            .flat_map(|element| element.isotopes.iter())
+            .find(|row| row.half_life.contains("[estimated]"))
+            .unwrap();
+        assert!(
+            estimated_row.half_life.contains("LT")
+                || estimated_row.half_life.contains("AP")
+                || estimated_row.half_life.contains("GT")
+                || estimated_row.half_life.contains("GE"),
+            "{}",
+            estimated_row.half_life
+        );
     }
 }

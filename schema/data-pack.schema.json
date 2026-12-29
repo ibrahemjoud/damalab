@@ -147,12 +147,12 @@
       "description": "Aqueous activity-coefficient model and its sourced parameters.",
       "oneOf": [
         {
-          "description": "Davies equation, `log10 gamma = -A z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)`.",
+          "description": "Davies equation, `log10 gamma = -A(T) z^2 (sqrt(I)/(1+sqrt(I)) - 0.3 I)`\nwith `A(T)` derived from the declared water-property formulation.",
           "type": "object",
           "properties": {
-            "debye_huckel_a": {
-              "description": "Sourced Debye-Huckel `A` parameter (dimensionless). Its valid\ntemperature range is also the activity model's valid range.",
-              "$ref": "#/$defs/EquilibriumValue"
+            "accuracy": {
+              "description": "Accuracy label of the activity model parameters.",
+              "$ref": "#/$defs/AccuracyLabel"
             },
             "ionic_strength_warning_threshold": {
               "description": "Ionic strength above which the solver must warn, in mol/kg.",
@@ -168,11 +168,21 @@
                 "string",
                 "null"
               ]
+            },
+            "temperature_range": {
+              "description": "Declared valid temperature range for the model.",
+              "$ref": "#/$defs/TemperatureRange"
+            },
+            "water_properties": {
+              "description": "Water-property formulation for source-derived `A(T)`.",
+              "$ref": "#/$defs/WaterPropertyModelRecord"
             }
           },
           "required": [
             "kind",
-            "debye_huckel_a",
+            "water_properties",
+            "temperature_range",
+            "accuracy",
             "ionic_strength_warning_threshold"
           ]
         },
@@ -851,7 +861,7 @@
       ]
     },
     "GasEquilibriumModel": {
-      "description": "Solver-ready ideal-gas and pure-condensed equilibrium model (schema v10).",
+      "description": "Solver-ready ideal-gas and pure-condensed equilibrium model (schema v10+).",
       "type": "object",
       "properties": {
         "id": {
@@ -1677,9 +1687,9 @@
       "description": "Complete Pitzer activity-model parameter set.",
       "type": "object",
       "properties": {
-        "a_phi": {
-          "description": "Pitzer Debye-Huckel parameter `A_phi` with provenance.",
-          "$ref": "#/$defs/EquilibriumValue"
+        "accuracy": {
+          "description": "Accuracy label of the Pitzer model parameters.",
+          "$ref": "#/$defs/AccuracyLabel"
         },
         "b": {
           "description": "Pitzer universal parameter `b` with provenance.",
@@ -1710,11 +1720,21 @@
           "items": {
             "$ref": "#/$defs/PitzerParameterRecord"
           }
+        },
+        "temperature_range": {
+          "description": "Declared valid temperature range. Must be 298.15-298.15 K when any\ninteraction parameter has a single source coefficient.",
+          "$ref": "#/$defs/TemperatureRange"
+        },
+        "water_properties": {
+          "description": "Water-property formulation used to derive `A_phi(T)`.",
+          "$ref": "#/$defs/WaterPropertyModelRecord"
         }
       },
       "additionalProperties": false,
       "required": [
-        "a_phi",
+        "water_properties",
+        "temperature_range",
+        "accuracy",
         "b"
       ]
     },
@@ -1758,7 +1778,7 @@
           "minimum": 0
         },
         "values": {
-          "description": "Source parameter coefficients (temperature-dependence coefficients as\nsupplied; only the 298.15 K value is currently validated for use).",
+          "description": "Source parameter coefficients A0..A5. One coefficient means the\nparameter is valid at 298.15 K only; two to six coefficients use the\nPHREEQC temperature expression\n`P(T) = A0 + A1(1/T - 1/Tr) + A2 ln(T/Tr) + A3(T - Tr) + A4(T^2 - Tr^2) + A5(1/T^2 - 1/Tr^2)`\nwith `Tr = 298.15 K`.",
           "type": "array",
           "items": {
             "type": "number",
@@ -3299,6 +3319,16 @@
           "description": "Ideal mole-fraction water activity `a_w = x_w`.",
           "type": "string",
           "const": "ideal_mole_fraction"
+        }
+      ]
+    },
+    "WaterPropertyModelRecord": {
+      "description": "Water-property formulation used for temperature-dependent Debye-Huckel\nactivity parameters.",
+      "oneOf": [
+        {
+          "description": "IAPWS SR6-08(2011) liquid-water density at 0.1 MPa and IAPWS R8-97\nstatic dielectric constant; `A(T)` and `A_phi(T)` are derived at\n0.1 MPa from these correlations.",
+          "type": "string",
+          "const": "iapws"
         }
       ]
     }
