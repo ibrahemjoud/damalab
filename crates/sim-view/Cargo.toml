@@ -10,8 +10,23 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[[bin]]
+name = "damalab-solver-worker"
+path = "src/worker_bin.rs"
+
 [dependencies]
 egui = { workspace = true }
+egui-wgpu = { workspace = true }
 sim-core = { workspace = true }
 sim-data = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { version = "=0.2.131" }
+web-sys = { workspace = true, features = [
+    "ErrorEvent",
+    "MessageEvent",
+    "Worker",
+] }

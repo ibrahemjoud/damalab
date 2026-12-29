@@ -1,0 +1,58 @@
+# Direct-manipulation flow curves.
+# set_by: DamaLab game design (author estimate, 2026-12-30).
+# These are game-control response curves, not measured physical flow rates.
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Piecewise-linear tilt response. Flow is zero below the first positive knot and at or below min_tilt_deg."
+
+min_tilt_deg = 8.0
+max_tilt_deg = 100.0
+
+[[bottle_curve]]
+tilt_deg = 0.0
+flow_ml_per_s = 0.0
+
+[[bottle_curve]]
+tilt_deg = 8.0
+flow_ml_per_s = 0.0
+
+[[bottle_curve]]
+tilt_deg = 20.0
+flow_ml_per_s = 1.2
+
+[[bottle_curve]]
+tilt_deg = 45.0
+flow_ml_per_s = 5.0
+
+[[bottle_curve]]
+tilt_deg = 70.0
+flow_ml_per_s = 10.0
+
+[[bottle_curve]]
+tilt_deg = 100.0
+flow_ml_per_s = 14.0
+
+# Wash bottle uses the same squeeze/tilt gesture with a gentler curve.
+[[water_curve]]
+tilt_deg = 0.0
+flow_ml_per_s = 0.0
+
+[[water_curve]]
+tilt_deg = 8.0
+flow_ml_per_s = 0.0
+
+[[water_curve]]
+tilt_deg = 20.0
+flow_ml_per_s = 1.5
+
+[[water_curve]]
+tilt_deg = 45.0
+flow_ml_per_s = 6.0
+
+[[water_curve]]
+tilt_deg = 75.0
+flow_ml_per_s = 12.0
+
+[[water_curve]]
+tilt_deg = 100.0
+flow_ml_per_s = 15.0

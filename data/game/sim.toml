@@ -1,0 +1,22 @@
+# Game loop and cosmetic transition settings.
+# set_by: DamaLab game design (author settings, 2026-12-30).
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Interaction timing only. The solver returns equilibrium states; reaction timing is Unknown. Easing never changes a solver value."
+
+# Each engine increment represents this much simulation time. A new increment
+# is only issued after the previous solver result returns.
+fixed_step_ms = 100
+
+# Cosmetic easing from the previous engine result to the new result.
+# Must stay inside the 0.5-2.0 s presentation window.
+transition_ms = 600
+
+# Cosmetic return of a released bottle/pointer to its shelf position.
+tool_return_ms = 220
+
+# Visual reading smoothing of the pH graph pen; the printed value is exact.
+graph_pen_ms = 250
+
+# Maximum number of graph points retained for drawing.
+graph_max_points = 600

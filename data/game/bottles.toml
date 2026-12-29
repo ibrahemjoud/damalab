@@ -1,0 +1,89 @@
+# Reagent bottles shown on the game bench.
+# set_by: DamaLab game design (scenario recipes, 2026-12-30).
+# Concentration decides delivered moles = concentration (mol/L) * volume (L).
+# A recipe is not evidence of thermodynamic coverage: the engine checks each
+# formula against the active approved data pack at load time, and unsupported
+# reagents are locked with the engine's reason.
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Bottle labels, concentrations and cap colours are game recipes/cosmetics. Solver coverage comes from the equilibrium data pack."
+
+[[bottle]]
+id = "hcl_0_1"
+label = "0.1 M HCl"
+formula = "HCl"
+fill_ml = 500.0
+concentration_mol_per_l = 0.1
+cap_colour = "#e46b5a"
+shelf_order = 0
+note = "Hydrochloric acid recipe for neutralisation experiments."
+
+[[bottle]]
+id = "naoh_1_0"
+label = "1.0 M NaOH"
+formula = "NaOH"
+fill_ml = 500.0
+concentration_mol_per_l = 1.0
+cap_colour = "#b07be8"
+shelf_order = 1
+note = "Concentrated sodium hydroxide recipe; use the burette for fine additions."
+
+[[bottle]]
+id = "acetic_0_1"
+label = "0.1 M acetic acid"
+formula = "CH3COOH"
+fill_ml = 500.0
+concentration_mol_per_l = 0.1
+cap_colour = "#d9a441"
+shelf_order = 2
+note = "Acetic acid recipe for buffer experiments."
+
+[[bottle]]
+id = "agno3_0_001"
+label = "0.001 M AgNO3"
+formula = "AgNO3"
+fill_ml = 500.0
+concentration_mol_per_l = 0.001
+cap_colour = "#c9d1d9"
+shelf_order = 3
+note = "Dilute silver nitrate recipe."
+
+[[bottle]]
+id = "nacl_0_001"
+label = "0.001 M NaCl"
+formula = "NaCl"
+fill_ml = 500.0
+concentration_mol_per_l = 0.001
+cap_colour = "#5bc0eb"
+shelf_order = 4
+note = "Dilute sodium chloride recipe."
+
+[[bottle]]
+id = "cacl2_0_1"
+label = "0.1 M CaCl2"
+formula = "CaCl2"
+fill_ml = 500.0
+concentration_mol_per_l = 0.1
+cap_colour = "#8fd694"
+shelf_order = 5
+note = "Calcium chloride recipe."
+
+[[bottle]]
+id = "na2co3_0_1"
+label = "0.1 M Na2CO3"
+formula = "Na2CO3"
+fill_ml = 500.0
+concentration_mol_per_l = 0.1
+cap_colour = "#58c7b2"
+shelf_order = 6
+note = "Sodium carbonate recipe."
+
+[[bottle]]
+id = "h2so4_0_1"
+label = "0.1 M H2SO4"
+formula = "H2SO4"
+fill_ml = 500.0
+concentration_mol_per_l = 0.1
+cap_colour = "#7a7f87"
+shelf_order = 7
+note = "Deliberately retained unsupported recipe: the active curated model has no approved sulfur thermodynamics, so the engine locks this bottle rather than inventing data."

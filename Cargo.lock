@@ -2270,9 +2270,14 @@ name = "sim-view"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "egui-wgpu",
+ "serde",
  "serde_json",
  "sim-core",
  "sim-data",
+ "toml",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

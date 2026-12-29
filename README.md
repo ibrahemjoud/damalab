@@ -48,7 +48,7 @@ approvals are recorded in `DATA_LICENSES.md`.
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
 | `sim-cli` | Headless CLI: validator, import verifier/converter, catalog builder, automatic model builder, aqueous/gas equilibrium runners, Pitzer/Davies reports, molecule pipeline, coverage report, kinetics/decay, schema printer. |
 
-Docs: [`docs/architecture.md`](docs/architecture.md) ·
+Docs: [`docs/architecture.md`](docs/architecture.md) · [`docs/game-ui.md`](docs/game-ui.md) ·
 [`docs/accuracy-policy.md`](docs/accuracy-policy.md) ·
 [`docs/m3-equilibrium-review.md`](docs/m3-equilibrium-review.md) ·
 [`docs/m5-kinetics-review.md`](docs/m5-kinetics-review.md) ·
@@ -109,16 +109,19 @@ cargo run -p sim-cli -- schema import-record > schema/import-record.schema.json
 
 ### Web
 
-Install `trunk` 0.22.3 (or let CI download it), then:
+Install `trunk` 0.22.3, the `wasm32-unknown-unknown` target, and
+`wasm-bindgen-cli` 0.2.131 (matching `Cargo.lock`), then:
 
 ```sh
-cd crates/sim-app
-trunk build --release     # output in crates/sim-app/dist/
-trunk serve               # local development server
+scripts/build-web.sh --release   # builds the solver Web Worker + app; output in crates/sim-app/dist/
+cd crates/sim-app && trunk serve # local development after one worker build
 ```
 
-The web build loads its assets locally; no network access is required at run
-time.
+The script compiles the dedicated solver worker
+(`crates/sim-view/src/worker_bin.rs`), runs `wasm-bindgen --target no-modules`
+into the ignored `crates/sim-app/worker-dist/` directory, and then runs Trunk.
+The web app and the solver worker both load only locally bundled assets; no
+network access is required at run time.
 
 ### Windows
 
@@ -431,6 +434,36 @@ local Android debug keystore; no release keystore is committed.
     no activity-coefficient correction, equilibrium coupling, heat/energy
     coupling or variable volume; timing remains Unknown for equilibrium-only
     data packs; no Kinetics Lab GUI yet.
+- **Game bench — M-A (direct manipulation, in review):**
+  - The user-facing **Bench** tab is now a game-style scene with a custom wgpu
+    painter for the vessel, liquid, bottles, pH meter and probe. There are no
+    sliders, numeric fields or +/- steppers in Bench mode.
+  - M-A supports tilt-to-pour reagent bottles and wash bottle (piecewise flow
+    curves and fixed 100 ms engine increments from `data/game/`), a draggable
+    pH probe, solver-computed pH reading and live pH-vs-dispensed-volume curve,
+    tap-to-inspect accuracy badges, and rewind/redo of engine-input history.
+  - The equilibrium solver runs off the UI thread: a native worker thread on
+    desktop and a dedicated solver Web Worker (its own wasm module) on web. A
+    new increment is issued only after the previous solve returns; no frame
+    history is stored.
+  - Bottle recipes are accepted or refused by the actual engine at startup.
+    For example, the 0.1 M H2SO4 shelf recipe is locked because the active
+    curated M6 pack has no approved sulfur data; tapping it shows the engine's
+    refusal text. The game data files are under `data/game/` and are documented
+    in [`docs/game-ui.md`](docs/game-ui.md).
+  - Honest limits: `pH` is the solver result (`Calculated` when within its
+    declared checks); bottle labels, target/recipe values and tracked
+    dispensed volume are `Scripted` game data/accounting and the inspector says
+    so. Dispensed volume is not an equilibrium solution volume. Aqueous reagent
+    pours add solute moles only; the wash bottle adds pure solvent mass using
+    the IAPWS liquid-water density. The pH curve is labelled "Equilibrium
+    state. Reaction timing: Unknown." The old numeric full-lab bench remains
+    available only as an internal legacy engine/guided-lab view while the
+    remaining game milestones (burette, solids, heating, effects, challenges,
+    science view, mystery) are pending review.
+  - Recorded release-mode native solver timing for 20 incremental titration
+    solves on this curated pack: median 0.37 ms, maximum 0.86 ms; no warm-start
+    API is needed at this pack size.
 - **M6 (2D full virtual lab bench and inspector; legacy curated combined model retained):**
   - `sim-view::bench` is a single persistent **full virtual lab**, not a fixed
     experiment selector: one beaker/flask accepts free-form reagents by

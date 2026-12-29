@@ -33,6 +33,7 @@ eframe = { version = "=0.38.1", default-features = false, features = [
     "x11",
 ] }
 egui = "=0.38.1"
+egui-wgpu = "=0.38.1"
 winit = { version = "=0.30.13", default-features = false }
 wasm-bindgen-futures = "=0.4.81"
 web-sys = "=0.3.108"

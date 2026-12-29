@@ -2,7 +2,7 @@
 
 use egui::{Color32, RichText, Ui};
 
-use crate::bench::LabExample;
+use crate::legacy_bench::LabExample;
 
 /// Action requested from the Experiments view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

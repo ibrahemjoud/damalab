@@ -11,6 +11,7 @@ pub mod decay_lab;
 pub mod equilibrium_lab;
 pub mod experiments;
 pub mod inspector;
+pub mod legacy_bench;
 pub mod packs;
 pub mod periodic_table;
 pub mod universal;
@@ -18,12 +19,13 @@ pub mod vessel;
 
 use std::sync::Arc;
 
-use bench::BenchState;
+use bench::BenchScreen;
 use browser::DataBrowserState;
 use decay_lab::DecayLabState;
 use egui::{CentralPanel, FontData, FontDefinitions, FontFamily, Panel, RichText, Ui};
 use equilibrium_lab::EquilibriumLabState;
 use experiments::ExperimentsAction;
+use legacy_bench::BenchState;
 use packs::{IAEA_PACK_KEY, M6_LAB_PACK_KEY, embedded_pack, load_embedded_pack};
 use periodic_table::PeriodicTableState;
 use sim_data::DataPack;
@@ -54,6 +56,7 @@ pub fn install_fonts(ctx: &egui::Context) {
 enum Tab {
     UniversalLab,
     Bench,
+    LegacyBench,
     EquilibriumLab,
     DecayLab,
     Experiments,
@@ -69,7 +72,8 @@ enum Tab {
 pub struct DamaLabShell {
     tab: Tab,
     universal: UniversalLabState,
-    bench: BenchState,
+    bench: BenchScreen,
+    legacy_bench: BenchState,
     equilibrium: EquilibriumLabState,
     decay: DecayLabState,
     experiments_effects_enabled: bool,
@@ -89,6 +93,16 @@ impl DamaLabShell {
     /// Create the view and load the embedded packs needed by the bench and labs.
     #[must_use]
     pub fn new() -> Self {
+        Self::new_with_render_state(None)
+    }
+
+    /// Create the view and, when eframe provides a wgpu render state, install
+    /// the custom scene painter for the direct-manipulation bench.
+    #[must_use]
+    pub fn new_with_render_state(render_state: Option<&egui_wgpu::RenderState>) -> Self {
+        if let Some(render_state) = render_state {
+            BenchScreen::install_renderer(render_state);
+        }
         let (iaea_pack, iaea_error) = match load_pack(IAEA_PACK_KEY, "IAEA ground-state") {
             Ok(pack) => (Some(pack), None),
             Err(error) => (None, Some(error)),
@@ -108,7 +122,8 @@ impl DamaLabShell {
         Self {
             tab: Tab::UniversalLab,
             universal,
-            bench: BenchState::new(lab_pack, lab_error),
+            bench: BenchScreen::new(),
+            legacy_bench: BenchState::new(lab_pack, lab_error),
             equilibrium: EquilibriumLabState::new(eq_pack, eq_error),
             decay: DecayLabState::new(iaea_pack.clone(), iaea_error.clone()),
             experiments_effects_enabled: true,
@@ -149,6 +164,10 @@ impl DamaLabShell {
             });
         });
         CentralPanel::default().show(ui, |ui| {
+            if self.tab == Tab::Bench {
+                self.bench.show(ui);
+                return;
+            }
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             egui::ScrollArea::vertical()
                 .id_salt(("damalab_tab_scroll", self.tab))
@@ -160,21 +179,22 @@ impl DamaLabShell {
                             if let Some(action) = self.universal.show(ui) {
                                 match action {
                                     UniversalAction::LoadAqueous(pack) => {
-                                        self.bench.set_pack(Arc::new(pack));
-                                        self.tab = Tab::Bench;
+                                        self.legacy_bench.set_pack(Arc::new(pack));
+                                        self.tab = Tab::LegacyBench;
                                     }
                                 }
                             }
                         }
-                        Tab::Bench => self.bench.show(ui),
+                        Tab::Bench => {}
+                        Tab::LegacyBench => self.legacy_bench.show(ui),
                         Tab::EquilibriumLab => self.equilibrium.show(ui),
                         Tab::DecayLab => self.decay.show(ui),
                         Tab::Experiments => {
                             if let Some(action) = experiments::show_experiments(ui) {
                                 match action {
                                     ExperimentsAction::LoadBench(experiment) => {
-                                        self.bench.load_example(experiment, true);
-                                        self.tab = Tab::Bench;
+                                        self.legacy_bench.load_example(experiment, true);
+                                        self.tab = Tab::LegacyBench;
                                     }
                                     ExperimentsAction::OpenDecayLab => {
                                         self.tab = Tab::DecayLab;
@@ -186,7 +206,7 @@ impl DamaLabShell {
                         Tab::DataBrowser => self.browser.show(ui),
                         Tab::Settings => {
                             experiments::show_settings(ui, &mut self.experiments_effects_enabled);
-                            self.bench
+                            self.legacy_bench
                                 .set_effects_enabled(self.experiments_effects_enabled);
                         }
                         Tab::AddOns => experiments::show_addons(ui),
@@ -214,8 +234,8 @@ mod tests {
     fn shell_loads_default_bench_and_renders_all_views_headlessly() {
         let mut shell = DamaLabShell::new();
         assert_eq!(shell.tab, Tab::UniversalLab);
-        assert!(shell.bench.snapshot().is_some());
-        assert!(shell.bench.snapshot().unwrap().ph().is_some());
+        assert!(shell.legacy_bench.snapshot().is_some());
+        assert!(shell.legacy_bench.snapshot().unwrap().ph().is_some());
         let tabs = [
             Tab::UniversalLab,
             Tab::Bench,

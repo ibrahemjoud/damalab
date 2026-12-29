@@ -1,0 +1,33 @@
+# Bench vessels, tools and initial sandbox setup.
+# set_by: DamaLab game design (author settings, 2026-12-30).
+schema_version = 1
+set_by = "DamaLab game design"
+note = "Vessel capacities and gesture geometry are game controls. The solver is told the solvent water mass and reagent moles."
+
+bench_temperature_k = 298.15
+bench_pressure_pa = 100000.0
+initial_vessel = "beaker"
+initial_fill_ml = 100.0
+
+[vessel.beaker]
+label = "Beaker"
+capacity_ml = 250.0
+width_ratio = 0.34
+height_ratio = 0.42
+style = "beaker"
+
+[vessel.flask]
+label = "Erlenmeyer flask"
+capacity_ml = 250.0
+width_ratio = 0.36
+height_ratio = 0.46
+style = "flask"
+
+[wash_bottle]
+label = "Wash bottle"
+capacity_ml = 500.0
+note = "Adds pure solvent water. Engine solvent mass increases by volume times IAPWS liquid-water density at the bench temperature."
+
+[ph_probe]
+label = "pH probe"
+note = "Reading appears only while the probe tip is immersed in the vessel liquid."

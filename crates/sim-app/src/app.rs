@@ -15,7 +15,7 @@ impl DamaLabApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         sim_view::install_fonts(&cc.egui_ctx);
         Self {
-            shell: DamaLabShell::new(),
+            shell: DamaLabShell::new_with_render_state(cc.wgpu_render_state.as_ref()),
         }
     }
 }

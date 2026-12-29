@@ -12,7 +12,7 @@ use sim_data::{
     build_model_from_catalog, generate_coverage_report, solve_gas_pack,
 };
 
-use crate::bench::BenchState;
+use crate::legacy_bench::BenchState;
 use crate::vessel::{ChamberSpecies, GasChamberScene, chamber_species_color, draw_gas_chamber};
 
 /// Action returned by the Universal Lab view to the shell.
