@@ -501,7 +501,7 @@ pub fn format_equilibrium_report(
     if !solution.excluded_species.is_empty() {
         let _ = writeln!(
             out,
-            "excluded species (zero element total in input): {}",
+            "excluded species (zero element total or numerically negligible): {}",
             solution.excluded_species.join(", ")
         );
     }

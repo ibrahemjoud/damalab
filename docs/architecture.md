@@ -784,14 +784,22 @@ derived, never hand-written.
   independent element/charge constraints by Gaussian rank with an augmented
   consistency check, and verifies the active model is square
   (`constraint rank + independent reactions = active species`).
-- The KKT system is solved in scaled log-molality variables plus log solvent
-  amount using damped Newton with an analytic Jacobian (including Davies
-  derivative through ionic strength) and several generic starting points.
-  Convergence requires max relative element balance and charge balance
-  <= 1e-10 (with a double-precision absolute floor for redundant rows such as
-  charge in pure water) and max mass-action residual <= 1e-9 log10.
-  Failures return `NonConvergence`/`SingularMatrix`/model errors, never a
-  plausible-looking success.
+- The KKT system is solved in scaled log-molality variables, log solvent
+  amount, and linear solid-phase/gas amounts using damped Newton with an
+  analytic Jacobian (including Davies derivative through ionic strength) and
+  several generic starting points. Convergence requires max relative element
+  balance and charge balance <= 1e-10 (with a double-precision absolute floor
+  for redundant rows such as charge in pure water) and max mass-action
+  residual <= 1e-9 log10. Singular linear solves name the offending variable
+  (species/phase) and equation (element/charge balance, reaction, phase/gas
+  equilibrium), identifying degenerate species/phases/constraints instead of
+  reporting only a column number. If Newton stalls because redox trace species
+  have molalities below `1e-12 mol/kg` and near-zero Jacobian constraint
+  columns, the solver retries with those numerically negligible species and
+  their dependent reactions excluded under closure, emits a visible warning
+  listing them, and keeps the original solution whenever it converges
+  normally. Failures return `NonConvergence`/`SingularMatrix`/model errors,
+  never a plausible-looking success.
 - Results report pH = `-log10(a_H+)`, ionic strength, water activity, species
   molality/coefficient/activity/moles, relative `G/(RT)` in the declared
   standard-state gauge, per-element/charge residuals, iterations, warnings,
@@ -802,11 +810,16 @@ derived, never hand-written.
   separate curated packs; see below.)
 - M4 precipitation extends the same solver with pure solid phases. Aqueous
   mass-action/balance equations are augmented by phase equilibrium rows
-  `solid + lhs = rhs` (unit solid activity; `log10(IAP/K) = SI`) and one log
-  amount variable per present phase. An active-set loop starts with no solid
-  present, adds the most supersaturated available phase when
-  `SI > 1e-8`, removes a phase whose equilibrium amount falls below
-  `1e-12 mol`, and recomputes; absent phases report `SI <= 0`. Initial solid
+  `solid + lhs = rhs` (unit solid activity; `log10(IAP/K) = SI`) and one
+  linear phase-amount variable (moles) per present phase, allowing an unstable
+  phase to pass through zero without a singular log-variable boundary and be
+  removed by the active-set loop. An active-set loop starts with no solid
+  present, adds the most supersaturated available phase when `SI > 1e-8`,
+  removes a phase whose equilibrium amount falls below `1e-12 mol` (including
+  negative trial amounts), and recomputes; absent phases report `SI <= 0`.
+  This resolves competing basic copper sulfate phases (for example supersaturated
+  Antlerite replacing metastable Brochantite) and other phase-competition
+  singularities. Initial solid
   amounts contribute to element totals and are reported as
   initial/final/change. Phase Gibbs potentials and element balances include
   solids; phase-equilibrium residuals are part of convergence and reporting.

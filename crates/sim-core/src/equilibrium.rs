@@ -1474,6 +1474,7 @@ struct ActiveSystem {
     constraint_phase_coeffs: Vec<Vec<f64>>,
     constraint_gas_coeffs: Vec<Vec<f64>>,
     reaction_rows: Vec<Vec<f64>>,
+    constraint_labels: Vec<String>,
     element_totals: BTreeMap<String, f64>,
 }
 
@@ -1495,12 +1496,250 @@ struct EvalState {
     jacobian: Vec<Vec<f64>>,
 }
 
+/// Species below this molality are treated as numerically negligible only
+/// when Newton fails because their tiny constraint columns make the Jacobian
+/// ill-conditioned. They are omitted with an explicit warning and are never
+/// used to replace a well-conditioned solution.
+const TRACE_PRUNE_MOLALITY: f64 = 1.0e-12;
+const TRACE_PRUNE_MAX_ATTEMPTS: usize = 4;
+
+#[derive(Debug, Clone)]
+struct SolveProbe {
+    residual_norm: f64,
+    x: Vec<f64>,
+    solute_ids: Vec<String>,
+}
+
+fn record_probe(
+    probe: &mut Option<SolveProbe>,
+    model: &AqueousModel,
+    system: &ActiveSystem,
+    x: &[f64],
+    residual: &[f64],
+) {
+    let norm = vector_norm(residual);
+    if !norm.is_finite() {
+        return;
+    }
+    if probe
+        .as_ref()
+        .is_some_and(|existing| existing.residual_norm <= norm)
+    {
+        return;
+    }
+    let solute_ids = system
+        .solute_local
+        .iter()
+        .map(|&local| model.species[system.active_species[local]].id.clone())
+        .collect();
+    *probe = Some(SolveProbe {
+        residual_norm: norm,
+        x: x.to_vec(),
+        solute_ids,
+    });
+}
+
+fn protected_trace_species(model: &AqueousModel, input: &EquilibriumInput) -> BTreeSet<String> {
+    let mut protected: BTreeSet<String> = ["H2O", "H+", "OH-"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    protected.insert(model.species[model.solvent_index].id.clone());
+    for (phase_id, amount) in &input.initial_solids_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        if let Some(phase) = model.phases.iter().find(|phase| phase.id == *phase_id) {
+            for &(species_index, _) in &phase.terms {
+                protected.insert(model.species[species_index].id.clone());
+            }
+        }
+    }
+    for (gas_id, amount) in &input.initial_gases_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        if let Some(gas) = model.gases.iter().find(|gas| gas.id == *gas_id) {
+            for &(species_index, _) in &gas.terms {
+                protected.insert(model.species[species_index].id.clone());
+            }
+        }
+    }
+    protected
+}
+
+fn close_excluded_species(
+    model: &AqueousModel,
+    element_totals: &BTreeMap<String, f64>,
+    excluded: &mut BTreeSet<String>,
+) {
+    let positive_elements: BTreeSet<&str> = element_totals
+        .iter()
+        .filter(|(_, amount)| **amount > 0.0)
+        .map(|(element, _)| element.as_str())
+        .collect();
+    loop {
+        let active_species: BTreeSet<usize> = model
+            .species
+            .iter()
+            .enumerate()
+            .filter(|(_, species)| {
+                !excluded.contains(&species.id)
+                    && (species.is_solvent
+                        || species
+                            .composition
+                            .keys()
+                            .all(|element| positive_elements.contains(element.as_str())))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let active_reactions: Vec<&ReactionEquilibrium> = model
+            .reactions
+            .iter()
+            .filter(|reaction| {
+                reaction
+                    .terms
+                    .iter()
+                    .all(|(species_index, _)| active_species.contains(species_index))
+            })
+            .collect();
+        let mut changed = false;
+        for &species_index in &active_species {
+            let species = &model.species[species_index];
+            if species.is_solvent || model.basis_species.contains(&species_index) {
+                continue;
+            }
+            let produced = active_reactions.iter().any(|reaction| {
+                reaction
+                    .terms
+                    .iter()
+                    .any(|(index, coefficient)| *index == species_index && *coefficient > 0.0)
+            });
+            if !produced {
+                excluded.insert(species.id.clone());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
 /// Solve one aqueous equilibrium problem, allowing pure solid phases to
 /// precipitate or dissolve through an active-set loop.
 pub fn solve_equilibrium(
     model: &AqueousModel,
     activity: &dyn ActivityModel,
     input: &EquilibriumInput,
+) -> Result<EquilibriumSolution, EquilibriumError> {
+    let protected = protected_trace_species(model, input);
+    let element_totals = input_element_totals(model, input)?;
+    let mut excluded_species = BTreeSet::new();
+    let mut last_error: Option<EquilibriumError> = None;
+    for attempt in 0..=TRACE_PRUNE_MAX_ATTEMPTS {
+        let mut probe: Option<SolveProbe> = None;
+        match solve_equilibrium_inner(model, activity, input, &excluded_species, &mut probe) {
+            Ok(mut solution) => {
+                if !excluded_species.is_empty() {
+                    let names: Vec<&str> = excluded_species.iter().map(String::as_str).collect();
+                    solution.warnings.push(format!(
+                        "numerically negligible species excluded during solve (molality below {TRACE_PRUNE_MOLALITY:.0e} mol/kg): {}; their trace amounts are omitted from balances/results",
+                        names.join(", ")
+                    ));
+                }
+                return Ok(solution);
+            }
+            Err(
+                error @ (EquilibriumError::SingularMatrix(_)
+                | EquilibriumError::NonConvergence { .. }),
+            ) => {
+                last_error = Some(error);
+                if attempt == TRACE_PRUNE_MAX_ATTEMPTS {
+                    break;
+                }
+                let Some(probe) = probe else {
+                    break;
+                };
+                let mut newly_excluded = BTreeSet::new();
+                for (value, species_id) in probe.x.iter().zip(probe.solute_ids.iter()) {
+                    if protected.contains(species_id) || excluded_species.contains(species_id) {
+                        continue;
+                    }
+                    if value.is_finite() && value.exp() < TRACE_PRUNE_MOLALITY {
+                        newly_excluded.insert(species_id.clone());
+                    }
+                }
+                if newly_excluded.is_empty() {
+                    break;
+                }
+                for species in &newly_excluded {
+                    excluded_species.insert(species.clone());
+                }
+                close_excluded_species(model, &element_totals, &mut excluded_species);
+                // Remove any species that was just cascaded out from the
+                // candidate check; keep only active-element-compatible
+                // species in the solver.
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| {
+        EquilibriumError::Numerical("equilibrium solve failed without a recorded error".to_owned())
+    }))
+}
+
+fn input_element_totals(
+    model: &AqueousModel,
+    input: &EquilibriumInput,
+) -> Result<BTreeMap<String, f64>, EquilibriumError> {
+    let solvent_amount_initial = input.water_mass_kg / model.solvent_molar_mass_kg_per_mol;
+    if !solvent_amount_initial.is_finite() || solvent_amount_initial <= 0.0 {
+        return Err(EquilibriumError::InvalidInput(
+            "water mass and solvent molar mass give a non-positive solvent amount".to_owned(),
+        ));
+    }
+    let mut element_totals: BTreeMap<String, f64> = BTreeMap::new();
+    let solvent = &model.species[model.solvent_index];
+    for (element, count) in &solvent.composition {
+        element_totals.insert(element.clone(), f64::from(*count) * solvent_amount_initial);
+    }
+    for (element, amount) in &input.added_elements_mol {
+        if *amount > 0.0 {
+            *element_totals.entry(element.clone()).or_insert(0.0) += *amount;
+        }
+    }
+    for (phase_id, amount) in &input.initial_solids_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        let Some(phase) = model.phases.iter().find(|phase| phase.id == *phase_id) else {
+            continue;
+        };
+        for (element, count) in &phase.composition {
+            *element_totals.entry(element.clone()).or_insert(0.0) += f64::from(*count) * *amount;
+        }
+    }
+    for (gas_id, amount) in &input.initial_gases_mol {
+        if *amount <= 0.0 {
+            continue;
+        }
+        let Some(gas) = model.gases.iter().find(|gas| gas.id == *gas_id) else {
+            continue;
+        };
+        for (element, count) in &gas.composition {
+            *element_totals.entry(element.clone()).or_insert(0.0) += f64::from(*count) * *amount;
+        }
+    }
+    Ok(element_totals)
+}
+
+fn solve_equilibrium_inner(
+    model: &AqueousModel,
+    activity: &dyn ActivityModel,
+    input: &EquilibriumInput,
+    excluded_species: &BTreeSet<String>,
+    probe: &mut Option<SolveProbe>,
 ) -> Result<EquilibriumSolution, EquilibriumError> {
     validate_input(model, activity, input)?;
 
@@ -1584,7 +1823,7 @@ pub fn solve_equilibrium(
         }
     }
 
-    let system = build_active_system(model, &element_totals)?;
+    let system = build_active_system(model, &element_totals, excluded_species)?;
     let aqueous_reaction_k = evaluate_reaction_constants(model, &system, input.temperature_k)?;
     let phase_log10_k: Vec<f64> = model
         .phases
@@ -1602,6 +1841,7 @@ pub fn solve_equilibrium(
         .filter(|(_, amount)| **amount > 0.0)
         .map(|(element, _)| element.as_str())
         .collect();
+    let active_species_ids: BTreeSet<usize> = system.active_species.iter().copied().collect();
     let available_phases: Vec<usize> = model
         .phases
         .iter()
@@ -1611,6 +1851,10 @@ pub fn solve_equilibrium(
                 .composition
                 .keys()
                 .all(|element| positive_elements.contains(element.as_str()))
+                && phase
+                    .terms
+                    .iter()
+                    .all(|(species_index, _)| active_species_ids.contains(species_index))
         })
         .map(|(index, _)| index)
         .collect();
@@ -1623,6 +1867,10 @@ pub fn solve_equilibrium(
                 gas.composition
                     .keys()
                     .all(|element| positive_elements.contains(element.as_str()))
+                    && gas
+                        .terms
+                        .iter()
+                        .all(|(species_index, _)| active_species_ids.contains(species_index))
             })
             .map(|(index, _)| index)
             .collect()
@@ -1636,9 +1884,7 @@ pub fn solve_equilibrium(
     for _ in 0..=MAX_PHASE_ACTIVE_SET_ITERATIONS {
         let phase_guesses: Vec<f64> = active_phases
             .iter()
-            .map(|&phase_index| {
-                phase_amount_guess(&model.phases[phase_index], &element_totals).ln()
-            })
+            .map(|&phase_index| phase_amount_guess(&model.phases[phase_index], &element_totals))
             .collect();
         let gas_guesses: Vec<f64> = active_gases
             .iter()
@@ -1674,6 +1920,7 @@ pub fn solve_equilibrium(
                 &active_gases,
                 &gas_log10_k,
                 guess,
+                probe,
             ) {
                 Ok(solution) => {
                     solved = Some(solution);
@@ -1940,6 +2187,7 @@ fn validate_input(
 fn build_active_system(
     model: &AqueousModel,
     element_totals: &BTreeMap<String, f64>,
+    excluded_species: &BTreeSet<String>,
 ) -> Result<ActiveSystem, EquilibriumError> {
     let positive_elements: BTreeSet<&str> = element_totals
         .iter()
@@ -1949,6 +2197,9 @@ fn build_active_system(
 
     let mut active_species = Vec::new();
     for (index, species) in model.species.iter().enumerate() {
+        if excluded_species.contains(&species.id) && !species.is_solvent {
+            continue;
+        }
         let active = species.is_solvent
             || species
                 .composition
@@ -2059,10 +2310,15 @@ fn build_active_system(
     let mut constraint_totals = Vec::with_capacity(selected.len());
     let mut constraint_phase_coeffs = Vec::with_capacity(selected.len());
     let mut constraint_gas_coeffs = Vec::with_capacity(selected.len());
+    let mut constraint_labels = Vec::with_capacity(selected.len());
     for &row_index in &selected {
         constraint_rows.push(matrix[row_index].clone());
         constraint_totals.push(all_constraint_rows[row_index].2);
         let kind = &all_constraint_rows[row_index].0;
+        constraint_labels.push(match kind {
+            ConstraintKind::Element(element) => format!("element balance {element}"),
+            ConstraintKind::Charge => "charge balance".to_owned(),
+        });
         constraint_phase_coeffs.push(
             model
                 .phases
@@ -2147,6 +2403,7 @@ fn build_active_system(
         constraint_phase_coeffs,
         constraint_gas_coeffs,
         reaction_rows: reaction_residual_rows,
+        constraint_labels,
         element_totals: element_totals.clone(),
     })
 }
@@ -2223,6 +2480,7 @@ fn attempt_solve(
     active_gases: &[usize],
     gas_log10_k: &[f64],
     mut x: Vec<f64>,
+    probe: &mut Option<SolveProbe>,
 ) -> Result<EquilibriumSolution, EquilibriumError> {
     let variable_count = system.solute_local.len() + 1 + active_phases.len() + active_gases.len();
     if x.len() != variable_count {
@@ -2247,6 +2505,7 @@ fn attempt_solve(
             &x,
             true,
         )?;
+        record_probe(probe, model, system, &x, &state.residual);
         if is_converged(
             model,
             activity,
@@ -2265,7 +2524,60 @@ fn attempt_solve(
         }
         let mut jacobian = state.jacobian;
         let mut rhs: Vec<f64> = state.residual.iter().map(|value| -value).collect();
-        let delta = solve_linear_system(&mut jacobian, &mut rhs).map_err(|message| {
+        let ns = system.solute_local.len();
+        let mut column_labels: Vec<String> = system
+            .solute_local
+            .iter()
+            .map(|&local| {
+                format!(
+                    "species log-molality {}",
+                    model.species[system.active_species[local]].id
+                )
+            })
+            .collect();
+        column_labels.push("solvent log-amount".to_owned());
+        for &phase_index in active_phases {
+            column_labels.push(format!(
+                "solid phase amount {}",
+                model.phases[phase_index].name
+            ));
+        }
+        for &gas_index in active_gases {
+            column_labels.push(format!("gas log-amount {}", model.gases[gas_index].name));
+        }
+        if column_labels.len() != ns + 1 + active_phases.len() + active_gases.len() {
+            return Err(EquilibriumError::Numerical(
+                "column label count mismatch in solver".to_owned(),
+            ));
+        }
+        let mut row_labels: Vec<String> = system.constraint_labels.clone();
+        for &reaction_index in &system.active_reactions {
+            row_labels.push(format!(
+                "reaction mass action {}",
+                model.reactions[reaction_index].id
+            ));
+        }
+        for &phase_index in active_phases {
+            row_labels.push(format!(
+                "solid phase equilibrium {}",
+                model.phases[phase_index].name
+            ));
+        }
+        for &gas_index in active_gases {
+            row_labels.push(format!("gas equilibrium {}", model.gases[gas_index].name));
+        }
+        if row_labels.len() != jacobian.len() {
+            return Err(EquilibriumError::Numerical(
+                "row label count mismatch in solver".to_owned(),
+            ));
+        }
+        let delta = solve_linear_system_labeled(
+            &mut jacobian,
+            &mut rhs,
+            Some(&column_labels),
+            Some(&row_labels),
+        )
+        .map_err(|message| {
             EquilibriumError::SingularMatrix(format!("iteration {iteration}: {message}"))
         })?;
         let norm = vector_norm(&state.residual);
@@ -2280,8 +2592,12 @@ fn attempt_solve(
                 .zip(delta.iter())
                 .map(|(value, change)| value + step * change)
                 .collect();
-            if candidate.iter().any(|value| {
-                !value.is_finite() || *value < LOG_LOWER_BOUND || *value > LOG_UPPER_BOUND
+            let phase_start = system.solute_local.len() + 1;
+            let phase_end = phase_start + active_phases.len();
+            if candidate.iter().enumerate().any(|(index, value)| {
+                !value.is_finite()
+                    || ((index < phase_start || index >= phase_end)
+                        && (*value < LOG_LOWER_BOUND || *value > LOG_UPPER_BOUND))
             }) {
                 step *= 0.5;
                 continue;
@@ -2433,10 +2749,14 @@ fn evaluate_state(
     }
     let mut phase_amounts = Vec::with_capacity(phase_count);
     for position in 0..phase_count {
-        let value = x[ns + 1 + position].exp();
-        if !value.is_finite() || value <= 0.0 {
+        // Active solid phase amounts are linear moles during the Newton
+        // iteration so an unstable phase can pass through zero and be removed
+        // by the active-set loop instead of being trapped at a log-variable
+        // lower bound.
+        let value = x[ns + 1 + position];
+        if !value.is_finite() {
             return Err(EquilibriumError::Numerical(
-                "solid phase amount overflowed or is non-positive".to_owned(),
+                "solid phase amount is not finite".to_owned(),
             ));
         }
         phase_amounts.push(value);
@@ -2605,10 +2925,8 @@ fn evaluate_state(
                 (system.constraint_totals[row_index] - phase_sums[row_index] - gas_sums[row_index])
                     / solvent_moles;
             for (position, &phase_index) in active_phases.iter().enumerate() {
-                matrix[row_index][ns + 1 + position] = system.constraint_phase_coeffs[row_index]
-                    [phase_index]
-                    * phase_amounts[position]
-                    / solvent_moles;
+                matrix[row_index][ns + 1 + position] =
+                    system.constraint_phase_coeffs[row_index][phase_index] / solvent_moles;
             }
             for (position, &gas_index) in active_gases.iter().enumerate() {
                 matrix[row_index][ns + 1 + phase_count + position] =
@@ -3571,11 +3889,25 @@ fn select_independent_rows(matrix: &[Vec<f64>]) -> Result<Vec<usize>, Equilibriu
 }
 
 /// Solve a dense linear system by Gaussian elimination with partial pivoting.
-#[allow(clippy::needless_range_loop)]
 fn solve_linear_system(matrix: &mut [Vec<f64>], rhs: &mut [f64]) -> Result<Vec<f64>, String> {
+    solve_linear_system_labeled(matrix, rhs, None, None)
+}
+
+#[allow(clippy::needless_range_loop)]
+fn solve_linear_system_labeled(
+    matrix: &mut [Vec<f64>],
+    rhs: &mut [f64],
+    column_labels: Option<&[String]>,
+    row_labels: Option<&[String]>,
+) -> Result<Vec<f64>, String> {
     let n = matrix.len();
     if n == 0 || matrix.iter().any(|row| row.len() != n) || rhs.len() != n {
         return Err("linear system dimensions are inconsistent".to_owned());
+    }
+    if column_labels.is_some_and(|labels| labels.len() != n)
+        || row_labels.is_some_and(|labels| labels.len() != n)
+    {
+        return Err("linear system label count mismatch".to_owned());
     }
     let scale = matrix
         .iter()
@@ -3585,6 +3917,13 @@ fn solve_linear_system(matrix: &mut [Vec<f64>], rhs: &mut [f64]) -> Result<Vec<f
     if !scale.is_finite() || scale == 0.0 {
         return Err("linear system is singular (zero matrix)".to_owned());
     }
+    let mut row_order: Vec<usize> = (0..n).collect();
+    let label_text = |prefix: &str, labels: Option<&[String]>, index: usize| -> String {
+        labels
+            .and_then(|labels| labels.get(index))
+            .map(|label| format!("{prefix} `{label}`"))
+            .unwrap_or_else(|| format!("{prefix} {index}"))
+    };
     for col in 0..n {
         let mut pivot_row = col;
         let mut pivot_abs = matrix[col][col].abs();
@@ -3596,11 +3935,16 @@ fn solve_linear_system(matrix: &mut [Vec<f64>], rhs: &mut [f64]) -> Result<Vec<f
             }
         }
         if pivot_abs <= 1.0e-15 * scale {
-            return Err(format!("singular pivot at column {col}"));
+            return Err(format!(
+                "singular pivot at column {col} ({}) while eliminating equation row {col} ({}); degenerate species/phase/constraint or rank deficiency",
+                label_text("variable", column_labels, col),
+                label_text("equation", row_labels, row_order[col])
+            ));
         }
         if pivot_row != col {
             matrix.swap(col, pivot_row);
             rhs.swap(col, pivot_row);
+            row_order.swap(col, pivot_row);
         }
         let pivot = matrix[col][col];
         for row_index in (col + 1)..n {
@@ -3622,7 +3966,11 @@ fn solve_linear_system(matrix: &mut [Vec<f64>], rhs: &mut [f64]) -> Result<Vec<f
         }
         let pivot = matrix[row_index][row_index];
         if !pivot.is_finite() || pivot == 0.0 {
-            return Err("singular back-substitution pivot".to_owned());
+            return Err(format!(
+                "singular back-substitution pivot at column {row_index} ({}) for equation row {row_index} ({}); degenerate species/phase/constraint",
+                label_text("variable", column_labels, row_index),
+                label_text("equation", row_labels, row_order[row_index])
+            ));
         }
         solution[row_index] = value / pivot;
         if !solution[row_index].is_finite() {
@@ -3778,6 +4126,31 @@ mod tests {
             error,
             EquilibriumError::TemperatureOutOfRange { .. }
         ));
+    }
+
+    #[test]
+    fn labeled_linear_solver_names_degenerate_variable_and_equation() {
+        let mut matrix = vec![vec![1.0, 1.0], vec![2.0, 2.0]];
+        let mut rhs = vec![1.0, 2.0];
+        let columns = vec![
+            "species log-molality Cu+2".to_owned(),
+            "solid phase amount CuO".to_owned(),
+        ];
+        let rows = vec![
+            "element balance Cu".to_owned(),
+            "reaction mass action rxn_Cu".to_owned(),
+        ];
+        let error = solve_linear_system_labeled(&mut matrix, &mut rhs, Some(&columns), Some(&rows))
+            .unwrap_err();
+        assert!(error.contains("singular pivot"), "{error}");
+        assert!(
+            error.contains("species log-molality Cu+2") || error.contains("solid phase amount CuO"),
+            "{error}"
+        );
+        assert!(
+            error.contains("element balance Cu") || error.contains("reaction mass action rxn_Cu"),
+            "{error}"
+        );
     }
 
     #[test]

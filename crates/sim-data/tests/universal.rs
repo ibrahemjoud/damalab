@@ -514,6 +514,99 @@ fn frozen_redox_fecl3_naoh_refuses_silent_oxidation_state_change() {
 }
 
 #[test]
+fn copper_wateq4f_models_converge_and_close_balances_with_and_without_frozen_redox() {
+    let catalog = load_catalog("data/generated/catalogs/catalog-wateq4f.json");
+    for redox_policy in [
+        RedoxPolicy::SourceFaithfulWithFallback,
+        RedoxPolicy::FrozenRedox,
+    ] {
+        let sulf = build_model_from_catalog(
+            &catalog,
+            &["H", "O", "Na", "S", "Cu"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            &ModelBuildOptions {
+                redox_policy,
+                activity_model_override: Some("davies".to_owned()),
+                ..ModelBuildOptions::default()
+            },
+        )
+        .unwrap();
+        let chloride = build_model_from_catalog(
+            &catalog,
+            &["H", "O", "Na", "Cl", "Cu"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            &ModelBuildOptions {
+                redox_policy,
+                activity_model_override: Some("davies".to_owned()),
+                ..ModelBuildOptions::default()
+            },
+        )
+        .unwrap();
+        let cases: Vec<(&DataPack, Vec<(&str, f64)>)> = vec![
+            (&sulf.pack, vec![("CuSO4", 0.01)]),
+            (&sulf.pack, vec![("CuSO4", 0.01), ("NaOH", 0.01)]),
+            (&sulf.pack, vec![("CuSO4", 0.01), ("NaOH", 0.02)]),
+            (&sulf.pack, vec![("CuSO4", 0.01), ("NaOH", 0.03)]),
+            (&chloride.pack, vec![("CuCl2", 0.01), ("NaOH", 0.02)]),
+        ];
+        for (pack, additions) in &cases {
+            let prepared = prepare_equilibrium_pack(pack).unwrap();
+            let additions: Vec<(String, f64)> = additions
+                .iter()
+                .map(|(formula, amount)| ((*formula).to_owned(), *amount))
+                .collect();
+            let input = sim_data::build_aqueous_input_for_pack(
+                pack,
+                298.15,
+                100_000.0,
+                1.0,
+                &additions,
+                &[],
+                0.0,
+                &[],
+            )
+            .unwrap();
+            let solution =
+                solve_equilibrium(&prepared.model, prepared.activity.as_ref(), &input).unwrap();
+            let context = format!("{redox_policy:?} {additions:?}");
+            assert!(
+                solution.residuals.converged,
+                "{context} not converged: {:?}",
+                solution.residuals
+            );
+            assert!(
+                solution.residuals.charge_balance.relative_residual < 1.0e-8,
+                "{context} charge balance {:?}",
+                solution.residuals.charge_balance
+            );
+            assert!(
+                solution
+                    .residuals
+                    .element_balances
+                    .values()
+                    .all(|balance| balance.relative_residual < 1.0e-8),
+                "{context} element balances {:?}",
+                solution.residuals.element_balances
+            );
+            for phase in &solution.phases {
+                if phase.final_amount_mol > 1.0e-12 {
+                    let si = phase.saturation_index.unwrap();
+                    assert!(
+                        si.abs() < 1.0e-6,
+                        "{context} present phase {} has SI {si}",
+                        phase.name
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn automatic_nasa_gas_model_solves_ch_o_equilibrium_and_closes_balances() {
     let catalog = load_catalog("data/generated/catalogs/catalog-nasa-cea.json");
     let built = build_model_from_catalog(

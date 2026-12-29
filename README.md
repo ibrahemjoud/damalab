@@ -564,10 +564,12 @@ local Android debug keystore; no release keystore is committed.
     oxidation-state-change warning naming element, from/to state, and reason.
   - Tests cover catalog reproducibility, automatic fluorite model from
     elements, Pitzer NaCl activity coefficient ≈0.658 at 1 mol/kg, frozen-redox
-    fallback and FeCl3/NaOH oxidation-state refusal, NASA C/H/O gas equilibrium
-    mass action/balance closure, Joback acetone/ethanol/acetic-acid/benzene
-    checks, molecule tier precedence, coverage counts, CLI commands and
-    headless Universal Lab rendering.
+    fallback and FeCl3/NaOH oxidation-state refusal, wateq4f Cu sulfate/chloride
+    convergence with and without frozen redox (including competing-phase active
+    sets and trace-species pruning warnings), NASA C/H/O gas equilibrium mass
+    action/balance closure, Joback acetone/ethanol/acetic-acid/benzene checks,
+    molecule tier precedence, coverage counts, CLI commands and headless
+    Universal Lab rendering.
     See [`docs/universal-chemistry-review.md`](docs/universal-chemistry-review.md).
 - `eframe`'s `accesskit` feature is not enabled in M0 because eframe 0.38.1
   only allows it with the Android `game-activity` backend; the Android entry
