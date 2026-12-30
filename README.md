@@ -127,9 +127,12 @@ cd crates/sim-app && trunk serve # local development after one worker build
 
 The script compiles the dedicated solver worker
 (`crates/sim-view/src/worker_bin.rs`), runs `wasm-bindgen --target no-modules`
-into the ignored `crates/sim-app/worker-dist/` directory, and then runs Trunk.
-The web app and the solver worker both load only locally bundled assets; no
-network access is required at run time.
+into `crates/sim-app/worker-dist/`, and then runs Trunk. A prebuilt copy of the
+worker JavaScript and wasm is committed there so a plain
+`cd crates/sim-app && trunk build --release` (used by CI) also works; re-run
+the script after changing the worker source. The web app and the solver worker
+both load only locally bundled assets; no network access is required at run
+time.
 
 ### Windows
 
