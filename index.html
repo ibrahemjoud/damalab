@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
     <title>DamaLab</title>
+    <link rel="icon" href="icons/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="icons/damalab.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="site.webmanifest" />
+    <meta name="theme-color" content="#202020" />
     
 <script type="module">
 import init, * as bindings from './damalab.js';
@@ -23,6 +30,11 @@ try {
 dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
 
 </script>
+    
+    
+    
+    
+    
     <base href="./" />
     <style>
         html, body {
@@ -52,7 +64,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
             text-align: center;
         }
     </style>
-<link rel="modulepreload" href="./damalab.js" crossorigin="anonymous" integrity="sha384-JLYgysZPgMW+M2L4bjbqfvYO3/m/g6JKbVA7kwxEzl7QKWsJO2exlYMRad0VGhyn"><link rel="preload" href="./damalab_bg.wasm" crossorigin="anonymous" integrity="sha384-orEMNN8oD9SnWqAs0q1g3BskmXUImaiixEW8tDnzN4dZXIKgNpBlFaGydCY3jisa" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./damalab.js" crossorigin="anonymous" integrity="sha384-qiDIX37Klsg4sKibRuV/3lE7s+s0cdCA1VFDL7cR8iDA/8zKruobnL0VEBPEpe36"><link rel="preload" href="./damalab_bg.wasm" crossorigin="anonymous" integrity="sha384-1D1KCJ2aFfZZeKDwHc87yShfH1RoxODZY25yvWl8JH+ZfnPeo3zUSaRg3MtKK9XS" as="fetch" type="application/wasm"></head>
 <body>
     <canvas id="the_canvas_id"></canvas>
     <div class="centered" id="loading_text">
