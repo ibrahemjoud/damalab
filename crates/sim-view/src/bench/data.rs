@@ -294,7 +294,7 @@ struct ToolsFile {
     initial_vessel: String,
     initial_fill_ml: f64,
     #[serde(default)]
-    sandbox_vessels: Vec<SandboxVesselFile>,
+    sandbox_vessels: Option<Vec<SandboxVesselFile>>,
     vessel: BTreeMap<String, VesselFile>,
     wash_bottle: WashBottleFile,
     ph_probe: ProbeFile,
@@ -442,8 +442,10 @@ pub struct GameData {
     pub initial_vessel: String,
     /// Initial water fill in millilitres.
     pub initial_fill_ml: f64,
-    /// Independent sandbox bench vessel instances (legacy fallback: one
-    /// instance built from `initial_vessel`/`initial_fill_ml`).
+    /// Configured starting sandbox bench vessels. An explicitly empty list
+    /// means the Virtual Lab starts with a clean bench; containers are then
+    /// added from the Tools cabinet. A missing list keeps the legacy
+    /// single-vessel fallback built from `initial_vessel`/`initial_fill_ml`.
     pub sandbox_vessels: Vec<SandboxVesselSpec>,
     /// Wash bottle.
     pub wash_bottle: WashBottleSpec,
@@ -1075,8 +1077,21 @@ impl GameData {
         if !tools_file.initial_fill_ml.is_finite() || tools_file.initial_fill_ml < 0.0 {
             return Err("tools.toml: initial_fill_ml must be finite and non-negative".to_owned());
         }
-        let mut sandbox_vessels = Vec::with_capacity(tools_file.sandbox_vessels.len());
-        for entry in tools_file.sandbox_vessels {
+        let configured_entries = tools_file.sandbox_vessels.unwrap_or_else(|| {
+            let initial = vessels
+                .iter()
+                .find(|vessel| vessel.id == tools_file.initial_vessel)
+                .map(|vessel| SandboxVesselFile {
+                    vessel: vessel.id.clone(),
+                    label: vessel.label.clone(),
+                    initial_fill_ml: tools_file.initial_fill_ml,
+                    x: 500.0,
+                    bottom_y: 600.0,
+                });
+            initial.into_iter().collect()
+        });
+        let mut sandbox_vessels = Vec::with_capacity(configured_entries.len());
+        for entry in configured_entries {
             let Some(vessel) = vessels.iter().find(|vessel| vessel.id == entry.vessel) else {
                 return Err(format!(
                     "tools.toml: sandbox vessel `{}` references unknown vessel type `{}`",
@@ -1110,19 +1125,6 @@ impl GameData {
                 initial_fill_ml: entry.initial_fill_ml,
                 x: entry.x as f32,
                 bottom_y: entry.bottom_y as f32,
-            });
-        }
-        if sandbox_vessels.is_empty() {
-            let initial = vessels
-                .iter()
-                .find(|vessel| vessel.id == tools_file.initial_vessel)
-                .ok_or_else(|| "tools.toml: initial_vessel is not defined".to_owned())?;
-            sandbox_vessels.push(SandboxVesselSpec {
-                vessel_id: initial.id.clone(),
-                label: initial.label.clone(),
-                initial_fill_ml: tools_file.initial_fill_ml,
-                x: 480.0,
-                bottom_y: 652.0,
             });
         }
         if !tools_file.wash_bottle.capacity_ml.is_finite()
@@ -1306,14 +1308,10 @@ mod tests {
         assert!(data.vessel("sealed_flask").is_some());
         assert!(data.vessel("flask_a").is_some());
         assert!(data.vessel("flask_b").is_some());
-        assert_eq!(data.sandbox_vessels.len(), 3);
-        assert_eq!(data.sandbox_vessels[0].vessel_id, "beaker");
-        assert!((data.sandbox_vessels[0].initial_fill_ml - 100.0).abs() < 1.0e-9);
-        assert_eq!(data.sandbox_vessels[1].label, "Flask A");
-        assert_eq!(data.sandbox_vessels[1].vessel_id, "flask_a");
-        assert_eq!(data.sandbox_vessels[1].initial_fill_ml, 0.0);
-        assert_eq!(data.sandbox_vessels[2].label, "Flask B");
-        assert_eq!(data.sandbox_vessels[2].initial_fill_ml, 0.0);
+        assert!(
+            data.sandbox_vessels.is_empty(),
+            "the Virtual Lab starts with a clean bench; glassware is added from Tools"
+        );
         assert_eq!(data.solids.len(), 6);
         assert!(data.solid("fecl2").is_some());
         assert_eq!(data.species_colours.len(), 6);
@@ -1331,6 +1329,22 @@ mod tests {
         assert!((data.flow.drops_per_s(1000.0) - 30.0).abs() < 1.0e-12);
         let nacl = data.solid("nacl").unwrap();
         assert!((nacl.heap_mass_g() - 0.5844).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn empty_sandbox_list_starts_clean_but_missing_list_keeps_legacy_fallback() {
+        let sim = include_str!("../../../../data/game/sim.toml");
+        let flow = include_str!("../../../../data/game/flow.toml");
+        let bottles = include_str!("../../../../data/game/bottles.toml");
+        let tools = include_str!("../../../../data/game/tools.toml");
+        let clean = GameData::parse(sim, flow, bottles, tools).unwrap();
+        assert!(clean.sandbox_vessels.is_empty());
+
+        let legacy_tools = tools.replace("sandbox_vessels = []", "");
+        let legacy = GameData::parse(sim, flow, bottles, &legacy_tools).unwrap();
+        assert_eq!(legacy.sandbox_vessels.len(), 1);
+        assert_eq!(legacy.sandbox_vessels[0].vessel_id, "beaker");
+        assert_eq!(legacy.sandbox_vessels[0].initial_fill_ml, 100.0);
     }
 
     #[test]

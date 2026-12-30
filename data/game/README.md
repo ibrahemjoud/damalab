@@ -18,10 +18,11 @@ Files:
 - `bottles.toml`: shelf reagent recipes, fills and cap colours. Recipes are
   not coverage: the engine trial-solves each bottle at startup, and unsupported
   formulas are locked with the engine's refusal text.
-- `tools.toml`: vessel capacities/geometry, the sandbox vessel list
-  (`sandbox_vessels`: beaker with 100 mL water plus two empty flasks), initial
-  design positions for dragging (layout only), burette/pipette settings,
-  probes, gas valve and tool labels/notes.
+- `tools.toml`: vessel capacities/geometry, the sandbox starting vessel list
+  (`sandbox_vessels = []`: the Virtual Lab starts with a clean, glassware-free
+  bench and adds numbered beakers/flasks from Tools), legacy/bootstrap
+  `initial_vessel`/`initial_fill_ml` values, burette/pipette settings, probes,
+  gas valve and tool labels/notes.
 - `solids.toml`: solid jars, spatula heap moles and **author-supplied nominal
   molar masses for the balance display only**. The engine receives moles.
 - `species_colours.toml`: illustrative species colours and molality thresholds.

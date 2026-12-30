@@ -173,22 +173,14 @@ impl DamaLabShell {
             ui.horizontal_wrapped(|ui| {
                 ui.heading(RichText::new("DamaLab").strong());
                 ui.separator();
-                let tabs = [
+                let primary = [
                     (Tab::UniversalLab, "Universal Lab"),
-                    (Tab::Bench, "Bench"),
+                    (Tab::Bench, "Virtual Lab"),
                     (Tab::Challenges, "Challenges"),
-                    (Tab::Notebook, "Notebook"),
                     (Tab::Mystery, "Mystery"),
-                    (Tab::EquilibriumLab, "Equilibrium"),
-                    (Tab::DecayLab, "Decay"),
                     (Tab::Experiments, "Experiments"),
-                    (Tab::PeriodicTable, "Periodic table"),
-                    (Tab::DataBrowser, "Data Browser"),
-                    (Tab::AddOns, "Add-ons"),
-                    (Tab::Settings, "Settings"),
-                    (Tab::View3d, "3D (later)"),
                 ];
-                for (tab, label) in tabs {
+                for (tab, label) in primary {
                     if ui
                         .selectable_label(self.tab == tab, RichText::new(label))
                         .clicked()
@@ -196,6 +188,33 @@ impl DamaLabShell {
                         self.tab = tab;
                     }
                 }
+                let secondary = [
+                    (Tab::Notebook, "Notebook"),
+                    (Tab::EquilibriumLab, "Equilibrium"),
+                    (Tab::DecayLab, "Decay"),
+                    (Tab::PeriodicTable, "Periodic table"),
+                    (Tab::DataBrowser, "Data Browser"),
+                    (Tab::AddOns, "Add-ons"),
+                    (Tab::Settings, "Settings"),
+                    (Tab::View3d, "3D (later)"),
+                ];
+                let secondary_active = secondary.iter().find(|(tab, _)| *tab == self.tab);
+                let menu_label = secondary_active
+                    .map_or_else(|| "More ▾".to_owned(), |(_, label)| format!("{label} ▾"));
+                ui.menu_button(RichText::new(menu_label).strong(), |ui| {
+                    ui.set_min_width(170.0);
+                    ui.small("Reference & setup");
+                    ui.separator();
+                    for (tab, label) in secondary {
+                        if ui
+                            .selectable_label(self.tab == tab, RichText::new(label))
+                            .clicked()
+                        {
+                            self.tab = tab;
+                            ui.close();
+                        }
+                    }
+                });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.small("offline");
                 });

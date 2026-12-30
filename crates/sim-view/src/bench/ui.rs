@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use egui::scroll_area::ScrollBarVisibility;
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontId, Layout, Pos2, Rect, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Layout, Pos2, Rect, RichText,
+    ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 
 use super::challenge::{ChallengeDef, ChallengeEvaluation, evaluate_challenge};
@@ -16,12 +17,10 @@ use super::mystery::{MysteryCandidate, MysteryCase};
 use super::notebook::{notebook_entries, notebook_markdown};
 use super::protocol::{EngineInput, EngineJob, EngineScience};
 use super::render::{
-    BALANCE_PAN, BURETTE_LOAD_ZONE, BURETTE_TIP, BottlePose, BubblePose, DESIGN_HEIGHT,
-    DESIGN_WIDTH, DPoint, DropPose, FLAME_KNOB, GAS_VALVE_CENTER, METER_RECT, PipetteDragVisual,
-    ProbePose, STIR_BUTTON, STOPCOCK_HANDLE, STOPCOCK_PIVOT, SceneLayout, SceneVisual,
-    VesselGeometry, WASTE_RECT, attached_probe_pose, install_scene_pipeline, paint_scene,
-    parked_probe_pose, parked_thermometer_pose, pipette_center, point_in_rect, shelf_bottle_center,
-    solid_jar_center, wash_bottle_center,
+    BURETTE_LOAD_ZONE, BURETTE_TIP, BURETTE_X, BottlePose, BubblePose, DESIGN_HEIGHT, DESIGN_WIDTH,
+    DPoint, DropPose, FLAME_KNOB, PipetteDragVisual, ProbePose, STIR_BUTTON, STOPCOCK_HANDLE,
+    STOPCOCK_PIVOT, SceneLayout, SceneVisual, VesselGeometry, attached_probe_pose,
+    install_scene_pipeline, paint_scene, parked_probe_pose, parked_thermometer_pose, point_in_rect,
 };
 use super::scene::{
     AccuracyBadge, QuantityInspector, QuantityView, SceneExtras, SceneTree, build_scene_tree,
@@ -31,13 +30,71 @@ use super::session::{LabCommand, LabSetup, LabTimeline, SharedInventory, engine_
 use super::sound::{SoundCue, play as play_sound};
 use super::worker::{ClientEvent, SolverClient};
 
-const PANEL_WIDTH: f32 = 342.0;
+const TOOLS_PANEL_WIDTH: f32 = 216.0;
+const CHEMICALS_PANEL_WIDTH: f32 = 232.0;
+const COLLAPSED_TAB_WIDTH: f32 = 34.0;
+const CARD_HEIGHT: f32 = 46.0;
+const SHELF_SLOTS: usize = 5;
+const CABINET_FILL: Color32 = Color32::from_rgb(25, 32, 39);
+const CABINET_SHELF: Color32 = Color32::from_rgb(57, 47, 40);
+const CABINET_STROKE: Color32 = Color32::from_rgb(76, 93, 106);
+const CARD_FILL: Color32 = Color32::from_rgb(38, 48, 58);
+const CARD_HOVER: Color32 = Color32::from_rgb(51, 65, 78);
+const CARD_DISABLED: Color32 = Color32::from_rgb(31, 37, 44);
+const CARD_STROKE: Color32 = Color32::from_rgb(68, 85, 99);
+const TEXT_PRIMARY: Color32 = Color32::from_rgb(231, 239, 245);
+const TEXT_SECONDARY: Color32 = Color32::from_rgb(167, 187, 202);
+const TEXT_DIM: Color32 = Color32::from_rgb(113, 128, 142);
+const ACCENT_CYAN: Color32 = Color32::from_rgb(113, 209, 205);
+const ACCENT_GOLD: Color32 = Color32::from_rgb(226, 182, 112);
+/// Glassware presented in the Tools cabinet. The flask entry reuses the
+/// narrow multi-vessel flask geometry rather than the legacy single-vessel
+/// template. All values come from `data/game/tools.toml`.
+const GLASSWARE_SPECS: [&str; 3] = ["beaker", "flask_a", "sealed_flask"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ToolKind {
     Bottle(usize),
     Wash,
     Pipette(usize),
+}
+
+/// A draggable item stored in one of the two side cabinets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PanelItem {
+    Bottle(usize),
+    Solid(usize),
+    Glassware(usize),
+    Wash,
+    Burette,
+    Pipette(usize),
+    PhProbe,
+    Thermometer,
+    Gas,
+    StirBar,
+    Waste,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PanelDrag {
+    item: PanelItem,
+    press_pointer: Pos2,
+    moved: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum PanelEvent {
+    Click(PanelItem),
+    DragStart(PanelItem, Pos2),
+}
+
+/// One item currently parked on the recessed storage shelf above the bench.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShelfEntry {
+    /// A bench vessel (with its solution, timeline and solver cache) put away.
+    Vessel(usize),
+    /// A tool or chemical shortcut dragged from one of the side cabinets.
+    Item(PanelItem),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,23 +126,11 @@ struct ProbeDrag {
     tip: DPoint,
 }
 
-#[derive(Debug, Clone)]
-struct ReturnAnim {
-    kind: ToolKind,
-    from_center: DPoint,
-    from_angle_deg: f32,
-    started_s: f64,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PressTarget {
-    Meter,
     Vessel(usize),
-    Tool(ToolKind),
-    LockedBottle(usize),
-    SolidJar(usize),
     Burette,
-    Waste,
+    Shelf(usize),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -100,6 +145,13 @@ struct VesselDrag {
 struct BuretteDrag {
     pivot: DPoint,
     angle_deg: f32,
+    moved: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BuretteMoveDrag {
+    grab_offset: DPoint,
+    press_pointer: DPoint,
     moved: bool,
 }
 
@@ -132,6 +184,7 @@ struct VesselRuntime {
     results: Vec<Option<Result<EngineScience, String>>>,
     position: DPoint,
     home_position: DPoint,
+    shelved: bool,
 }
 
 /// Persistent game-bench screen.
@@ -155,7 +208,6 @@ pub struct BenchScreen {
     drag_vessel: Option<VesselDrag>,
     press_target: Option<PressTarget>,
     press_pointer: Option<DPoint>,
-    return_anim: Option<ReturnAnim>,
     next_step_at: Option<f64>,
     solid_checks: Vec<(String, Result<(), String>)>,
     challenge_def: Option<ChallengeDef>,
@@ -185,6 +237,24 @@ pub struct BenchScreen {
     heater_hold: bool,
     heater_next_at: Option<f64>,
     last_tick_s: Option<f64>,
+    tools_open: bool,
+    chemicals_open: bool,
+    zoom_open: bool,
+    burette_deployed: bool,
+    burette_offset: DPoint,
+    drag_burette: Option<BuretteMoveDrag>,
+    panel_drag: Option<PanelDrag>,
+    last_pointer_screen: Option<Pos2>,
+    last_pointer_design: Option<DPoint>,
+    last_scene_rect: Rect,
+    bottle_card_rects: Vec<(usize, Rect)>,
+    solid_card_rects: Vec<(usize, Rect)>,
+    waste_drop_rect: Option<Rect>,
+    shelf: Vec<ShelfEntry>,
+    shelf_rows: usize,
+    shelf_open: bool,
+    chemical_filter: String,
+    chemical_section: u8,
 }
 
 impl std::fmt::Debug for BenchScreen {
@@ -256,7 +326,6 @@ impl BenchScreen {
             drag_vessel: None,
             press_target: None,
             press_pointer: None,
-            return_anim: None,
             next_step_at: None,
             solid_checks: Vec::new(),
             challenge_def: None,
@@ -286,6 +355,24 @@ impl BenchScreen {
             heater_hold: false,
             heater_next_at: None,
             last_tick_s: None,
+            tools_open: true,
+            chemicals_open: true,
+            zoom_open: false,
+            burette_deployed: false,
+            burette_offset: DPoint::new(0.0, 0.0),
+            drag_burette: None,
+            panel_drag: None,
+            last_pointer_screen: None,
+            last_pointer_design: None,
+            last_scene_rect: Rect::NOTHING,
+            bottle_card_rects: Vec::new(),
+            solid_card_rects: Vec::new(),
+            waste_drop_rect: None,
+            shelf: Vec::new(),
+            shelf_rows: 1,
+            shelf_open: true,
+            chemical_filter: String::new(),
+            chemical_section: 0,
         };
         match GameData::load_embedded() {
             Ok(data) => {
@@ -294,7 +381,7 @@ impl BenchScreen {
                         .vessel(&setup.vessel_id)
                         .map(|vessel| vessel.label.clone())
                         .unwrap_or_else(|| setup.vessel_id.clone());
-                    let position = DPoint::new(480.0, 652.0);
+                    let position = DPoint::new(500.0, 600.0);
                     screen.vessels.push(VesselRuntime {
                         spec_id: setup.vessel_id.clone(),
                         label,
@@ -303,6 +390,7 @@ impl BenchScreen {
                         results: Vec::new(),
                         position,
                         home_position: position,
+                        shelved: false,
                     });
                 } else {
                     for entry in &data.sandbox_vessels {
@@ -323,6 +411,7 @@ impl BenchScreen {
                                     results: Vec::new(),
                                     position,
                                     home_position: position,
+                                    shelved: false,
                                 });
                             }
                             Err(error) => {
@@ -331,10 +420,6 @@ impl BenchScreen {
                             }
                         }
                     }
-                }
-                if screen.vessels.is_empty() {
-                    screen.setup_error = Some("game data defines no bench vessels".to_owned());
-                    return screen;
                 }
                 screen.pipette_fills = vec![None; data.pipette_volumes_ml.len()];
                 screen.burette_bottle = data
@@ -366,11 +451,15 @@ impl BenchScreen {
     }
 
     fn active_slot(&self) -> Option<&VesselRuntime> {
-        self.vessels.get(self.active_vessel)
+        self.vessels
+            .get(self.active_vessel)
+            .filter(|slot| !slot.shelved)
     }
 
     fn active_slot_mut(&mut self) -> Option<&mut VesselRuntime> {
-        self.vessels.get_mut(self.active_vessel)
+        self.vessels
+            .get_mut(self.active_vessel)
+            .filter(|slot| !slot.shelved)
     }
 
     fn active_timeline(&self) -> Option<&LabTimeline> {
@@ -390,7 +479,11 @@ impl BenchScreen {
     fn slot_spec(&self, index: usize) -> Option<&VesselSpec> {
         let data = self.data.as_ref()?;
         let slot = self.vessels.get(index)?;
-        data.vessel(&slot.spec_id)
+        let vessel_id = slot
+            .timeline
+            .as_ref()
+            .map_or(slot.spec_id.as_str(), LabTimeline::vessel_id);
+        data.vessel(vessel_id)
     }
 
     fn vessel_geometry(&self, index: usize) -> Option<VesselGeometry> {
@@ -401,6 +494,57 @@ impl BenchScreen {
             slot.position.x,
             slot.position.y,
         ))
+    }
+
+    fn burette_tip(&self) -> DPoint {
+        DPoint::new(
+            BURETTE_TIP.x + self.burette_offset.x,
+            BURETTE_TIP.y + self.burette_offset.y,
+        )
+    }
+
+    fn burette_stopcock_handle(&self) -> DPoint {
+        DPoint::new(
+            STOPCOCK_HANDLE.x + self.burette_offset.x,
+            STOPCOCK_HANDLE.y + self.burette_offset.y,
+        )
+    }
+
+    fn burette_stopcock_pivot(&self) -> DPoint {
+        DPoint::new(
+            STOPCOCK_PIVOT.x + self.burette_offset.x,
+            STOPCOCK_PIVOT.y + self.burette_offset.y,
+        )
+    }
+
+    fn burette_load_zone(&self) -> (f32, f32, f32, f32) {
+        (
+            BURETTE_LOAD_ZONE.0 + self.burette_offset.x,
+            BURETTE_LOAD_ZONE.1 + self.burette_offset.y,
+            BURETTE_LOAD_ZONE.2 + self.burette_offset.x,
+            BURETTE_LOAD_ZONE.3 + self.burette_offset.y,
+        )
+    }
+
+    fn burette_body_hit(&self, point: DPoint) -> bool {
+        let ox = self.burette_offset.x;
+        let oy = self.burette_offset.y;
+        point.x >= 84.0 + ox
+            && point.x <= 188.0 + ox
+            && point.y >= 156.0 + oy
+            && point.y <= 706.0 + oy
+    }
+
+    fn clamp_burette_offset(&self, offset: DPoint) -> DPoint {
+        DPoint::new(offset.x.clamp(-30.0, 750.0), offset.y.clamp(-20.0, 8.0))
+    }
+
+    fn active_vessel_on_heater(&self) -> bool {
+        if self.active_slot().is_none() {
+            return false;
+        }
+        self.vessel_geometry(self.active_vessel)
+            .is_some_and(|vessel| vessel.bottom_y >= 585.0 && (vessel.cx - 500.0).abs() <= 105.0)
     }
 
     fn shared_inventory(&self) -> Option<SharedInventory> {
@@ -437,11 +581,23 @@ impl BenchScreen {
         let Some(data) = self.data.as_ref() else {
             return;
         };
-        let Some(slot) = self.vessels.first() else {
-            self.setup_error = Some("game data defines no bench vessels".to_owned());
-            return;
+        // The bootstrap job loads the worker, runs stock acceptance checks and
+        // (for fixed modes) solves the initial vessel. A clean sandbox bench has
+        // no vessel yet, so use the hidden bootstrap trial recipe instead; its
+        // result is not shown as a bench vessel.
+        let input = if let Some(slot) = self.vessels.first() {
+            engine_input_for_setup(data, &slot.setup)
+        } else {
+            LabSetup::with_load(
+                data,
+                &data.initial_vessel,
+                data.initial_fill_ml,
+                Vec::new(),
+                Vec::new(),
+            )
+            .and_then(|setup| engine_input_for_setup(data, &setup))
         };
-        let input = match engine_input_for_setup(data, &slot.setup) {
+        let input = match input {
             Ok(input) => input,
             Err(error) => {
                 self.setup_error = Some(error);
@@ -667,7 +823,6 @@ impl BenchScreen {
             slot.results.push(None);
             cursor
         };
-        self.return_anim = None;
         self.message = None;
         self.request_state(cursor);
         let _ = now_s;
@@ -731,7 +886,6 @@ impl BenchScreen {
         self.drag_vessel = None;
         self.press_target = None;
         self.press_pointer = None;
-        self.return_anim = None;
         self.next_step_at = None;
         self.last_reply_s = None;
         self.probe_attached = false;
@@ -741,6 +895,8 @@ impl BenchScreen {
         self.burette_drag = None;
         self.burette_angle_deg = 0.0;
         self.drop_budget_ml = 0.0;
+        self.drag_burette = None;
+        self.burette_offset = DPoint::new(0.0, 0.0);
         self.drops.clear();
         self.gas_valve_hold = false;
         self.heater_hold = false;
@@ -752,13 +908,32 @@ impl BenchScreen {
         self.mystery_solved = false;
         self.mystery_feedback = None;
         self.pipette_fills = vec![None; self.pipette_fills.len()];
+        self.burette_bottle = data
+            .bottles
+            .iter()
+            .position(|bottle| bottle.id == data.burette_default_bottle);
+        self.burette_deployed = false;
         self.burette_remaining_ml = data.burette_capacity_ml;
+        self.panel_drag = None;
+        self.last_pointer_screen = None;
+        self.last_pointer_design = None;
+        self.shelf.clear();
         self.message = None;
         self.selected_inspector_id = None;
         self.active_vessel = 0;
+        if !self.fixed_vessel_mode() {
+            // The sandbox starts with a clean, glassware-free bench, so Reset
+            // removes vessels added from Tools and clears the shelf.
+            self.vessels.clear();
+            self.message =
+                Some("Bench reset: clean bench. Add glassware from Tools when ready.".to_owned());
+            return;
+        }
         let mut failure = None;
         for slot in &mut self.vessels {
+            slot.spec_id = slot.setup.vessel_id.clone();
             slot.position = slot.home_position;
+            slot.shelved = false;
             match LabTimeline::with_setup(
                 Arc::clone(&data),
                 self.bottle_checks.clone(),
@@ -794,10 +969,13 @@ impl BenchScreen {
         None
     }
 
-    fn slot_result(&self, vessel_index: usize) -> Option<&Result<EngineScience, String>> {
-        let slot = self.vessels.get(vessel_index)?;
-        let timeline = slot.timeline.as_ref()?;
-        let cursor = timeline.cursor();
+    fn latest_science(&self) -> Option<&EngineScience> {
+        self.slot_science(self.active_vessel)
+    }
+
+    fn latest_result(&self) -> Option<&Result<EngineScience, String>> {
+        let slot = self.active_slot()?;
+        let cursor = slot.timeline.as_ref()?.cursor();
         for index in (0..=cursor).rev() {
             if let Some(result) = slot.results.get(index).and_then(Option::as_ref) {
                 return Some(result);
@@ -806,18 +984,9 @@ impl BenchScreen {
         None
     }
 
-    fn latest_science(&self) -> Option<&EngineScience> {
-        self.slot_science(self.active_vessel)
-    }
-
-    fn latest_result(&self) -> Option<&Result<EngineScience, String>> {
-        self.slot_result(self.active_vessel)
-    }
-
     fn current_vessel_spec(&self) -> Option<&VesselSpec> {
         let data = self.data.as_ref()?;
-        self.active_slot()
-            .and_then(|slot| data.vessel(&slot.spec_id))
+        self.slot_spec(self.active_vessel)
             .or_else(|| data.vessel(&data.initial_vessel))
     }
 
@@ -895,60 +1064,1081 @@ impl BenchScreen {
     }
 
     fn remaining_for_kind(&self, kind: ToolKind) -> f64 {
-        let Some(inventory) = self.shared_inventory() else {
+        let Some(data) = self.data.as_ref() else {
             return 0.0;
         };
         match kind {
-            ToolKind::Bottle(index) => self
-                .data
-                .as_ref()
-                .and_then(|data| data.bottles.get(index))
-                .map_or(0.0, |bottle| inventory.bottle_remaining_ml(&bottle.id)),
-            ToolKind::Wash => inventory.water_remaining_ml(),
+            ToolKind::Bottle(index) => {
+                let Some(bottle) = data.bottles.get(index) else {
+                    return 0.0;
+                };
+                self.shared_inventory().map_or(bottle.fill_ml, |inventory| {
+                    inventory.bottle_remaining_ml(&bottle.id)
+                })
+            }
+            ToolKind::Wash => self
+                .shared_inventory()
+                .map_or(data.wash_bottle.capacity_ml, |inventory| {
+                    inventory.water_remaining_ml()
+                }),
             ToolKind::Pipette(_) => 0.0,
         }
     }
 
-    fn tool_shelf_center(&self, kind: ToolKind) -> DPoint {
-        match kind {
-            ToolKind::Bottle(index) => shelf_bottle_center(index),
-            ToolKind::Wash => wash_bottle_center(),
-            ToolKind::Pipette(slot) => pipette_center(slot),
+    fn glassware_spec_id(option: usize) -> Option<&'static str> {
+        GLASSWARE_SPECS.get(option).copied()
+    }
+
+    fn glassware_label(spec_id: &str) -> &'static str {
+        match spec_id {
+            "beaker" => "Beaker (250 mL)",
+            "flask_a" | "flask" => "Erlenmeyer flask (250 mL)",
+            "sealed_flask" => "Sealed flask (1 L)",
+            _ => "Glassware",
         }
     }
 
-    fn tool_hit(&self, point: DPoint) -> Option<ToolKind> {
-        let data = self.data.as_ref()?;
-        for index in 0..data.bottles.len() {
-            let center = shelf_bottle_center(index);
-            if (point.x - center.x).abs() <= 32.0 && (point.y - center.y).abs() <= 58.0 {
-                return Some(ToolKind::Bottle(index));
-            }
+    fn glassware_title(spec_id: &str) -> &'static str {
+        match spec_id {
+            "beaker" => "Beaker",
+            "flask_a" | "flask" => "Erlenmeyer flask",
+            "sealed_flask" => "Sealed flask",
+            _ => "Glassware",
         }
-        let wash = wash_bottle_center();
-        if (point.x - wash.x).abs() <= 43.0 && (point.y - wash.y).abs() <= 62.0 {
-            return Some(ToolKind::Wash);
-        }
-        for slot in 0..self.pipette_fills.len() {
-            let center = pipette_center(slot);
-            if (point.x - center.x).abs() <= 17.0 && (point.y - center.y).abs() <= 72.0 {
-                return Some(ToolKind::Pipette(slot));
-            }
-        }
-        None
     }
 
-    fn probe_handle_position(&self, kind: ProbeKind) -> DPoint {
+    fn glassware_capacity(spec_id: &str) -> &'static str {
+        match spec_id {
+            "beaker" | "flask_a" | "flask" => "250 mL",
+            "sealed_flask" => "1 L",
+            _ => "",
+        }
+    }
+
+    fn worker_ready(&self) -> bool {
+        !self.bottle_checks.is_empty() && self.pending.is_none()
+    }
+
+    fn pipeline_ready(&self) -> bool {
+        self.active_timeline().is_some() && self.pending.is_none()
+    }
+
+    fn bottle_draggable(&self, index: usize) -> bool {
+        self.bottle_allowed(index)
+            && self.remaining_for_kind(ToolKind::Bottle(index)) > 0.05
+            && self
+                .active_timeline()
+                .and_then(|timeline| {
+                    timeline.bottle_status(&self.data.as_ref()?.bottles.get(index)?.id)
+                })
+                .is_none_or(|status| status.is_unlocked())
+    }
+
+    fn solid_draggable(&self, index: usize) -> bool {
+        if !self.tool_allowed("solids") {
+            return false;
+        }
+        let Some(data) = self.data.as_ref() else {
+            return false;
+        };
+        let Some(solid) = data.solids.get(index) else {
+            return false;
+        };
+        self.active_timeline()
+            .and_then(|timeline| timeline.solid_status(&solid.id))
+            .is_none_or(|status| status.is_unlocked())
+    }
+
+    fn panel_item_draggable(&self, item: PanelItem) -> bool {
+        match item {
+            PanelItem::Bottle(index) => self.bottle_draggable(index),
+            PanelItem::Solid(index) => self.solid_draggable(index),
+            PanelItem::Glassware(option) => {
+                !self.fixed_vessel_mode()
+                    && Self::glassware_spec_id(option).is_some()
+                    && self.worker_ready()
+            }
+            PanelItem::Wash => {
+                self.tool_allowed("wash_bottle")
+                    && self.remaining_for_kind(ToolKind::Wash) > 0.05
+                    && self.pipeline_ready()
+            }
+            PanelItem::Burette => self.tool_allowed("burette") && self.worker_ready(),
+            PanelItem::Pipette(slot) => {
+                self.tool_allowed("pipettes")
+                    && slot < self.pipette_fills.len()
+                    && self.pipeline_ready()
+            }
+            PanelItem::PhProbe => self.tool_allowed("ph_probe"),
+            PanelItem::Thermometer => self.tool_allowed("thermometer"),
+            PanelItem::Gas => self.tool_allowed("gas_valve") && self.pipeline_ready(),
+            PanelItem::StirBar => self.tool_allowed("stirrer"),
+            PanelItem::Waste => false,
+        }
+    }
+
+    fn bottle_card_at_screen(&self, pos: Pos2) -> Option<usize> {
+        self.bottle_card_rects
+            .iter()
+            .find(|(_, rect)| rect.contains(pos))
+            .map(|(index, _)| *index)
+    }
+
+    fn screen_in_waste_drop(&self, pos: Pos2) -> bool {
+        self.waste_drop_rect.is_some_and(|rect| rect.contains(pos))
+    }
+
+    fn probe_handle_position(&self, kind: ProbeKind) -> Option<DPoint> {
         let attached = match kind {
             ProbeKind::Ph => self.probe_attached,
             ProbeKind::Thermometer => self.thermometer_attached,
         };
-        if attached && let Some(vessel) = self.vessel_geometry(self.active_vessel) {
-            return attached_probe_pose(vessel, self.current_fill_fraction()).handle;
+        if !attached {
+            return None;
         }
-        match kind {
-            ProbeKind::Ph => parked_probe_pose().handle,
-            ProbeKind::Thermometer => parked_thermometer_pose().handle,
+        let vessel = self.vessel_geometry(self.active_vessel)?;
+        Some(attached_probe_pose(vessel, self.current_fill_fraction()).handle)
+    }
+
+    fn shelf_capacity(&self) -> usize {
+        SHELF_SLOTS * self.shelf_rows.clamp(1, 3)
+    }
+
+    fn shelf_chip_rect_design(&self, slot: usize) -> (f32, f32, f32, f32) {
+        let column = slot % SHELF_SLOTS;
+        let row = (slot / SHELF_SLOTS).min(self.shelf_rows.saturating_sub(1));
+        let x = 166.0 + column as f32 * 136.0;
+        let (top, bottom) = match (self.shelf_rows, row) {
+            (1, _) => (150.0, 202.0),
+            (2, 0) => (68.0, 118.0),
+            (2, _) => (166.0, 216.0),
+            (_, 0) => (36.0, 76.0),
+            (_, 1) => (102.0, 142.0),
+            _ => (168.0, 208.0),
+        };
+        (x, top, x + 124.0, bottom)
+    }
+
+    fn shelf_drop_zone(&self) -> (f32, f32, f32, f32) {
+        match self.shelf_rows.clamp(1, 3) {
+            1 => (116.0, 48.0, 884.0, 232.0),
+            2 => (116.0, 8.0, 884.0, 250.0),
+            _ => (116.0, 0.0, 884.0, 246.0),
+        }
+    }
+
+    fn point_on_shelf(&self, point: DPoint) -> bool {
+        self.shelf_open && point_in_rect(point, self.shelf_drop_zone())
+    }
+
+    fn shelf_slot_at(&self, point: DPoint) -> Option<usize> {
+        if !self.shelf_open {
+            return None;
+        }
+        (0..self.shelf.len()).find(|slot| point_in_rect(point, self.shelf_chip_rect_design(*slot)))
+    }
+
+    fn store_panel_item(&mut self, item: PanelItem, _now_s: f64) {
+        if matches!(item, PanelItem::Waste) {
+            return;
+        }
+        if self
+            .shelf
+            .iter()
+            .any(|entry| matches!(entry, ShelfEntry::Item(existing) if *existing == item))
+        {
+            self.message = Some("That item is already stored on the shelf.".to_owned());
+            return;
+        }
+        if self.shelf.len() >= self.shelf_capacity() {
+            self.message = Some(format!(
+                "Shelf is full ({} items). Add a shelf row, drag something out, or restore a vessel first.",
+                self.shelf_capacity()
+            ));
+            return;
+        }
+        match item {
+            PanelItem::Burette => {
+                self.burette_deployed = false;
+                self.burette_drag = None;
+                self.burette_angle_deg = 0.0;
+                self.drop_budget_ml = 0.0;
+                self.drag_burette = None;
+                self.burette_offset = DPoint::new(0.0, 0.0);
+            }
+            PanelItem::PhProbe => self.probe_attached = false,
+            PanelItem::Thermometer => self.thermometer_attached = false,
+            PanelItem::Gas => {
+                self.gas_valve_hold = false;
+                self.valve_next_at = None;
+            }
+            _ => {}
+        }
+        let title = self.panel_ghost_info(item).0;
+        self.shelf.push(ShelfEntry::Item(item));
+        self.message = Some(format!(
+            "Stored {title} on the shelf. Drag it back to the bench or click it for its action."
+        ));
+    }
+
+    fn clear_active_tool_state(&mut self) {
+        self.probe_attached = false;
+        self.thermometer_attached = false;
+        self.drag_tool = None;
+        self.drag_probe = None;
+        self.drag_vessel = None;
+        self.next_step_at = None;
+        self.burette_drag = None;
+        self.burette_angle_deg = 0.0;
+        self.drop_budget_ml = 0.0;
+        self.gas_valve_hold = false;
+        self.heater_hold = false;
+    }
+
+    fn remove_vessel(&mut self, index: usize, _now_s: f64) -> bool {
+        if self.fixed_vessel_mode() {
+            self.message = Some("Glassware is fixed in this challenge or mystery.".to_owned());
+            return false;
+        }
+        if index >= self.vessels.len() {
+            return false;
+        }
+        if self.pending.is_some() {
+            self.message =
+                Some("Solver is busy; wait a moment before removing glassware.".to_owned());
+            return false;
+        }
+        let label = self.vessels[index].label.clone();
+        let was_active = index == self.active_vessel && !self.vessels[index].shelved;
+        let old_active = self.active_vessel;
+        self.vessels.remove(index);
+        // Shelf references to vessel indices must follow the Vec shift.
+        self.shelf
+            .retain(|entry| !matches!(entry, ShelfEntry::Vessel(v) if *v == index));
+        for entry in &mut self.shelf {
+            if let ShelfEntry::Vessel(v) = entry
+                && *v > index
+            {
+                *v -= 1;
+            }
+        }
+        if was_active {
+            if let Some(next) = (0..self.vessels.len()).find(|i| !self.vessels[*i].shelved) {
+                self.active_vessel = usize::MAX;
+                self.select_vessel(next);
+                self.clear_active_tool_state();
+            } else {
+                self.active_vessel = 0;
+                self.clear_active_tool_state();
+                self.refresh_challenge_eval();
+            }
+        } else if old_active > index {
+            self.active_vessel = old_active - 1;
+        } else if old_active == index {
+            self.active_vessel = (0..self.vessels.len())
+                .find(|i| !self.vessels[*i].shelved)
+                .unwrap_or(0);
+        }
+        self.message = Some(format!(
+            "Removed {label} from the bench and discarded its contents. Nothing was sent to the engine; stock inventory was restored."
+        ));
+        true
+    }
+
+    fn shelve_vessel(&mut self, index: usize, _now_s: f64) -> bool {
+        if self.fixed_vessel_mode() {
+            self.message = Some(
+                "Vessels are fixed in this challenge or mystery and cannot be shelved.".to_owned(),
+            );
+            return false;
+        }
+        if self.vessels.get(index).is_none_or(|slot| slot.shelved) {
+            return false;
+        }
+        if self.shelf.len() >= self.shelf_capacity() {
+            self.message = Some(format!(
+                "Shelf is full ({} items). Add a shelf row, drag something out, or restore a vessel first.",
+                self.shelf_capacity()
+            ));
+            return false;
+        }
+        let was_active = index == self.active_vessel && self.active_slot().is_some();
+        if was_active {
+            if let Some(next) = self
+                .vessels
+                .iter()
+                .enumerate()
+                .find(|(candidate, slot)| *candidate != index && !slot.shelved)
+                .map(|(candidate, _)| candidate)
+            {
+                self.select_vessel(next);
+            } else {
+                // The bench is now glassware-free: drop active tool state so
+                // the clean bench is inert until a vessel is restored/added.
+                self.clear_active_tool_state();
+            }
+        }
+        let label = self.vessels[index].label.clone();
+        if let Some(slot) = self.vessels.get_mut(index) {
+            slot.shelved = true;
+            slot.position = slot.home_position;
+        }
+        self.shelf.push(ShelfEntry::Vessel(index));
+        self.message = Some(format!(
+            "Stored {label} on the shelf with its solution and timeline intact. Click it or drag it back to the bench to restore."
+        ));
+        true
+    }
+
+    fn restore_shelved_vessel(&mut self, index: usize, at: Option<DPoint>, _now_s: f64) -> bool {
+        let Some(position) = self
+            .shelf
+            .iter()
+            .position(|entry| matches!(entry, ShelfEntry::Vessel(vessel) if *vessel == index))
+        else {
+            return false;
+        };
+        if self.vessels.get(index).is_none_or(|slot| !slot.shelved) {
+            return false;
+        }
+        self.shelf.remove(position);
+        let home = self.vessels[index].home_position;
+        if let Some(slot) = self.vessels.get_mut(index) {
+            slot.shelved = false;
+            slot.position = home;
+        }
+        if let Some(point) = at {
+            let clamped = self.clamp_vessel_position(index, point);
+            if let Some(slot) = self.vessels.get_mut(index) {
+                slot.position = clamped;
+            }
+        }
+        let label = self.vessels[index].label.clone();
+        if self.active_vessel != index || self.active_slot().is_none() {
+            self.select_vessel(index);
+        }
+        self.message = Some(format!("Restored {label} from the shelf."));
+        true
+    }
+
+    fn shelf_chip_info(&self, entry: &ShelfEntry) -> Option<(String, String, Color32, PanelIcon)> {
+        match *entry {
+            ShelfEntry::Vessel(index) => {
+                let slot = self.vessels.get(index)?;
+                let spec = self.slot_spec(index)?;
+                let volume = slot
+                    .timeline
+                    .as_ref()
+                    .map_or(slot.setup.water_fill_ml, LabTimeline::dispensed_ml);
+                let has_water = slot
+                    .timeline
+                    .as_ref()
+                    .map_or(slot.setup.water_fill_ml > 0.0, |timeline| {
+                        timeline.current_input().water_mass_kg > 0.0
+                    });
+                let computed = self.slot_science(index).is_some();
+                let detail = format!(
+                    "{volume:.0} mL · {}",
+                    if computed {
+                        "ready"
+                    } else if has_water {
+                        "solving"
+                    } else if volume > 0.0 {
+                        "no water"
+                    } else {
+                        "empty"
+                    }
+                );
+                let accent = if computed {
+                    ACCENT_CYAN
+                } else {
+                    Color32::from_rgb(143, 164, 181)
+                };
+                Some((
+                    slot.label.clone(),
+                    detail,
+                    accent,
+                    PanelIcon::Glassware(spec.style),
+                ))
+            }
+            ShelfEntry::Item(item) => match item {
+                PanelItem::Bottle(index) => {
+                    let bottle = self.data.as_ref()?.bottles.get(index)?;
+                    let remaining = self.shared_inventory().map_or(bottle.fill_ml, |inventory| {
+                        inventory.bottle_remaining_ml(&bottle.id)
+                    });
+                    let colour = rgb_colour32(bottle.cap_colour);
+                    Some((
+                        bottle.label.clone(),
+                        format!("{remaining:.0} mL left"),
+                        colour,
+                        PanelIcon::Bottle(colour),
+                    ))
+                }
+                PanelItem::Solid(index) => {
+                    let solid = self.data.as_ref()?.solids.get(index)?;
+                    let colour = rgb_colour32(solid.colour);
+                    Some((
+                        solid.label.clone(),
+                        format!("{:.3} g / heap", solid.heap_mass_g()),
+                        colour,
+                        PanelIcon::Solid(colour),
+                    ))
+                }
+                PanelItem::Glassware(option) => {
+                    let spec_id = Self::glassware_spec_id(option)?;
+                    let style = self
+                        .data
+                        .as_ref()
+                        .and_then(|data| data.vessel(spec_id))
+                        .map_or(VesselStyle::Beaker, |spec| spec.style);
+                    Some((
+                        Self::glassware_title(spec_id).to_owned(),
+                        Self::glassware_capacity(spec_id).to_owned(),
+                        ACCENT_GOLD,
+                        PanelIcon::Glassware(style),
+                    ))
+                }
+                PanelItem::Wash => {
+                    let remaining = self.remaining_for_kind(ToolKind::Wash);
+                    Some((
+                        "Wash bottle".to_owned(),
+                        format!("{remaining:.0} mL water"),
+                        Color32::from_rgb(86, 154, 224),
+                        PanelIcon::Wash,
+                    ))
+                }
+                PanelItem::Burette => {
+                    let capacity = self
+                        .data
+                        .as_ref()
+                        .map_or(0.0, |data| data.burette_capacity_ml);
+                    Some((
+                        "Burette".to_owned(),
+                        format!("{capacity:.0} mL tool"),
+                        ACCENT_GOLD,
+                        PanelIcon::Burette,
+                    ))
+                }
+                PanelItem::Pipette(slot) => {
+                    let volume = self
+                        .data
+                        .as_ref()
+                        .and_then(|data| data.pipette_volumes_ml.get(slot).copied())
+                        .unwrap_or(0.0);
+                    let filled = self
+                        .pipette_fills
+                        .get(slot)
+                        .and_then(|fill| *fill)
+                        .and_then(|index| self.data.as_ref()?.bottles.get(index));
+                    let colour =
+                        filled.map_or(ACCENT_CYAN, |bottle| rgb_colour32(bottle.cap_colour));
+                    Some((
+                        format!("Pipette {volume:.0} mL"),
+                        filled.map_or("empty".to_owned(), |bottle| bottle.label.clone()),
+                        colour,
+                        PanelIcon::Pipette(filled.map(|bottle| bottle.cap_colour)),
+                    ))
+                }
+                PanelItem::PhProbe => Some((
+                    "pH probe".to_owned(),
+                    "tool".to_owned(),
+                    ACCENT_CYAN,
+                    PanelIcon::Probe,
+                )),
+                PanelItem::Thermometer => Some((
+                    "Thermometer".to_owned(),
+                    "tool".to_owned(),
+                    Color32::from_rgb(224, 150, 132),
+                    PanelIcon::Thermometer,
+                )),
+                PanelItem::Gas => Some((
+                    "CO2 gas".to_owned(),
+                    "hold on vessel".to_owned(),
+                    Color32::from_rgb(117, 205, 196),
+                    PanelIcon::Gas,
+                )),
+                PanelItem::StirBar => Some((
+                    "Stir bar".to_owned(),
+                    if self.stirring { "on" } else { "off" }.to_owned(),
+                    ACCENT_CYAN,
+                    PanelIcon::StirBar,
+                )),
+                PanelItem::Waste => None,
+            },
+        }
+    }
+
+    fn start_shelf_drag(&mut self, slot: usize, pointer: DPoint, now_s: f64) {
+        self.press_target = None;
+        self.press_pointer = None;
+        let Some(entry) = self.shelf.get(slot).copied() else {
+            return;
+        };
+        match entry {
+            ShelfEntry::Vessel(index) => {
+                if self.restore_shelved_vessel(index, Some(pointer), now_s)
+                    && self.active_vessel == index
+                {
+                    self.drag_vessel = Some(VesselDrag {
+                        index,
+                        offset: DPoint::new(0.0, 80.0),
+                        press_pointer: pointer,
+                        moved: true,
+                    });
+                }
+            }
+            ShelfEntry::Item(item) => {
+                self.shelf.remove(slot);
+                self.panel_drag = Some(PanelDrag {
+                    item,
+                    press_pointer: Pos2::ZERO,
+                    moved: true,
+                });
+            }
+        }
+    }
+
+    fn handle_panel_click(&mut self, item: PanelItem, now_s: f64) {
+        match item {
+            PanelItem::Bottle(index) => {
+                let Some(data) = self.data.as_ref() else {
+                    return;
+                };
+                let Some(bottle) = data.bottles.get(index) else {
+                    return;
+                };
+                let bottle_id = bottle.id.clone();
+                let label = bottle.label.clone();
+                let allowed = self.bottle_allowed(index);
+                let reason = self
+                    .active_timeline()
+                    .and_then(|timeline| timeline.bottle_status(&bottle_id))
+                    .and_then(|status| status.locked_reason.clone());
+                if allowed {
+                    self.inspect(&format!("bottle_label_{bottle_id}"));
+                }
+                self.message = Some(if !allowed {
+                    "That reagent is not used in this challenge or mystery.".to_owned()
+                } else if let Some(reason) = reason {
+                    format!("{label} is locked by the engine: {reason}")
+                } else if self.remaining_for_kind(ToolKind::Bottle(index)) <= 0.05 {
+                    "This bottle is empty. Rewind or reset the bench.".to_owned()
+                } else {
+                    format!(
+                        "{label}: drag from Chemicals to a vessel and swing in an arc to pour. Drag onto a deployed burette to load it."
+                    )
+                });
+            }
+            PanelItem::Solid(index) => {
+                if !self.tool_allowed("solids") {
+                    self.message = Some(
+                        "Solid dosing is not available in this challenge or mystery.".to_owned(),
+                    );
+                } else {
+                    self.scoop_heap(index, now_s);
+                }
+            }
+            PanelItem::Glassware(option) => {
+                let Some(spec_id) = Self::glassware_spec_id(option) else {
+                    return;
+                };
+                let _ = self.add_vessel(spec_id, None, now_s);
+            }
+            PanelItem::Wash => {
+                if !self.tool_allowed("wash_bottle") {
+                    self.message = Some(
+                        "The wash bottle is not available in this challenge or mystery.".to_owned(),
+                    );
+                } else if self.remaining_for_kind(ToolKind::Wash) <= 0.05 {
+                    self.message =
+                        Some("The wash bottle is empty. Rewind or reset the bench.".to_owned());
+                } else {
+                    self.message = Some(
+                        "Wash bottle: drag it from Tools to a vessel and swing the pointer in an arc to add pure solvent water."
+                            .to_owned(),
+                    );
+                }
+            }
+            PanelItem::Burette => {
+                if !self.tool_allowed("burette") {
+                    self.message = Some(
+                        "The burette is not available in this challenge or mystery.".to_owned(),
+                    );
+                } else if !self.worker_ready() {
+                    self.message = Some(
+                        "Solver is still loading; wait a moment before placing the burette."
+                            .to_owned(),
+                    );
+                } else if !self.burette_deployed {
+                    self.burette_deployed = true;
+                    self.burette_offset = DPoint::new(0.0, 0.0);
+                    self.message = Some(
+                        "Burette placed on the bench. Drag a reagent bottle from Chemicals onto it to load, then drag the gold stopcock in an arc."
+                            .to_owned(),
+                    );
+                } else {
+                    self.message = Some(
+                        "Burette is already on the bench. Drag its stopcock in an arc to deliver drops."
+                            .to_owned(),
+                    );
+                }
+            }
+            PanelItem::Pipette(slot) => {
+                let filled = self.pipette_fills.get(slot).and_then(|fill| *fill);
+                self.message = Some(if let Some(index) = filled {
+                    let label = self
+                        .data
+                        .as_ref()
+                        .and_then(|data| data.bottles.get(index))
+                        .map_or("reagent", |bottle| bottle.label.as_str());
+                    format!(
+                        "Pipette is filled with {label}. Drag it to a vessel to deliver its fixed volume, or to Waste to discard."
+                    )
+                } else {
+                    "Empty pipette. Drag it from Tools onto a reagent bottle in Chemicals to fill it, then drag it to a vessel."
+                        .to_owned()
+                });
+            }
+            PanelItem::PhProbe => {
+                self.message = Some(if self.tool_allowed("ph_probe") {
+                    "pH probe: drag from Tools into a vessel's liquid. The tip must finish below the surface."
+                        .to_owned()
+                } else {
+                    "The pH probe is not available in this challenge or mystery.".to_owned()
+                });
+            }
+            PanelItem::Thermometer => {
+                self.message = Some(if self.tool_allowed("thermometer") {
+                    "Thermometer: drag from Tools into a vessel's liquid. No temperature is shown when the engine has no heat estimate."
+                        .to_owned()
+                } else {
+                    "The thermometer is not available in this challenge or mystery.".to_owned()
+                });
+            }
+            PanelItem::Gas => {
+                self.message = Some(if self.tool_allowed("gas_valve") {
+                    "CO2 gas: drag from Chemicals onto a vessel and keep holding to add gas while the valve is open."
+                        .to_owned()
+                } else {
+                    "The CO2 valve is not available in this challenge or mystery.".to_owned()
+                });
+            }
+            PanelItem::StirBar => {
+                if !self.tool_allowed("stirrer") {
+                    self.message = Some(
+                        "The stirrer is not available in this challenge or mystery.".to_owned(),
+                    );
+                } else {
+                    self.stirring = !self.stirring;
+                    self.message = Some(if self.stirring {
+                        "Stir bar on. Mixing is cosmetic: the equilibrium solver always assumes perfect mixing.".to_owned()
+                    } else {
+                        "Stir bar off. Mixing is still assumed perfect by the equilibrium solver."
+                            .to_owned()
+                    });
+                }
+            }
+            PanelItem::Waste => {
+                self.message = Some(
+                    "Waste beaker: drop a filled pipette, a solid jar, or an on-bench glassware vessel here to remove/discard it. Nothing reaches the engine."
+                        .to_owned(),
+                );
+            }
+        }
+    }
+
+    fn clamp_position_for_spec(spec: &VesselSpec, position: DPoint) -> DPoint {
+        let half_width = spec.width_ratio * DESIGN_WIDTH * 0.5;
+        let height = spec.height_ratio * DESIGN_HEIGHT;
+        let min_x = half_width + 20.0;
+        let max_x = (DESIGN_WIDTH - half_width - 20.0).max(min_x);
+        let min_y = 250.0 + height;
+        let max_y = 600.0_f32.max(min_y);
+        DPoint::new(
+            position.x.clamp(min_x, max_x),
+            position.y.clamp(min_y, max_y),
+        )
+    }
+
+    fn next_vessel_label(&self, spec: &VesselSpec) -> String {
+        let sealed = spec.sealed;
+        let style = spec.style;
+        let title = if sealed {
+            "Sealed flask"
+        } else {
+            match style {
+                VesselStyle::Beaker => "Beaker",
+                VesselStyle::Flask => "Flask",
+            }
+        };
+        let count = (0..self.vessels.len())
+            .filter(|index| {
+                self.slot_spec(*index).is_some_and(|other| {
+                    if sealed {
+                        other.sealed
+                    } else {
+                        !other.sealed && other.style == style
+                    }
+                })
+            })
+            .count();
+        format!("{title} {}", count + 1)
+    }
+
+    fn position_overlaps_vessels(&self, spec: &VesselSpec, position: DPoint) -> bool {
+        let half = spec.width_ratio * DESIGN_WIDTH * 0.5;
+        let height = spec.height_ratio * DESIGN_HEIGHT;
+        let left = position.x - half - 12.0;
+        let right = position.x + half + 12.0;
+        let top = position.y - height - 12.0;
+        let bottom = position.y + 12.0;
+        (0..self.vessels.len()).any(|index| {
+            if self.vessels[index].shelved {
+                return false;
+            }
+            let Some(other) = self.vessel_geometry(index) else {
+                return false;
+            };
+            left < other.cx + other.half_width
+                && right > other.cx - other.half_width
+                && top < other.bottom_y
+                && bottom > other.top_y
+        })
+    }
+
+    fn next_free_vessel_position(&self, spec: &VesselSpec) -> DPoint {
+        let xs = [
+            500.0_f32, 250.0, 750.0, 140.0, 860.0, 320.0, 680.0, 430.0, 570.0, 200.0, 800.0, 110.0,
+            890.0,
+        ];
+        let ys = [600.0_f32, 525.0, 450.0, 375.0, 300.0, 250.0];
+        for y in ys {
+            for x in xs {
+                let position = Self::clamp_position_for_spec(spec, DPoint::new(x, y));
+                if !self.position_overlaps_vessels(spec, position) {
+                    return position;
+                }
+            }
+        }
+        let index = self.vessels.len();
+        Self::clamp_position_for_spec(
+            spec,
+            DPoint::new(140.0 + ((index * 67) % 720) as f32, 600.0),
+        )
+    }
+
+    fn add_vessel(&mut self, spec_id: &str, at: Option<DPoint>, _now_s: f64) -> bool {
+        if self.fixed_vessel_mode() {
+            self.message = Some("The vessel is fixed in this challenge or mystery.".to_owned());
+            return false;
+        }
+        let Some(data) = self.data.clone() else {
+            return false;
+        };
+        let Some(spec) = data.vessel(spec_id).cloned() else {
+            self.message = Some(format!("Unknown glassware `{spec_id}`."));
+            return false;
+        };
+        if !self.worker_ready() {
+            self.message = Some(
+                "Solver is busy or still loading; wait a moment before adding glassware."
+                    .to_owned(),
+            );
+            return false;
+        }
+        let setup = match LabSetup::with_load(&data, spec_id, 0.0, Vec::new(), Vec::new()) {
+            Ok(setup) => setup,
+            Err(error) => {
+                self.message = Some(error);
+                return false;
+            }
+        };
+        let timeline = match LabTimeline::with_setup(
+            Arc::clone(&data),
+            self.bottle_checks.clone(),
+            self.solid_checks.clone(),
+            setup.clone(),
+        ) {
+            Ok(timeline) => timeline,
+            Err(error) => {
+                self.message = Some(error);
+                return false;
+            }
+        };
+        let label = self.next_vessel_label(&spec);
+        let position = match at {
+            Some(point) => Self::clamp_position_for_spec(&spec, point),
+            None => self.next_free_vessel_position(&spec),
+        };
+        let index = self.vessels.len();
+        self.vessels.push(VesselRuntime {
+            spec_id: spec_id.to_owned(),
+            label: label.clone(),
+            setup,
+            timeline: Some(timeline),
+            results: vec![None],
+            position,
+            home_position: position,
+            shelved: false,
+        });
+        // Force select_vessel to run and reset active probes/tools even when
+        // this is the first vessel (index 0 == previous active_vessel).
+        self.active_vessel = usize::MAX;
+        self.select_vessel(index);
+        self.message = Some(format!(
+            "Added {label} to the bench (empty, {:.0} mL capacity). Drag the Wash bottle from Tools to add water, or drag a reagent/solid onto it.",
+            spec.capacity_ml
+        ));
+        true
+    }
+
+    fn fill_pipette(&mut self, slot: usize, bottle_index: usize) -> bool {
+        let Some(bottle) = self
+            .data
+            .as_ref()
+            .and_then(|data| data.bottles.get(bottle_index))
+        else {
+            return false;
+        };
+        let label = bottle.label.clone();
+        let bottle_id = bottle.id.clone();
+        let allowed = self.bottle_allowed(bottle_index);
+        let locked = self
+            .active_timeline()
+            .and_then(|timeline| timeline.bottle_status(&bottle_id))
+            .is_some_and(|status| !status.is_unlocked());
+        if !allowed {
+            self.message = Some(format!(
+                "Cannot fill pipette from {label}: not used in this mode."
+            ));
+            return false;
+        }
+        if locked {
+            self.message = Some(format!(
+                "Cannot fill pipette from {label}: locked by the engine."
+            ));
+            return false;
+        }
+        if let Some(fill) = self.pipette_fills.get_mut(slot) {
+            *fill = Some(bottle_index);
+            self.message = Some(format!(
+                "Pipette filled with {label}. Drag it from Tools to a vessel."
+            ));
+            true
+        } else {
+            false
+        }
+    }
+
+    fn deliver_pipette(
+        &mut self,
+        slot: usize,
+        bottle_index: usize,
+        vessel_index: usize,
+        now_s: f64,
+    ) -> bool {
+        let Some(volume) = self
+            .data
+            .as_ref()
+            .and_then(|data| data.pipette_volumes_ml.get(slot).copied())
+        else {
+            return false;
+        };
+        let Some(bottle_id) = self
+            .data
+            .as_ref()
+            .and_then(|data| data.bottles.get(bottle_index))
+            .map(|bottle| bottle.id.clone())
+        else {
+            return false;
+        };
+        if vessel_index != self.active_vessel {
+            self.select_vessel(vessel_index);
+        }
+        if self.append_command(
+            LabCommand::PipetteDispense {
+                bottle_id,
+                volume_ml: volume,
+            },
+            now_s,
+        ) {
+            if let Some(fill) = self.pipette_fills.get_mut(slot) {
+                *fill = None;
+            }
+            self.message = Some(format!("Pipette delivered {volume:.1} mL to the vessel."));
+            true
+        } else {
+            self.message = Some("Could not deliver the pipette volume to the vessel.".to_owned());
+            false
+        }
+    }
+
+    fn handle_panel_drop(
+        &mut self,
+        item: PanelItem,
+        design: Option<DPoint>,
+        screen: Option<Pos2>,
+        now_s: f64,
+    ) {
+        if let Some(point) = design
+            && self.point_on_shelf(point)
+        {
+            if !matches!(item, PanelItem::Waste) {
+                self.store_panel_item(item, now_s);
+            }
+            return;
+        }
+        match item {
+            PanelItem::Glassware(option) => {
+                let Some(spec_id) = Self::glassware_spec_id(option) else {
+                    return;
+                };
+                if self.fixed_vessel_mode() {
+                    self.message =
+                        Some("The vessel is fixed in this challenge or mystery.".to_owned());
+                    return;
+                }
+                let Some(point) = design else {
+                    return;
+                };
+                let _ = self.add_vessel(spec_id, Some(point), now_s);
+            }
+            PanelItem::Solid(index) => {
+                if !self.tool_allowed("solids") {
+                    self.message = Some(
+                        "Solid dosing is not available in this challenge or mystery.".to_owned(),
+                    );
+                    return;
+                }
+                if screen.is_some_and(|pos| self.screen_in_waste_drop(pos)) {
+                    self.message =
+                        Some("Solid heap discarded; nothing was added to the engine.".to_owned());
+                    return;
+                }
+                let Some(point) = design else {
+                    return;
+                };
+                let Some(vessel_index) = self.vessel_at_point(point) else {
+                    return;
+                };
+                let Some(solid_id) = self
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.solids.get(index))
+                    .map(|solid| solid.id.clone())
+                else {
+                    return;
+                };
+                let label = self
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.solids.get(index))
+                    .map(|solid| solid.label.clone())
+                    .unwrap_or_else(|| solid_id.clone());
+                if vessel_index != self.active_vessel {
+                    self.select_vessel(vessel_index);
+                }
+                if self.append_command(LabCommand::AddSolid { solid_id, heaps: 1 }, now_s) {
+                    self.cue(SoundCue::Clink);
+                    self.message = Some(format!(
+                        "Added one spatula heap of {label} to the selected vessel."
+                    ));
+                }
+            }
+            PanelItem::Burette => {
+                if !self.tool_allowed("burette") {
+                    self.message = Some(
+                        "The burette is not available in this challenge or mystery.".to_owned(),
+                    );
+                    return;
+                }
+                if !self.worker_ready() {
+                    return;
+                }
+                if let Some(point) = design {
+                    self.burette_deployed = true;
+                    self.burette_offset =
+                        self.clamp_burette_offset(DPoint::new(point.x - BURETTE_X, 0.0));
+                    self.message = Some(
+                        "Burette placed on the bench. Drag its stand/tube to move it, and drag a reagent bottle from Chemicals onto it to load."
+                            .to_owned(),
+                    );
+                }
+            }
+            PanelItem::StirBar => {
+                if !self.tool_allowed("stirrer") {
+                    return;
+                }
+                if let Some(point) = design
+                    && let Some(vessel_index) = self.vessel_at_point(point)
+                {
+                    if vessel_index != self.active_vessel {
+                        self.select_vessel(vessel_index);
+                    }
+                    self.stirring = !self.stirring;
+                    self.message = Some(if self.stirring {
+                        "Stir bar dropped in: cosmetic stirring on. Equilibrium always assumes perfect mixing.".to_owned()
+                    } else {
+                        "Stir bar removed: stirring off. Equilibrium still assumes perfect mixing."
+                            .to_owned()
+                    });
+                }
+            }
+            PanelItem::Pipette(slot) => {
+                if screen.is_some_and(|pos| self.screen_in_waste_drop(pos)) {
+                    if self.pipette_fills.get(slot).is_some_and(Option::is_some) {
+                        if let Some(fill) = self.pipette_fills.get_mut(slot) {
+                            *fill = None;
+                        }
+                        self.message =
+                            Some("Pipette contents discarded (no engine input).".to_owned());
+                    }
+                    return;
+                }
+                let Some(screen_pos) = screen else {
+                    return;
+                };
+                if let Some(bottle_index) = self.bottle_card_at_screen(screen_pos) {
+                    if self.pipette_fills.get(slot).is_some_and(Option::is_none) {
+                        let _ = self.fill_pipette(slot, bottle_index);
+                    }
+                    return;
+                }
+                let Some(point) = design else {
+                    return;
+                };
+                let Some(vessel_index) = self.vessel_at_point(point) else {
+                    if self.pipette_fills.get(slot).is_some_and(Option::is_some) {
+                        self.message = Some(
+                            "Drag the filled pipette to a vessel to deliver its fixed volume."
+                                .to_owned(),
+                        );
+                    }
+                    return;
+                };
+                if let Some(bottle_index) = self.pipette_fills.get(slot).and_then(|fill| *fill) {
+                    let _ = self.deliver_pipette(slot, bottle_index, vessel_index, now_s);
+                }
+            }
+            PanelItem::PhProbe | PanelItem::Thermometer => {
+                let Some(point) = design else {
+                    return;
+                };
+                let tip = DPoint::new(point.x, point.y + 58.0);
+                let inside = self.tip_inside_liquid(tip);
+                if matches!(item, PanelItem::PhProbe) {
+                    self.probe_attached = inside && self.tool_allowed("ph_probe");
+                } else {
+                    self.thermometer_attached = inside && self.tool_allowed("thermometer");
+                }
+                if !inside {
+                    self.message = Some(
+                        "Move the probe tip down into the liquid to take a reading.".to_owned(),
+                    );
+                }
+            }
+            PanelItem::Bottle(_) | PanelItem::Wash | PanelItem::Gas | PanelItem::Waste => {}
         }
     }
 
@@ -998,6 +2188,9 @@ impl BenchScreen {
             }
         }
         for index in order {
+            if self.vessels.get(index).is_none_or(|slot| slot.shelved) {
+                continue;
+            }
             let Some(vessel) = self.vessel_geometry(index) else {
                 continue;
             };
@@ -1023,6 +2216,9 @@ impl BenchScreen {
             }
         }
         for index in order {
+            if self.vessels.get(index).is_none_or(|slot| slot.shelved) {
+                continue;
+            }
             let Some(vessel) = self.vessel_geometry(index) else {
                 continue;
             };
@@ -1040,20 +2236,14 @@ impl BenchScreen {
         let Some(spec) = self.slot_spec(index) else {
             return position;
         };
-        let half_width = spec.width_ratio * DESIGN_WIDTH * 0.5;
-        let height = spec.height_ratio * DESIGN_HEIGHT;
-        let min_x = half_width + 18.0;
-        let max_x = (DESIGN_WIDTH - half_width - 18.0).max(min_x);
-        let min_y = 220.0 + height;
-        let max_y = 668.0_f32.max(min_y);
-        DPoint::new(
-            position.x.clamp(min_x, max_x),
-            position.y.clamp(min_y, max_y),
-        )
+        Self::clamp_position_for_spec(spec, position)
     }
 
     fn select_vessel(&mut self, index: usize) {
-        if index >= self.vessels.len() || index == self.active_vessel {
+        if index >= self.vessels.len() || self.vessels[index].shelved {
+            return;
+        }
+        if index == self.active_vessel && self.active_slot().is_some() {
             return;
         }
         self.active_vessel = index;
@@ -1061,7 +2251,6 @@ impl BenchScreen {
         self.thermometer_attached = false;
         self.drag_tool = None;
         self.drag_probe = None;
-        self.return_anim = None;
         self.next_step_at = None;
         self.burette_drag = None;
         self.burette_angle_deg = 0.0;
@@ -1074,11 +2263,11 @@ impl BenchScreen {
         }
     }
 
-    fn update_pointer(&mut self, ui: &Ui, layout: &SceneLayout, now_s: f64) {
+    fn update_pointer(&mut self, ui: &Ui, layout: &SceneLayout, now_s: f64, blocked: &[Rect]) {
         let Some(data) = self.data.clone() else {
             return;
         };
-        let input = ui.input(|input| {
+        let (pressed, down, released, pointer_pos) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
                 input.pointer.primary_down(),
@@ -1086,21 +2275,191 @@ impl BenchScreen {
                 input.pointer.interact_pos(),
             )
         });
-        let (pressed, down, released, pointer_pos) = input;
+        self.last_pointer_screen = pointer_pos;
         let pointer = pointer_pos.map(|pos| layout.to_design(pos));
+        self.last_pointer_design = pointer;
+        let blocked_hit =
+            pointer_pos.is_some_and(|pos| blocked.iter().any(|rect| rect.contains(pos)));
+        let scene_pointer = pointer
+            .filter(|_| pointer_pos.is_some_and(|pos| layout.rect.contains(pos)) && !blocked_hit);
+        let drag_pointer = if blocked_hit { None } else { pointer };
 
-        if pressed {
+        // Cabinet card drags take priority until they enter the scene.
+        if let Some(mut drag) = self.panel_drag {
+            if released || !down {
+                let dropped_design = scene_pointer;
+                self.panel_drag = None;
+                self.gas_valve_hold = false;
+                self.valve_next_at = None;
+                self.handle_panel_drop(drag.item, dropped_design, pointer_pos, now_s);
+            } else {
+                if let Some(pos) = pointer_pos
+                    && (pos - drag.press_pointer).length() > 4.0
+                {
+                    drag.moved = true;
+                }
+                let mut transferred = false;
+                if let Some(dpoint) = scene_pointer.filter(|point| !self.point_on_shelf(*point)) {
+                    match drag.item {
+                        PanelItem::Bottle(index) => {
+                            if self.drag_tool.is_none() {
+                                self.drag_tool = Some(ToolDrag {
+                                    kind: ToolKind::Bottle(index),
+                                    grab_offset: DPoint::new(0.0, 0.0),
+                                    press_pointer: dpoint,
+                                    moved: true,
+                                    docked: false,
+                                    center: dpoint,
+                                    angle_deg: 0.0,
+                                    tilt_deg: 0.0,
+                                });
+                                self.panel_drag = None;
+                                self.press_target = None;
+                                self.message = None;
+                                transferred = true;
+                            }
+                        }
+                        PanelItem::Wash => {
+                            if self.drag_tool.is_none() {
+                                self.drag_tool = Some(ToolDrag {
+                                    kind: ToolKind::Wash,
+                                    grab_offset: DPoint::new(0.0, 0.0),
+                                    press_pointer: dpoint,
+                                    moved: true,
+                                    docked: false,
+                                    center: dpoint,
+                                    angle_deg: 0.0,
+                                    tilt_deg: 0.0,
+                                });
+                                self.panel_drag = None;
+                                self.press_target = None;
+                                self.message = None;
+                                transferred = true;
+                            }
+                        }
+                        PanelItem::Pipette(slot) => {
+                            if self.drag_tool.is_none() {
+                                self.drag_tool = Some(ToolDrag {
+                                    kind: ToolKind::Pipette(slot),
+                                    grab_offset: DPoint::new(0.0, 0.0),
+                                    press_pointer: dpoint,
+                                    moved: true,
+                                    docked: false,
+                                    center: dpoint,
+                                    angle_deg: 0.0,
+                                    tilt_deg: 0.0,
+                                });
+                                self.panel_drag = None;
+                                self.press_target = None;
+                                self.message = None;
+                                transferred = true;
+                            }
+                        }
+                        PanelItem::PhProbe | PanelItem::Thermometer => {
+                            if self.drag_probe.is_none() {
+                                let kind = if drag.item == PanelItem::PhProbe {
+                                    ProbeKind::Ph
+                                } else {
+                                    ProbeKind::Thermometer
+                                };
+                                let handle = DPoint::new(dpoint.x, dpoint.y - 36.0);
+                                let tip = DPoint::new(dpoint.x, dpoint.y + 58.0);
+                                self.drag_probe = Some(ProbeDrag {
+                                    kind,
+                                    grab_offset: DPoint::new(0.0, -36.0),
+                                    press_pointer: dpoint,
+                                    moved: true,
+                                    was_attached: false,
+                                    handle,
+                                    tip,
+                                });
+                                self.panel_drag = None;
+                                self.press_target = None;
+                                self.message = None;
+                                transferred = true;
+                            }
+                        }
+                        PanelItem::Gas => {
+                            if let Some(target) = self
+                                .vessel_at_point(dpoint)
+                                .or_else(|| self.vessel_drop_at_point(dpoint))
+                            {
+                                if target != self.active_vessel && !self.fixed_vessel_mode() {
+                                    self.select_vessel(target);
+                                }
+                                let over_active = self
+                                    .vessel_geometry(self.active_vessel)
+                                    .is_some_and(|vessel| {
+                                        (dpoint.x - vessel.cx).abs() <= vessel.half_width + 40.0
+                                            && dpoint.y >= vessel.top_y - 100.0
+                                            && dpoint.y <= vessel.bottom_y + 28.0
+                                    });
+                                if over_active && self.tool_allowed("gas_valve") {
+                                    if !self.gas_valve_hold {
+                                        self.message = Some(
+                                            "CO2 valve open — keep holding over the vessel to add gas."
+                                                .to_owned(),
+                                        );
+                                    }
+                                    self.gas_valve_hold = true;
+                                } else {
+                                    self.gas_valve_hold = false;
+                                    self.valve_next_at = None;
+                                }
+                            } else {
+                                self.gas_valve_hold = false;
+                                self.valve_next_at = None;
+                            }
+                        }
+                        PanelItem::Solid(_)
+                        | PanelItem::Glassware(_)
+                        | PanelItem::Burette
+                        | PanelItem::StirBar
+                        | PanelItem::Waste => {}
+                    }
+                } else {
+                    if matches!(drag.item, PanelItem::Gas) {
+                        self.gas_valve_hold = false;
+                        self.valve_next_at = None;
+                    }
+                    if matches!(drag.item, PanelItem::PhProbe | PanelItem::Thermometer)
+                        && self.drag_probe.is_none()
+                    {
+                        self.drag_probe = None;
+                    }
+                }
+                if !transferred {
+                    self.panel_drag = Some(drag);
+                }
+            }
+        }
+
+        if pressed && blocked_hit && self.message.is_some() {
             self.message = None;
-            if let Some(pointer) = pointer
-                && layout.rect.contains(layout.to_screen(pointer))
-            {
+        }
+        if pressed && self.panel_drag.is_none() {
+            self.message = None;
+            if let Some(pointer) = scene_pointer {
                 self.handle_press(&data, pointer);
             }
         }
 
+        // Pressing a shelf chip and moving starts a drag from storage.
+        if down
+            && self.panel_drag.is_none()
+            && self.drag_tool.is_none()
+            && self.drag_probe.is_none()
+            && self.drag_vessel.is_none()
+            && let Some(PressTarget::Shelf(slot)) = self.press_target
+            && let (Some(pointer), Some(start)) = (drag_pointer, self.press_pointer)
+            && ((pointer.x - start.x).powi(2) + (pointer.y - start.y).powi(2)).sqrt() > 8.0
+        {
+            self.start_shelf_drag(slot, pointer, now_s);
+        }
+
         // Burette stopcock drag.
         if let Some(drag) = self.burette_drag.as_mut() {
-            if let Some(pointer) = pointer {
+            if let Some(pointer) = drag_pointer {
                 let dx = (pointer.x - drag.pivot.x).abs();
                 let dy_up = drag.pivot.y - pointer.y;
                 drag.angle_deg = dx
@@ -1125,9 +2484,82 @@ impl BenchScreen {
             self.heater_next_at = None;
         }
 
+        // Dragging the deployed burette stand/tube repositions or stores it.
+        if let Some(mut drag) = self.drag_burette {
+            if let Some(pointer) = drag_pointer {
+                let distance = ((pointer.x - drag.press_pointer.x).powi(2)
+                    + (pointer.y - drag.press_pointer.y).powi(2))
+                .sqrt();
+                if distance > 8.0 {
+                    drag.moved = true;
+                }
+                if drag.moved {
+                    let raw = DPoint::new(
+                        pointer.x - drag.grab_offset.x,
+                        pointer.y - drag.grab_offset.y,
+                    );
+                    self.burette_offset = self.clamp_burette_offset(raw);
+                }
+            }
+            self.drag_burette = Some(drag);
+            if released || !down {
+                let drag = self.drag_burette.take().unwrap_or(drag);
+                if drag.moved {
+                    self.press_target = None;
+                    let dropped_on_waste = self
+                        .last_pointer_screen
+                        .is_some_and(|pos| self.screen_in_waste_drop(pos));
+                    let dropped_on_shelf = self
+                        .last_pointer_design
+                        .is_some_and(|point| self.point_on_shelf(point));
+                    if dropped_on_waste {
+                        self.burette_deployed = false;
+                        self.burette_drag = None;
+                        self.burette_angle_deg = 0.0;
+                        self.drop_budget_ml = 0.0;
+                        self.burette_offset = DPoint::new(0.0, 0.0);
+                        self.message = Some(
+                            "Burette removed from the bench and returned to the Tools cabinet."
+                                .to_owned(),
+                        );
+                    } else if dropped_on_shelf {
+                        let already = self
+                            .shelf
+                            .iter()
+                            .any(|entry| matches!(entry, ShelfEntry::Item(PanelItem::Burette)));
+                        if already {
+                            self.message =
+                                Some("Burette is already stored on the shelf.".to_owned());
+                        } else if self.shelf.len() >= self.shelf_capacity() {
+                            self.message = Some(format!(
+                                "Shelf is full ({} items). Add a shelf row or remove something first.",
+                                self.shelf_capacity()
+                            ));
+                        } else {
+                            self.burette_deployed = false;
+                            self.burette_drag = None;
+                            self.burette_angle_deg = 0.0;
+                            self.drop_budget_ml = 0.0;
+                            self.burette_offset = DPoint::new(0.0, 0.0);
+                            self.shelf.push(ShelfEntry::Item(PanelItem::Burette));
+                            self.message = Some(
+                                "Stored Burette on the shelf. Click or drag it back to deploy it."
+                                    .to_owned(),
+                            );
+                        }
+                    } else {
+                        self.message = Some(
+                            "Moved the burette. Drag its gold stopcock to titrate; drop the burette on the shelf to store it or on Waste to remove it."
+                                .to_owned(),
+                        );
+                    }
+                }
+            }
+        }
+
         let active_vessel_geometry = self.vessel_geometry(self.active_vessel);
         if let Some(mut drag) = self.drag_vessel {
-            if let Some(pointer) = pointer {
+            if let Some(pointer) = drag_pointer {
                 let distance_from_press = ((pointer.x - drag.press_pointer.x).powi(2)
                     + (pointer.y - drag.press_pointer.y).powi(2))
                 .sqrt();
@@ -1150,18 +2582,40 @@ impl BenchScreen {
                 let drag = self.drag_vessel.take().unwrap_or(drag);
                 if drag.moved {
                     self.press_target = None;
-                    if let Some(slot) = self.vessels.get(drag.index) {
-                        self.message = Some(format!(
-                            "Moved {}. Drag to reposition; tap a vessel to select it.",
-                            slot.label
-                        ));
+                    let dropped_on_waste = self
+                        .last_pointer_screen
+                        .is_some_and(|pos| self.screen_in_waste_drop(pos));
+                    if dropped_on_waste {
+                        let _ = self.remove_vessel(drag.index, now_s);
+                    } else if pointer.is_some_and(|point| self.point_on_shelf(point)) {
+                        let _ = self.shelve_vessel(drag.index, now_s);
+                    } else {
+                        if let Some(position) =
+                            self.vessels.get(drag.index).map(|slot| slot.position)
+                        {
+                            let clamped = self.clamp_vessel_position(drag.index, position);
+                            if let Some(slot) = self.vessels.get_mut(drag.index) {
+                                slot.position = clamped;
+                            }
+                        }
+                        if let Some(slot) = self.vessels.get(drag.index) {
+                            self.message = Some(format!(
+                                "Moved {}. Drag to reposition; tap to select; drop on the shelf to store it, or on Waste to remove it.",
+                                slot.label
+                            ));
+                        }
                     }
                 }
             }
         }
 
+        let active_shelf_zone = if self.shelf_open {
+            Some(self.shelf_drop_zone())
+        } else {
+            None
+        };
         if let Some(drag) = self.drag_tool.as_mut() {
-            if let Some(pointer) = pointer {
+            if let Some(pointer) = drag_pointer {
                 let distance_from_press = ((pointer.x - drag.press_pointer.x).powi(2)
                     + (pointer.y - drag.press_pointer.y).powi(2))
                 .sqrt();
@@ -1186,12 +2640,16 @@ impl BenchScreen {
                         drag.center = center;
                         drag.angle_deg = 0.0;
                         drag.tilt_deg = 0.0;
-                        let dock_target = DPoint::new(vessel.cx, vessel.top_y - 88.0);
-                        let dock_distance = ((center.x - dock_target.x).powi(2)
-                            + (center.y - dock_target.y).powi(2))
-                        .sqrt();
-                        if dock_distance < 105.0 {
-                            drag.docked = true;
+                        // The shelf sits above the vessel mouth; hovering over
+                        // it means "store", not "dock and pour".
+                        if !active_shelf_zone.is_some_and(|zone| point_in_rect(pointer, zone)) {
+                            let dock_target = DPoint::new(vessel.cx, vessel.top_y - 88.0);
+                            let dock_distance = ((center.x - dock_target.x).powi(2)
+                                + (center.y - dock_target.y).powi(2))
+                            .sqrt();
+                            if dock_distance < 105.0 {
+                                drag.docked = true;
+                            }
                         }
                     }
                     if drag.docked {
@@ -1247,9 +2705,21 @@ impl BenchScreen {
                         ProbeKind::Thermometer => self.thermometer_attached = inside,
                     }
                     if drag.moved && !inside {
-                        self.message = Some(
-                            "Move the probe tip down into the liquid to take a reading.".to_owned(),
-                        );
+                        if self
+                            .last_pointer_design
+                            .is_some_and(|point| self.point_on_shelf(point))
+                        {
+                            let item = match drag.kind {
+                                ProbeKind::Ph => PanelItem::PhProbe,
+                                ProbeKind::Thermometer => PanelItem::Thermometer,
+                            };
+                            self.store_panel_item(item, now_s);
+                        } else {
+                            self.message = Some(
+                                "Move the probe tip down into the liquid to take a reading."
+                                    .to_owned(),
+                            );
+                        }
                     }
                 }
             }
@@ -1273,7 +2743,9 @@ impl BenchScreen {
     }
 
     fn start_probe_drag(&mut self, kind: ProbeKind, pointer: DPoint) {
-        let handle = self.probe_handle_position(kind);
+        let Some(handle) = self.probe_handle_position(kind) else {
+            return;
+        };
         let was_attached = match kind {
             ProbeKind::Ph => self.probe_attached,
             ProbeKind::Thermometer => self.thermometer_attached,
@@ -1294,60 +2766,81 @@ impl BenchScreen {
     }
 
     fn handle_press(&mut self, data: &GameData, pointer: DPoint) {
+        let _ = data;
         self.press_target = None;
         self.press_pointer = Some(pointer);
         self.drag_vessel = None;
 
-        // Probe handles (nearest within hit radius).
-        if self.tool_allowed("ph_probe") {
-            let handle = self.probe_handle_position(ProbeKind::Ph);
-            if (pointer.x - handle.x).powi(2) + (pointer.y - handle.y).powi(2) <= 30.0 * 30.0 {
-                self.start_probe_drag(ProbeKind::Ph, pointer);
-                return;
-            }
-        }
-        if self.tool_allowed("thermometer") {
-            let handle = self.probe_handle_position(ProbeKind::Thermometer);
-            if (pointer.x - handle.x).powi(2) + (pointer.y - handle.y).powi(2) <= 30.0 * 30.0 {
-                self.start_probe_drag(ProbeKind::Thermometer, pointer);
-                return;
-            }
+        if let Some(slot) = self.shelf_slot_at(pointer) {
+            self.press_target = Some(PressTarget::Shelf(slot));
+            return;
         }
 
-        if self.tool_allowed("burette")
-            && (pointer.x - STOPCOCK_HANDLE.x).powi(2) + (pointer.y - STOPCOCK_HANDLE.y).powi(2)
-                <= 34.0 * 34.0
+        // Attached probe handles can be grabbed and moved or removed.
+        if self.tool_allowed("ph_probe")
+            && let Some(handle) = self.probe_handle_position(ProbeKind::Ph)
+            && (pointer.x - handle.x).powi(2) + (pointer.y - handle.y).powi(2) <= 30.0 * 30.0
         {
-            self.burette_drag = Some(BuretteDrag {
-                pivot: STOPCOCK_PIVOT,
-                angle_deg: 0.0,
-                moved: false,
-            });
-            self.burette_angle_deg = 0.0;
-            self.drop_budget_ml = 0.0;
+            self.start_probe_drag(ProbeKind::Ph, pointer);
             return;
         }
-        if self.tool_allowed("gas_valve")
-            && (pointer.x - GAS_VALVE_CENTER.x).powi(2) + (pointer.y - GAS_VALVE_CENTER.y).powi(2)
-                <= 31.0 * 31.0
+        if self.tool_allowed("thermometer")
+            && let Some(handle) = self.probe_handle_position(ProbeKind::Thermometer)
+            && (pointer.x - handle.x).powi(2) + (pointer.y - handle.y).powi(2) <= 30.0 * 30.0
         {
-            self.gas_valve_hold = true;
-            self.valve_next_at = None;
-            self.cue(SoundCue::Fizz);
+            self.start_probe_drag(ProbeKind::Thermometer, pointer);
             return;
         }
-        if self.tool_allowed("hotplate")
-            && (pointer.x - FLAME_KNOB.x).powi(2) + (pointer.y - FLAME_KNOB.y).powi(2)
-                <= 27.0 * 27.0
-        {
+
+        if self.tool_allowed("burette") && self.burette_deployed {
+            let handle = self.burette_stopcock_handle();
+            if (pointer.x - handle.x).powi(2) + (pointer.y - handle.y).powi(2) <= 34.0 * 34.0 {
+                self.burette_drag = Some(BuretteDrag {
+                    pivot: self.burette_stopcock_pivot(),
+                    angle_deg: 0.0,
+                    moved: false,
+                });
+                self.burette_angle_deg = 0.0;
+                self.drop_budget_ml = 0.0;
+                return;
+            }
+            if self.burette_body_hit(pointer) {
+                // Dragging the stand/tube moves the deployed burette; a tap
+                // still opens its volume inspector via press_target.
+                self.press_target = Some(PressTarget::Burette);
+                self.drag_burette = Some(BuretteMoveDrag {
+                    grab_offset: DPoint::new(
+                        pointer.x - self.burette_offset.x,
+                        pointer.y - self.burette_offset.y,
+                    ),
+                    press_pointer: pointer,
+                    moved: false,
+                });
+                return;
+            }
+        }
+        let near_flame =
+            (pointer.x - FLAME_KNOB.x).powi(2) + (pointer.y - FLAME_KNOB.y).powi(2) <= 27.0 * 27.0;
+        let near_stir = (pointer.x - STIR_BUTTON.x).powi(2) + (pointer.y - STIR_BUTTON.y).powi(2)
+            <= 27.0 * 27.0;
+        if (near_flame || near_stir) && self.active_slot().is_none() {
+            self.message =
+                Some("Add glassware from Tools before using the heater or stirrer.".to_owned());
+            return;
+        }
+        if (near_flame || near_stir) && !self.active_vessel_on_heater() {
+            self.message = Some(
+                "Heater and Stir apply only to the active vessel seated on the heater plate. Drag it onto the center plate (or tap the vessel on the plate) first."
+                    .to_owned(),
+            );
+            return;
+        }
+        if self.tool_allowed("hotplate") && near_flame {
             self.heater_hold = true;
             self.heater_next_at = None;
             return;
         }
-        if self.tool_allowed("stirrer")
-            && (pointer.x - STIR_BUTTON.x).powi(2) + (pointer.y - STIR_BUTTON.y).powi(2)
-                <= 27.0 * 27.0
-        {
+        if self.tool_allowed("stirrer") && near_stir {
             self.stirring = !self.stirring;
             self.message = Some(if self.stirring {
                 "Stirrer on. Mixing is cosmetic: the equilibrium solver always assumes perfect mixing.".to_owned()
@@ -1357,85 +2850,6 @@ impl BenchScreen {
             return;
         }
 
-        let (mx0, my0, mx1, my1) = METER_RECT;
-        if pointer.x >= mx0 && pointer.x <= mx1 && pointer.y >= my0 && pointer.y <= my1 {
-            self.press_target = Some(PressTarget::Meter);
-            return;
-        }
-        if point_in_rect(pointer, WASTE_RECT) {
-            self.press_target = Some(PressTarget::Waste);
-            return;
-        }
-        for index in 0..data.solids.len() {
-            let center = solid_jar_center(index);
-            if (pointer.x - center.x).abs() <= 28.0 && (pointer.y - center.y).abs() <= 38.0 {
-                if self.tool_allowed("solids") {
-                    self.press_target = Some(PressTarget::SolidJar(index));
-                } else {
-                    self.message =
-                        Some("Solid dosing is not available in this challenge.".to_owned());
-                }
-                return;
-            }
-        }
-        if self.tool_allowed("burette") && point_in_rect(pointer, BURETTE_LOAD_ZONE) {
-            self.press_target = Some(PressTarget::Burette);
-            return;
-        }
-        if let Some(kind) = self.tool_hit(pointer) {
-            let is_returning = self
-                .return_anim
-                .as_ref()
-                .is_some_and(|animation| animation.kind == kind);
-            if is_returning {
-                return;
-            }
-            match kind {
-                ToolKind::Bottle(index) => {
-                    if !self.bottle_allowed(index) {
-                        self.press_target = Some(PressTarget::LockedBottle(index));
-                        self.message =
-                            Some("That reagent is not available in this challenge.".to_owned());
-                        return;
-                    }
-                    let locked = self
-                        .active_timeline()
-                        .and_then(|timeline| timeline.bottles().get(index))
-                        .is_some_and(|status| !status.is_unlocked());
-                    if locked {
-                        self.press_target = Some(PressTarget::LockedBottle(index));
-                        return;
-                    }
-                    if self.remaining_for_kind(kind) <= 0.05 {
-                        self.press_target = Some(PressTarget::Tool(kind));
-                        self.message =
-                            Some("This bottle is empty. Rewind or reset the bench.".to_owned());
-                        return;
-                    }
-                }
-                ToolKind::Pipette(slot) => {
-                    if !self.tool_allowed("pipettes") {
-                        self.message =
-                            Some("Pipettes are not available in this challenge.".to_owned());
-                        return;
-                    }
-                    let _ = slot;
-                }
-                ToolKind::Wash => {}
-            }
-            let center = self.tool_shelf_center(kind);
-            self.drag_tool = Some(ToolDrag {
-                kind,
-                grab_offset: DPoint::new(center.x - pointer.x, center.y - pointer.y),
-                press_pointer: pointer,
-                moved: false,
-                docked: false,
-                center,
-                angle_deg: 0.0,
-                tilt_deg: 0.0,
-            });
-            return;
-        }
         if let Some(index) = self.vessel_at_point(pointer) {
             self.press_target = Some(PressTarget::Vessel(index));
             if !self.fixed_vessel_mode()
@@ -1461,8 +2875,24 @@ impl BenchScreen {
             drag.center.x + drag.grab_offset.x,
             drag.center.y + drag.grab_offset.y,
         );
+        let last_screen = self.last_pointer_screen;
+        if !drag.docked
+            && self
+                .last_pointer_design
+                .is_some_and(|point| self.point_on_shelf(point))
+        {
+            let item = match drag.kind {
+                ToolKind::Bottle(index) => Some(PanelItem::Bottle(index)),
+                ToolKind::Wash => Some(PanelItem::Wash),
+                ToolKind::Pipette(slot) => Some(PanelItem::Pipette(slot)),
+            };
+            if let Some(item) = item {
+                self.store_panel_item(item, now_s);
+            }
+            return;
+        }
         if let ToolKind::Pipette(slot) = drag.kind {
-            if point_in_rect(release_pointer, WASTE_RECT) {
+            if last_screen.is_some_and(|pos| self.screen_in_waste_drop(pos)) {
                 if self.pipette_fills.get(slot).is_some_and(Option::is_some) {
                     if let Some(fill) = self.pipette_fills.get_mut(slot) {
                         *fill = None;
@@ -1509,68 +2939,80 @@ impl BenchScreen {
                         }
                         self.message =
                             Some(format!("Pipette delivered {volume:.1} mL to the vessel."));
+                    } else {
+                        self.message =
+                            Some("Could not deliver the pipette volume to the vessel.".to_owned());
                     }
-                } else if !drag.moved {
+                } else {
                     self.message = Some(
-                        "Drag the filled pipette to the vessel to deliver its fixed volume."
+                        "Drag the filled pipette to a vessel to deliver its fixed volume."
                             .to_owned(),
                     );
                 }
                 return;
             }
-            // Empty pipette: fill from a bottle if released over one.
+            // Empty pipette: fill when dropped on a reagent card in Chemicals.
             if drag.moved
-                && let Some(data) = self.data.as_ref()
-                && let Some(ToolKind::Bottle(index)) = self.tool_hit(release_pointer)
+                && let Some(pos) = last_screen
+                && let Some(index) = self.bottle_card_at_screen(pos)
             {
-                let cassette = data.bottles.get(index);
+                let Some(data) = self.data.as_ref() else {
+                    return;
+                };
+                let Some(bottle) = data.bottles.get(index) else {
+                    return;
+                };
                 let allowed = self.bottle_allowed(index);
                 let locked = self
                     .active_timeline()
-                    .and_then(|timeline| timeline.bottles().get(index))
+                    .and_then(|timeline| timeline.bottle_status(&bottle.id))
                     .is_some_and(|status| !status.is_unlocked());
-                if allowed
-                    && !locked
-                    && let Some(bottle) = cassette
-                {
+                let label = bottle.label.clone();
+                if allowed && !locked {
                     if let Some(fill) = self.pipette_fills.get_mut(slot) {
                         *fill = Some(index);
                     }
                     self.message = Some(format!(
-                        "Pipette filled with {}. Drag it to the vessel.",
-                        bottle.label
+                        "Pipette filled with {label}. Drag it from Tools to a vessel."
                     ));
-                } else if let Some(bottle) = cassette {
-                    self.message = Some(format!("Cannot fill pipette from {}.", bottle.label));
+                } else if !allowed {
+                    self.message = Some(format!(
+                        "Cannot fill pipette from {label}: not used in this mode."
+                    ));
+                } else {
+                    self.message = Some(format!(
+                        "Cannot fill pipette from {label}: locked by the engine."
+                    ));
                 }
+                return;
+            }
+            if drag.moved {
+                self.message = Some(
+                    "Drop an empty pipette on a reagent card in Chemicals to fill it.".to_owned(),
+                );
             }
             return;
         }
 
         if !drag.docked {
             if self.tool_allowed("burette")
-                && point_in_rect(release_pointer, BURETTE_LOAD_ZONE)
+                && self.burette_deployed
+                && point_in_rect(release_pointer, self.burette_load_zone())
                 && let ToolKind::Bottle(index) = drag.kind
                 && let Some(data) = self.data.as_ref()
                 && let Some(bottle) = data.bottles.get(index)
             {
-                if self.bottle_allowed(index) {
+                if self.bottle_allowed(index) && self.bottle_draggable(index) {
+                    let label = bottle.label.clone();
                     self.burette_bottle = Some(index);
                     if let Some(data) = self.data.as_ref() {
                         self.burette_remaining_ml = data.burette_capacity_ml;
                     }
                     self.drop_budget_ml = 0.0;
                     self.message = Some(format!(
-                        "Burette loaded with {}. Drag its stopcock in an arc to deliver drops.",
-                        bottle.label
+                        "Burette loaded with {label}. Drag its gold stopcock in an arc to deliver drops."
                     ));
                 }
-                self.return_anim = Some(ReturnAnim {
-                    kind: drag.kind,
-                    from_center: drag.center,
-                    from_angle_deg: drag.angle_deg,
-                    started_s: now_s,
-                });
                 return;
             }
             if !drag.moved {
@@ -1587,57 +3029,47 @@ impl BenchScreen {
                     }
                     ToolKind::Wash => {
                         self.message = Some(
-                            "Wash bottle: drag it over the vessel and swing the pointer in an arc to add pure water."
+                            "Wash bottle: drag it to a vessel and swing the pointer in an arc to add pure water."
                                 .to_owned(),
                         );
                     }
                     ToolKind::Pipette(_) => {}
                 }
-            } else {
-                self.return_anim = Some(ReturnAnim {
-                    kind: drag.kind,
-                    from_center: drag.center,
-                    from_angle_deg: drag.angle_deg,
-                    started_s: now_s,
-                });
             }
-        } else {
-            self.return_anim = Some(ReturnAnim {
-                kind: drag.kind,
-                from_center: drag.center,
-                from_angle_deg: drag.angle_deg,
-                started_s: now_s,
-            });
         }
     }
 
     fn scoop_heap(&mut self, index: usize, now_s: f64) {
         let _ = now_s;
+        if !self.tool_allowed("solids") {
+            self.message =
+                Some("Solid dosing is not available in this challenge or mystery.".to_owned());
+            return;
+        }
         let Some(data) = self.data.as_ref() else {
             return;
         };
         let Some(solid) = data.solids.get(index) else {
             return;
         };
+        let label = solid.label.clone();
+        let mass = solid.heap_mass_g();
         let locked_reason = self
             .active_timeline()
             .and_then(|timeline| timeline.solid_status(&solid.id))
             .and_then(|status| status.locked_reason.clone());
         if let Some(reason) = locked_reason {
-            self.message = Some(format!("{} is locked by the engine: {reason}", solid.label));
+            self.message = Some(format!("{label} is locked by the engine: {reason}"));
             return;
         }
         self.carried_heap = Some(index);
         self.message = Some(format!(
-            "Balance: {:.4} g ({}). Tap a vessel to add, or the waste bin to discard.",
-            solid.heap_mass_g(),
-            solid.label
+            "Balance: {mass:.4} g ({label}). Tap a vessel to add it, drop it on Waste to discard, or drag the solid jar directly from Chemicals."
         ));
     }
 
     fn handle_tap(&mut self, _data: &GameData, target: PressTarget, now_s: f64) {
         match target {
-            PressTarget::Meter => self.open_quantity("ph_reading"),
             PressTarget::Vessel(vessel_index) => {
                 if let Some(heap_index) = self.carried_heap.take() {
                     let solid_id = self
@@ -1664,51 +3096,6 @@ impl BenchScreen {
                     self.select_vessel(vessel_index);
                 }
             }
-            PressTarget::Tool(ToolKind::Bottle(index)) => {
-                if let Some(data) = self.data.as_ref()
-                    && let Some(bottle) = data.bottles.get(index)
-                {
-                    self.inspect(&format!("bottle_label_{}", bottle.id));
-                }
-            }
-            PressTarget::Tool(ToolKind::Wash) => {
-                self.message =
-                    Some("Wash bottle adds pure solvent water to the engine.".to_owned());
-            }
-            PressTarget::Tool(ToolKind::Pipette(slot)) => {
-                let filled = self.pipette_fills.get(slot).and_then(|fill| *fill);
-                self.message = Some(if let Some(index) = filled {
-                    let label = self
-                        .data
-                        .as_ref()
-                        .and_then(|data| data.bottles.get(index))
-                        .map_or("reagent", |bottle| bottle.label.as_str());
-                    format!("Filled pipette ({label}). Drag it to the vessel to deliver.")
-                } else {
-                    "Empty pipette. Drag it onto a reagent bottle to fill.".to_owned()
-                });
-            }
-            PressTarget::LockedBottle(index) => {
-                let found = self.data.as_ref().and_then(|data| {
-                    data.bottles.get(index).map(|bottle| {
-                        let reason = self
-                            .active_timeline()
-                            .and_then(|timeline| timeline.bottle_status(&bottle.id))
-                            .and_then(|status| status.locked_reason.clone());
-                        (bottle.id.clone(), bottle.label.clone(), reason)
-                    })
-                });
-                if let Some((bottle_id, label, reason)) = found {
-                    self.inspect(&format!("bottle_label_{bottle_id}"));
-                    if !self.bottle_allowed(index) {
-                        self.message =
-                            Some("That reagent is not available in this challenge.".to_owned());
-                    } else if let Some(reason) = reason {
-                        self.message = Some(format!("{label} is locked: {reason}"));
-                    }
-                }
-            }
-            PressTarget::SolidJar(index) => self.scoop_heap(index, now_s),
             PressTarget::Burette => {
                 if self
                     .scene_tree()
@@ -1717,19 +3104,29 @@ impl BenchScreen {
                 {
                     self.inspect("burette_volume");
                 } else {
-                    self.message =
-                        Some("Drag a reagent bottle onto the burette to load it.".to_owned());
-                }
-            }
-            PressTarget::Waste => {
-                if self.carried_heap.take().is_some() {
-                    self.message =
-                        Some("Solid heap discarded; nothing was added to the engine.".to_owned());
-                } else {
                     self.message = Some(
-                        "Drop a filled pipette on the waste bin to discard its contents."
+                        "Drag the Burette from Tools onto the bench, then drop a reagent bottle on it."
                             .to_owned(),
                     );
+                }
+            }
+            PressTarget::Shelf(slot) => {
+                let Some(entry) = self.shelf.get(slot).copied() else {
+                    return;
+                };
+                match entry {
+                    ShelfEntry::Vessel(index) => {
+                        let _ = self.restore_shelved_vessel(index, None, now_s);
+                    }
+                    ShelfEntry::Item(item) => {
+                        if matches!(item, PanelItem::Burette)
+                            && self.tool_allowed("burette")
+                            && self.pipeline_ready()
+                        {
+                            self.shelf.remove(slot);
+                        }
+                        self.handle_panel_click(item, now_s);
+                    }
                 }
             }
         }
@@ -1857,7 +3254,7 @@ impl BenchScreen {
             started_s: now_s,
             target_x: self
                 .vessel_geometry(self.active_vessel)
-                .map_or(BURETTE_TIP.x, |vessel| vessel.cx),
+                .map_or(self.burette_tip().x, |vessel| vessel.cx),
             target_y: self.liquid_surface_y(),
             colour: bottle.cap_colour,
         });
@@ -1945,86 +3342,65 @@ impl BenchScreen {
     fn build_visual(&self, now_s: f64) -> Option<(SceneVisual, &VesselSpec)> {
         let data = self.data.as_ref()?;
         let spec = self.current_vessel_spec()?;
-        let vessel = self.vessel_geometry(self.active_vessel)?;
-        let fill_fraction = self.current_fill_fraction();
-        let return_eased = self
-            .return_anim
-            .as_ref()
-            .map(|animation| data.sim.ease((now_s - animation.started_s).max(0.0)));
-        let mut bottles = Vec::with_capacity(data.bottles.len() + 1);
-        for (index, bottle) in data.bottles.iter().enumerate() {
-            let shelf_center = shelf_bottle_center(index);
-            let status = self
-                .active_timeline()
-                .and_then(|timeline| timeline.bottle_status(&bottle.id));
-            let engine_locked = status.is_some_and(|status| !status.is_unlocked());
-            let unavailable = !self.bottle_allowed(index);
-            let remaining = self.remaining_for_kind(ToolKind::Bottle(index));
-            let fill_fraction = (remaining / bottle.fill_ml).clamp(0.0, 1.0) as f32;
-            let mut center = shelf_center;
-            let mut angle_deg = 0.0;
-            let mut shadow = true;
-            if let Some(drag) = self.drag_tool.as_ref()
-                && drag.kind == ToolKind::Bottle(index)
-            {
-                center = drag.center;
-                angle_deg = drag.angle_deg;
-                shadow = false;
-            }
-            if let (Some(animation), Some(eased)) = (self.return_anim.as_ref(), return_eased)
-                && animation.kind == ToolKind::Bottle(index)
-            {
-                center = lerp_point(animation.from_center, shelf_center, eased);
-                angle_deg = animation.from_angle_deg * (1.0 - eased);
-                shadow = eased > 0.85;
-            }
-            bottles.push(BottlePose {
-                center,
-                angle_deg,
-                cap: bottle.cap_colour,
-                fill_fraction: if engine_locked || unavailable {
-                    0.85
-                } else {
-                    fill_fraction
-                },
-                locked: engine_locked,
-                unavailable,
-                wash: false,
-                shadow,
-            });
-        }
-        let wash_center = wash_bottle_center();
-        let wash_remaining = self.remaining_for_kind(ToolKind::Wash);
-        let wash_fill = (wash_remaining / data.wash_bottle.capacity_ml).clamp(0.0, 1.0) as f32;
-        let mut wash_pose = BottlePose {
-            center: wash_center,
-            angle_deg: 0.0,
-            cap: RgbColour {
-                r: 86,
-                g: 154,
-                b: 224,
-            },
-            fill_fraction: wash_fill,
-            locked: false,
-            unavailable: false,
-            wash: true,
-            shadow: true,
+        let has_active = self.active_slot().is_some();
+        let vessel = if has_active {
+            self.vessel_geometry(self.active_vessel)?
+        } else {
+            VesselGeometry::from_spec(spec)
         };
-        if let Some(drag) = self.drag_tool.as_ref()
-            && drag.kind == ToolKind::Wash
-        {
-            wash_pose.center = drag.center;
-            wash_pose.angle_deg = drag.angle_deg;
-            wash_pose.shadow = false;
+        let fill_fraction = if has_active {
+            self.current_fill_fraction()
+        } else {
+            0.0
+        };
+        // The bench is clean by default: reagent and wash bottles exist in
+        // the scene only while being dragged out of a cabinet.
+        let mut bottles = Vec::new();
+        if let Some(drag) = self.drag_tool.as_ref() {
+            match drag.kind {
+                ToolKind::Bottle(index) => {
+                    if let Some(bottle) = data.bottles.get(index) {
+                        let status = self
+                            .active_timeline()
+                            .and_then(|timeline| timeline.bottle_status(&bottle.id));
+                        let engine_locked = status.is_some_and(|status| !status.is_unlocked());
+                        let unavailable = !self.bottle_allowed(index);
+                        let remaining = self.remaining_for_kind(ToolKind::Bottle(index));
+                        bottles.push(BottlePose {
+                            label: bottle.label.clone(),
+                            center: drag.center,
+                            angle_deg: drag.angle_deg,
+                            cap: bottle.cap_colour,
+                            fill_fraction: (remaining / bottle.fill_ml).clamp(0.0, 1.0) as f32,
+                            locked: engine_locked,
+                            unavailable,
+                            wash: false,
+                            shadow: false,
+                        });
+                    }
+                }
+                ToolKind::Wash => {
+                    let wash_remaining = self.remaining_for_kind(ToolKind::Wash);
+                    bottles.push(BottlePose {
+                        label: "Wash bottle".to_owned(),
+                        center: drag.center,
+                        angle_deg: drag.angle_deg,
+                        cap: RgbColour {
+                            r: 86,
+                            g: 154,
+                            b: 224,
+                        },
+                        fill_fraction: (wash_remaining / data.wash_bottle.capacity_ml)
+                            .clamp(0.0, 1.0) as f32,
+                        locked: false,
+                        unavailable: false,
+                        wash: true,
+                        shadow: false,
+                    });
+                }
+                ToolKind::Pipette(_) => {}
+            }
         }
-        if let (Some(animation), Some(eased)) = (self.return_anim.as_ref(), return_eased)
-            && animation.kind == ToolKind::Wash
-        {
-            wash_pose.center = lerp_point(animation.from_center, wash_center, eased);
-            wash_pose.angle_deg = animation.from_angle_deg * (1.0 - eased);
-            wash_pose.shadow = eased > 0.85;
-        }
-        bottles.push(wash_pose);
 
         let probe = if let Some(drag) = self.drag_probe.as_ref()
             && drag.kind == ProbeKind::Ph
@@ -2034,6 +3410,7 @@ impl BenchScreen {
                 tip: drag.tip,
                 in_solution: self.tip_inside_liquid(drag.tip),
                 wire: true,
+                visible: true,
             }
         } else if self.probe_attached {
             attached_probe_pose(vessel, fill_fraction)
@@ -2048,6 +3425,7 @@ impl BenchScreen {
                 tip: drag.tip,
                 in_solution: self.tip_inside_liquid(drag.tip),
                 wire: false,
+                visible: true,
             }
         } else if self.thermometer_attached {
             let mut pose = attached_probe_pose(vessel, fill_fraction);
@@ -2150,7 +3528,9 @@ impl BenchScreen {
         }
         let mut extra_vessels = Vec::new();
         for index in 0..self.vessels.len() {
-            if index == self.active_vessel {
+            if self.vessels.get(index).is_none_or(|slot| slot.shelved)
+                || (has_active && index == self.active_vessel)
+            {
                 continue;
             }
             let Some(extra_spec) = self.slot_spec(index) else {
@@ -2227,6 +3607,7 @@ impl BenchScreen {
                 computed: extra_science.is_some(),
             });
         }
+        let burette_tip = self.burette_tip();
         let active_drops: Vec<DropPose> = self
             .drops
             .iter()
@@ -2236,8 +3617,8 @@ impl BenchScreen {
                     return None;
                 }
                 Some(DropPose {
-                    x: BURETTE_TIP.x + (drop.target_x - BURETTE_TIP.x) * progress,
-                    y: BURETTE_TIP.y + (drop.target_y - BURETTE_TIP.y) * progress,
+                    x: burette_tip.x + (drop.target_x - burette_tip.x) * progress,
+                    y: burette_tip.y + (drop.target_y - burette_tip.y) * progress,
                     colour: drop.colour,
                 })
             })
@@ -2278,6 +3659,7 @@ impl BenchScreen {
         };
         Some((
             SceneVisual {
+                vessel_visible: has_active,
                 vessel,
                 fill_fraction,
                 ripple: self
@@ -2297,7 +3679,7 @@ impl BenchScreen {
                 glass_tint: targets.as_ref().and_then(|targets| targets.thermal_tint),
                 particles,
                 bubbles,
-                stir_on: self.stirring,
+                stir_on: self.stirring && self.active_vessel_on_heater(),
                 heater_glow,
                 burette_angle_deg: self.burette_angle_deg,
                 burette_fill: if data.burette_capacity_ml > 0.0 {
@@ -2315,25 +3697,21 @@ impl BenchScreen {
                 heater_active: self.heater_hold,
                 stirrer_active: self.stirring,
                 extra_vessels,
+                burette_visible: self.burette_deployed,
+                burette_offset: self.burette_offset,
                 time_s: now_s as f32,
             },
             spec,
         ))
     }
 
-    /// Render the complete bench screen.
+    /// Render the complete Virtual Lab screen.
     pub fn show(&mut self, ui: &mut Ui) {
         let now_s = ui.input(|input| input.time);
         self.poll_worker(now_s);
-        if let Some(animation) = self.return_anim.as_ref()
-            && let Some(data) = self.data.as_ref()
-            && (now_s - animation.started_s) >= f64::from(data.sim.tool_return_ms) / 1000.0 + 0.02
-        {
-            self.return_anim = None;
-        }
 
         if let Some(error) = self.setup_error.clone() {
-            ui.heading("Bench unavailable");
+            ui.heading("Virtual Lab unavailable");
             ui.colored_label(Color32::from_rgb(230, 120, 100), error);
             return;
         }
@@ -2342,51 +3720,68 @@ impl BenchScreen {
             return;
         }
 
-        let available = ui.available_size();
-        let wide = available.x >= 860.0;
-        if wide {
-            ui.horizontal_top(|ui| {
-                let scene_width = (available.x - PANEL_WIDTH - 34.0).max(360.0);
-                let scene_height = available.y.max(360.0);
-                ui.allocate_ui_with_layout(
-                    vec2(scene_width, scene_height),
-                    Layout::top_down(Align::Min),
-                    |ui| {
-                        self.show_scene(ui, vec2(scene_width, scene_height), now_s);
-                    },
-                );
-                ui.add_space(4.0);
-                ui.separator();
-                ScrollArea::vertical()
-                    .id_salt("game_bench_side_panel")
-                    .max_height(available.y.max(360.0))
-                    .show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(PANEL_WIDTH);
-                            self.show_panel(ui, now_s);
-                        });
-                    });
-            });
-        } else {
-            let scene_width = available.x.max(300.0);
-            let scene_height = (scene_width * DESIGN_HEIGHT / DESIGN_WIDTH)
-                .clamp(260.0, (available.y * 0.58).max(260.0));
-            self.show_scene(ui, vec2(scene_width, scene_height), now_s);
-            ui.add_space(6.0);
-            ScrollArea::vertical()
-                .id_salt("game_bench_stacked_panel")
-                .show(ui, |ui| {
-                    ui.vertical(|ui| {
-                        self.show_panel(ui, now_s);
-                    });
-                });
+        if self.zoom_open {
+            // Zoom view: hide both cabinets and the toolbar so the left
+            // readout panel and enlarged glassware/probe fill the workspace.
+            self.show_scene(ui, ui.available_size(), now_s);
+            self.paint_drag_ghost(ui);
+            if self.pending.is_some()
+                || self.drag_tool.is_some()
+                || self.drag_probe.is_some()
+                || self.drag_vessel.is_some()
+                || self.panel_drag.is_some()
+                || self.burette_drag.is_some()
+                || self.drag_burette.is_some()
+                || self.gas_valve_hold
+                || self.heater_hold
+                || !self.drops.is_empty()
+            {
+                ui.ctx().request_repaint();
+            }
+            return;
         }
+
+        let tools_width = if self.tools_open {
+            TOOLS_PANEL_WIDTH
+        } else {
+            COLLAPSED_TAB_WIDTH
+        };
+        egui::Panel::left("virtual_lab_tools_cabinet")
+            .resizable(false)
+            .exact_size(tools_width)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                self.show_tools_cabinet(ui, now_s);
+            });
+        let chemicals_width = if self.chemicals_open {
+            CHEMICALS_PANEL_WIDTH
+        } else {
+            COLLAPSED_TAB_WIDTH
+        };
+        egui::Panel::right("virtual_lab_chemicals_cabinet")
+            .resizable(false)
+            .exact_size(chemicals_width)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                self.show_chemicals_cabinet(ui, now_s);
+            });
+
+        ui.vertical(|ui| {
+            self.show_center_toolbar(ui, now_s);
+            let size = ui.available_size();
+            self.show_scene(ui, size, now_s);
+        });
+        self.paint_drag_ghost(ui);
+
         if self.pending.is_some()
             || self.drag_tool.is_some()
             || self.drag_probe.is_some()
             || self.drag_vessel.is_some()
-            || self.return_anim.is_some()
+            || self.panel_drag.is_some()
             || self.burette_drag.is_some()
+            || self.drag_burette.is_some()
             || self.gas_valve_hold
             || self.heater_hold
             || !self.drops.is_empty()
@@ -2395,16 +3790,1143 @@ impl BenchScreen {
         }
     }
 
-    fn show_scene(&mut self, ui: &mut Ui, size: Vec2, now_s: f64) {
-        let (rect, _response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-        let layout = SceneLayout::new(rect);
-        self.update_pointer(ui, &layout, now_s);
-        self.tick_simulation(now_s);
-        let Some((visual, spec)) = self.build_visual(now_s) else {
+    fn apply_panel_events(&mut self, events: Vec<PanelEvent>, now_s: f64) {
+        for event in events {
+            match event {
+                PanelEvent::Click(item) => self.handle_panel_click(item, now_s),
+                PanelEvent::DragStart(item, pos) => {
+                    if self.panel_item_draggable(item) {
+                        self.panel_drag = Some(PanelDrag {
+                            item,
+                            press_pointer: pos,
+                            moved: false,
+                        });
+                        self.drag_tool = None;
+                        self.drag_probe = None;
+                        self.press_target = None;
+                        self.message = None;
+                    } else {
+                        self.handle_panel_click(item, now_s);
+                    }
+                }
+            }
+        }
+    }
+
+    fn show_tools_cabinet(&mut self, ui: &mut Ui, now_s: f64) {
+        self.waste_drop_rect = None;
+        if !self.tools_open {
+            if show_collapsed_cabinet(ui, "TOOLS", ACCENT_GOLD, false) {
+                self.tools_open = true;
+            }
+            return;
+        }
+        let Some(data) = self.data.clone() else {
             return;
         };
-        paint_scene(ui, rect, &visual, Some(spec));
-        self.paint_scene_overlays(ui, &layout, &visual, spec);
+        let wash_allowed = self.tool_allowed("wash_bottle");
+        let wash_remaining = self.remaining_for_kind(ToolKind::Wash);
+        let fixed = self.fixed_vessel_mode();
+        let worker_ready = self.worker_ready();
+        let ready = self.pipeline_ready();
+        let glassware_styles: Vec<(bool, VesselStyle)> = GLASSWARE_SPECS
+            .iter()
+            .map(|id| match data.vessel(id) {
+                Some(spec) => (true, spec.style),
+                None => (false, VesselStyle::Beaker),
+            })
+            .collect();
+        let pipette_cards: Vec<(String, Option<RgbColour>)> = self
+            .pipette_fills
+            .iter()
+            .map(|fill| {
+                fill.and_then(|index| data.bottles.get(index)).map_or_else(
+                    || ("empty · drag to a bottle".to_owned(), None),
+                    |bottle| {
+                        (
+                            format!("filled · {}", bottle.label),
+                            Some(bottle.cap_colour),
+                        )
+                    },
+                )
+            })
+            .collect();
+        let burette_allowed = self.tool_allowed("burette");
+        let probe_allowed = self.tool_allowed("ph_probe");
+        let thermometer_allowed = self.tool_allowed("thermometer");
+        let stir_allowed = self.tool_allowed("stirrer");
+        let pipettes_allowed = self.tool_allowed("pipettes");
+        let burette_deployed = self.burette_deployed;
+        let burette_ml = self.burette_remaining_ml;
+        let stirring = self.stirring;
+        let pipette_volumes = data.pipette_volumes_ml.clone();
+
+        let mut events = Vec::new();
+        let mut collapse = false;
+        let mut waste_rect = None;
+        egui::Frame::new()
+            .fill(CABINET_FILL)
+            .stroke(Stroke::new(1.0, CABINET_STROKE))
+            .corner_radius(CornerRadius::same(9))
+            .inner_margin(8.0)
+            .show(ui, |ui| {
+                ui.set_min_height(ui.available_height());
+                configure_cabinet_scroll(ui);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("TOOLS")
+                            .strong()
+                            .size(18.0)
+                            .color(ACCENT_GOLD),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .small_button("◀")
+                            .on_hover_text("Collapse Tools cabinet")
+                            .clicked()
+                        {
+                            collapse = true;
+                        }
+                    });
+                });
+                ui.label(
+                    RichText::new("drag out · scroll ↕")
+                        .small()
+                        .color(TEXT_SECONDARY),
+                );
+                ui.add_space(4.0);
+                let scroll_height = (ui.available_height() - 2.0).max(100.0);
+                ScrollArea::vertical()
+                    .id_salt("virtual_lab_tools_scroll")
+                    .max_height(scroll_height)
+                    .auto_shrink([false, false])
+                    .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        cabinet_section_header(ui, "GLASSWARE", "click or drag to add");
+                        for (option, spec_id) in GLASSWARE_SPECS.iter().enumerate() {
+                            let (exists, style) = glassware_styles[option];
+                            let draggable = !fixed && exists && worker_ready;
+                            let detail = if fixed {
+                                "fixed in this mode".to_owned()
+                            } else if !exists {
+                                "not configured".to_owned()
+                            } else if !worker_ready {
+                                "loading solver…".to_owned()
+                            } else {
+                                format!("{} · add to bench", Self::glassware_capacity(spec_id))
+                            };
+                            panel_card(
+                                ui,
+                                ("tool_glassware", option),
+                                &CardSpec {
+                                    title: Self::glassware_title(spec_id),
+                                    detail: &detail,
+                                    item: PanelItem::Glassware(option),
+                                    icon: PanelIcon::Glassware(style),
+                                    accent: ACCENT_GOLD,
+                                    draggable,
+                                    locked: false,
+                                },
+                                &mut events,
+                            );
+                            ui.add_space(5.0);
+                        }
+
+                        cabinet_section_header(ui, "TOOLS", "drag out");
+                        let wash_detail = if !wash_allowed {
+                            "not in this mode".to_owned()
+                        } else {
+                            format!("{wash_remaining:.1} mL · pure water")
+                        };
+                        panel_card(
+                            ui,
+                            "tool_wash",
+                            &CardSpec {
+                                title: "Wash bottle",
+                                detail: &wash_detail,
+                                item: PanelItem::Wash,
+                                icon: PanelIcon::Wash,
+                                accent: Color32::from_rgb(86, 154, 224),
+                                locked: false,
+                                draggable: wash_allowed && wash_remaining > 0.05 && ready,
+                            },
+                            &mut events,
+                        );
+                        ui.add_space(5.0);
+                        let burette_detail = if !burette_allowed {
+                            "not in this mode".to_owned()
+                        } else if burette_deployed {
+                            format!("on bench · {burette_ml:.0} mL tool")
+                        } else {
+                            "drag to bench or tap".to_owned()
+                        };
+                        panel_card(
+                            ui,
+                            "tool_burette",
+                            &CardSpec {
+                                title: "Burette",
+                                detail: &burette_detail,
+                                item: PanelItem::Burette,
+                                icon: PanelIcon::Burette,
+                                accent: ACCENT_GOLD,
+                                locked: false,
+                                draggable: burette_allowed && worker_ready,
+                            },
+                            &mut events,
+                        );
+                        ui.add_space(5.0);
+                        pipette_group_card(
+                            ui,
+                            &pipette_volumes,
+                            &pipette_cards,
+                            pipettes_allowed && ready,
+                            &mut events,
+                        );
+                        ui.add_space(5.0);
+                        let probe_detail = if probe_allowed {
+                            "drag into liquid"
+                        } else {
+                            "not in this mode"
+                        };
+                        panel_card(
+                            ui,
+                            "tool_ph_probe",
+                            &CardSpec {
+                                title: "pH probe",
+                                detail: probe_detail,
+                                item: PanelItem::PhProbe,
+                                icon: PanelIcon::Probe,
+                                accent: ACCENT_CYAN,
+                                locked: false,
+                                draggable: probe_allowed,
+                            },
+                            &mut events,
+                        );
+                        ui.add_space(5.0);
+                        let thermometer_detail = if thermometer_allowed {
+                            "drag into liquid"
+                        } else {
+                            "not in this mode"
+                        };
+                        panel_card(
+                            ui,
+                            "tool_thermometer",
+                            &CardSpec {
+                                title: "Thermometer",
+                                detail: thermometer_detail,
+                                item: PanelItem::Thermometer,
+                                icon: PanelIcon::Thermometer,
+                                accent: Color32::from_rgb(224, 150, 132),
+                                locked: false,
+                                draggable: thermometer_allowed,
+                            },
+                            &mut events,
+                        );
+                        ui.add_space(5.0);
+                        let stir_detail = if !stir_allowed {
+                            "not in this mode".to_owned()
+                        } else if stirring {
+                            "on · tap or drop".to_owned()
+                        } else {
+                            "off · tap or drop".to_owned()
+                        };
+                        panel_card(
+                            ui,
+                            "tool_stir_bar",
+                            &CardSpec {
+                                title: "Stir bar",
+                                detail: &stir_detail,
+                                item: PanelItem::StirBar,
+                                icon: PanelIcon::StirBar,
+                                accent: ACCENT_CYAN,
+                                locked: false,
+                                draggable: stir_allowed,
+                            },
+                            &mut events,
+                        );
+                        ui.add_space(5.0);
+
+                        cabinet_section_header(ui, "DISPOSAL", "drop here");
+                        let rect = panel_card(
+                            ui,
+                            "tool_waste",
+                            &CardSpec {
+                                title: "Waste beaker",
+                                detail: "drop pipette, solid or vessel",
+                                item: PanelItem::Waste,
+                                icon: PanelIcon::Waste,
+                                accent: Color32::from_rgb(190, 120, 110),
+                                locked: false,
+                                draggable: false,
+                            },
+                            &mut events,
+                        );
+                        waste_rect = Some(rect);
+                        ui.add_space(10.0);
+                    });
+            });
+        if collapse {
+            self.tools_open = false;
+        }
+        self.waste_drop_rect = waste_rect;
+        self.apply_panel_events(events, now_s);
+    }
+
+    fn show_chemicals_cabinet(&mut self, ui: &mut Ui, now_s: f64) {
+        if !self.chemicals_open {
+            if show_collapsed_cabinet(ui, "CHEMICALS", ACCENT_CYAN, true) {
+                self.chemicals_open = true;
+            }
+            return;
+        }
+        let Some(data) = self.data.clone() else {
+            return;
+        };
+        let inventory = self.shared_inventory();
+        let ready = self.pipeline_ready();
+        let solids_allowed = self.tool_allowed("solids");
+        let gas_allowed = self.tool_allowed("gas_valve") && ready;
+        // (title, detail, accent, draggable, engine_locked, lowercase search text)
+        let bottle_cards: Vec<(String, String, Color32, bool, bool, String)> = data
+            .bottles
+            .iter()
+            .enumerate()
+            .map(|(index, bottle)| {
+                let allowed = self.bottle_allowed(index);
+                let locked = self
+                    .active_timeline()
+                    .and_then(|timeline| timeline.bottle_status(&bottle.id))
+                    .is_some_and(|status| status.locked_reason.is_some());
+                let remaining = inventory.as_ref().map_or(bottle.fill_ml, |inventory| {
+                    inventory.bottle_remaining_ml(&bottle.id)
+                });
+                let detail = if !allowed {
+                    "not used in this mode".to_owned()
+                } else if locked {
+                    "engine-locked · inspect".to_owned()
+                } else if remaining <= 0.05 {
+                    "empty · rewind or reset".to_owned()
+                } else {
+                    format!("{} · {:.1} mL left", bottle.formula, remaining)
+                };
+                let draggable = allowed && !locked && remaining > 0.05 && ready;
+                (
+                    bottle.label.clone(),
+                    detail,
+                    rgb_colour32(bottle.cap_colour),
+                    draggable,
+                    locked,
+                    format!("{} {} {}", bottle.label, bottle.formula, bottle.id).to_lowercase(),
+                )
+            })
+            .collect();
+        let solid_cards: Vec<(String, String, Color32, bool, bool, String)> = data
+            .solids
+            .iter()
+            .map(|solid| {
+                let locked = self
+                    .active_timeline()
+                    .and_then(|timeline| timeline.solid_status(&solid.id))
+                    .is_some_and(|status| status.locked_reason.is_some());
+                let detail = if !solids_allowed {
+                    "not in this mode".to_owned()
+                } else if locked {
+                    "engine-locked · inspect".to_owned()
+                } else {
+                    format!("{} · {:.4} g per heap", solid.formula, solid.heap_mass_g())
+                };
+                let draggable = solids_allowed && !locked && ready;
+                (
+                    solid.label.clone(),
+                    detail,
+                    rgb_colour32(solid.colour),
+                    draggable,
+                    locked,
+                    format!("{} {} {}", solid.label, solid.formula, solid.id).to_lowercase(),
+                )
+            })
+            .collect();
+
+        let mut filter_text = self.chemical_filter.clone();
+        let mut section = self.chemical_section.min(3);
+        let mut events = Vec::new();
+        let mut collapse = false;
+        let mut bottle_rects = Vec::with_capacity(bottle_cards.len());
+        let mut solid_rects = Vec::with_capacity(solid_cards.len());
+        egui::Frame::new()
+            .fill(CABINET_FILL)
+            .stroke(Stroke::new(1.0, CABINET_STROKE))
+            .corner_radius(CornerRadius::same(9))
+            .inner_margin(8.0)
+            .show(ui, |ui| {
+                ui.set_min_height(ui.available_height());
+                configure_cabinet_scroll(ui);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("CHEMICALS")
+                            .strong()
+                            .size(18.0)
+                            .color(ACCENT_CYAN),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .small_button("▶")
+                            .on_hover_text("Collapse Chemicals cabinet")
+                            .clicked()
+                        {
+                            collapse = true;
+                        }
+                    });
+                });
+                ui.label(
+                    RichText::new("drag out · scroll ↕")
+                        .small()
+                        .color(TEXT_SECONDARY),
+                );
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let edit_width = (ui.available_width() - 26.0).max(80.0);
+                    ui.add(
+                        egui::TextEdit::singleline(&mut filter_text)
+                            .hint_text("filter chemicals…")
+                            .desired_width(edit_width)
+                            .font(FontId::proportional(11.0))
+                            .text_color(TEXT_PRIMARY)
+                            .background_color(Color32::from_rgb(30, 39, 48)),
+                    );
+                    if ui.small_button("×").on_hover_text("Clear filter").clicked() {
+                        filter_text.clear();
+                    }
+                });
+                ui.horizontal(|ui| {
+                    for (value, label) in
+                        [(0_u8, "All"), (1, "Solutions"), (2, "Solids"), (3, "Gas")]
+                    {
+                        let selected = section == value;
+                        let button =
+                            egui::Button::new(RichText::new(label).size(10.0).color(if selected {
+                                Color32::from_rgb(12, 22, 28)
+                            } else {
+                                TEXT_SECONDARY
+                            }))
+                            .fill(if selected {
+                                ACCENT_CYAN
+                            } else {
+                                Color32::from_rgb(38, 48, 58)
+                            })
+                            .stroke(Stroke::new(
+                                1.0,
+                                if selected { ACCENT_CYAN } else { CARD_STROKE },
+                            ))
+                            .corner_radius(CornerRadius::same(4));
+                        if ui.add(button).clicked() {
+                            section = value;
+                        }
+                    }
+                });
+                ui.add_space(2.0);
+                let needle = filter_text.trim().to_lowercase();
+                let show_solutions = section == 0 || section == 1;
+                let show_solids = section == 0 || section == 2;
+                let show_gases = section == 0 || section == 3;
+                let bottle_matches: Vec<usize> = bottle_cards
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, card)| {
+                        show_solutions && (needle.is_empty() || card.5.contains(&needle))
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                let solid_matches: Vec<usize> = solid_cards
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, card)| {
+                        show_solids && (needle.is_empty() || card.5.contains(&needle))
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+                let gas_matches = show_gases
+                    && (needle.is_empty() || "co2 gas co2_gas carbon dioxide".contains(&needle));
+                let scroll_height = (ui.available_height() - 2.0).max(100.0);
+                ScrollArea::vertical()
+                    .id_salt("virtual_lab_chemicals_scroll")
+                    .max_height(scroll_height)
+                    .auto_shrink([false, false])
+                    .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        if !bottle_matches.is_empty() {
+                            cabinet_section_header(ui, "SOLUTIONS", "drag to pour");
+                            for &index in &bottle_matches {
+                                let (title, detail, accent, draggable, locked, _) =
+                                    &bottle_cards[index];
+                                let rect = panel_card(
+                                    ui,
+                                    ("chemical_bottle", index),
+                                    &CardSpec {
+                                        title,
+                                        detail,
+                                        item: PanelItem::Bottle(index),
+                                        icon: PanelIcon::Bottle(*accent),
+                                        accent: *accent,
+                                        draggable: *draggable,
+                                        locked: *locked,
+                                    },
+                                    &mut events,
+                                );
+                                bottle_rects.push((index, rect));
+                                ui.add_space(5.0);
+                            }
+                        }
+
+                        if !solid_matches.is_empty() {
+                            cabinet_section_header(ui, "SOLIDS", "drag to add a heap");
+                            for &index in &solid_matches {
+                                let (title, detail, accent, draggable, locked, _) =
+                                    &solid_cards[index];
+                                let rect = panel_card(
+                                    ui,
+                                    ("chemical_solid", index),
+                                    &CardSpec {
+                                        title,
+                                        detail,
+                                        item: PanelItem::Solid(index),
+                                        icon: PanelIcon::Solid(*accent),
+                                        accent: *accent,
+                                        draggable: *draggable,
+                                        locked: *locked,
+                                    },
+                                    &mut events,
+                                );
+                                solid_rects.push((index, rect));
+                                ui.add_space(5.0);
+                            }
+                        }
+
+                        if gas_matches {
+                            cabinet_section_header(ui, "GASES", "drag & hold on vessel");
+                            let gas_detail = if gas_allowed {
+                                "hold on a vessel to open valve"
+                            } else {
+                                "not in this mode"
+                            };
+                            panel_card(
+                                ui,
+                                "chemical_co2_gas",
+                                &CardSpec {
+                                    title: "CO2 gas",
+                                    detail: gas_detail,
+                                    item: PanelItem::Gas,
+                                    icon: PanelIcon::Gas,
+                                    accent: Color32::from_rgb(117, 205, 196),
+                                    draggable: gas_allowed,
+                                    locked: false,
+                                },
+                                &mut events,
+                            );
+                            ui.add_space(10.0);
+                        }
+
+                        if bottle_matches.is_empty() && solid_matches.is_empty() && !gas_matches {
+                            ui.add_space(10.0);
+                            ui.colored_label(TEXT_DIM, "No chemicals match this filter.");
+                        }
+                    });
+            });
+        self.chemical_filter = filter_text;
+        self.chemical_section = section;
+        if collapse {
+            self.chemicals_open = false;
+        }
+        self.bottle_card_rects = bottle_rects;
+        self.solid_card_rects = solid_rects;
+        self.apply_panel_events(events, now_s);
+    }
+
+    fn show_center_toolbar(&mut self, ui: &mut Ui, _now_s: f64) {
+        ui.add_space(2.0);
+        ui.horizontal_wrapped(|ui| {
+            let title = self
+                .mystery_def
+                .as_ref()
+                .map(|def| def.title.as_str())
+                .or_else(|| self.challenge_def.as_ref().map(|def| def.title.as_str()))
+                .unwrap_or("Virtual Lab");
+            ui.label(RichText::new(title).strong().size(19.0));
+            let status = if self.pending.is_some() {
+                "solver working"
+            } else {
+                "solver ready"
+            };
+            ui.small(status);
+            let idle = self.pending.is_none() && self.active_timeline().is_some();
+            let can_rewind = idle
+                && self
+                    .active_timeline()
+                    .is_some_and(|timeline| timeline.cursor() > 0);
+            if ui
+                .add_enabled(can_rewind, egui::Button::new("↶ Rewind"))
+                .on_hover_text("Step back one engine input. History stores inputs, not frames.")
+                .clicked()
+            {
+                self.rewind();
+            }
+            let can_forward = idle && self.can_redo_active();
+            if ui
+                .add_enabled(can_forward, egui::Button::new("↷ Redo"))
+                .clicked()
+            {
+                self.redo();
+            }
+            let can_reset = self.pending.is_none() && self.worker_ready();
+            if ui
+                .add_enabled(can_reset, egui::Button::new("Reset bench"))
+                .on_hover_text(
+                    "Sandbox: return to the clean empty bench. Challenge/Mystery: restore the initial vessel, contents and stock.",
+                )
+                .clicked()
+            {
+                self.reset_bench();
+            }
+            let mystery_locked = self.mystery_def.is_some() && !self.mystery_solved;
+            if ui
+                .add_enabled(!mystery_locked, egui::Button::new("Science view"))
+                .on_hover_text("Inspect computed species, history and provenance.")
+                .on_disabled_hover_text(
+                    "Science view would reveal the hidden species. Identify the solution first.",
+                )
+                .clicked()
+            {
+                self.science_view = true;
+            }
+            if ui
+                .button(if self.sound_enabled {
+                    "Sound: on"
+                } else {
+                    "Sound: off"
+                })
+                .on_hover_text(
+                    "Optional cosmetic sound cues; off by default and never affects calculations.",
+                )
+                .clicked()
+            {
+                self.sound_enabled = !self.sound_enabled;
+                if self.sound_enabled {
+                    self.cue(SoundCue::Clink);
+                }
+            }
+            // Shelf controls live in the toolbar (next to Sound) so they use
+            // no extra vertical space and never open a floating dropdown.
+            ui.separator();
+            let rows = self.shelf_rows.clamp(1, 3);
+            let can_add = rows < 3;
+            let can_remove = rows > 1 && self.shelf.len() <= (rows - 1) * SHELF_SLOTS;
+            let mut toggle_shelf = false;
+            let mut add_row = false;
+            let mut remove_row = false;
+            if ui
+                .button(if self.shelf_open {
+                    "Hide shelf"
+                } else {
+                    "Show shelf"
+                })
+                .on_hover_text(if self.shelf_open {
+                    "Hide shelf: bench focus view gets more room"
+                } else {
+                    "Show storage shelf"
+                })
+                .clicked()
+            {
+                toggle_shelf = true;
+            }
+            if ui
+                .add_enabled(can_remove, egui::Button::new("− Row"))
+                .on_hover_text("Remove an empty shelf storage row")
+                .clicked()
+            {
+                remove_row = true;
+            }
+            if ui
+                .add_enabled(can_add, egui::Button::new("+ Row"))
+                .on_hover_text("Add a shelf storage row (+5 slots)")
+                .clicked()
+            {
+                add_row = true;
+            }
+            ui.label(
+                RichText::new(format!("Shelf {}/{}", self.shelf.len(), self.shelf_capacity()))
+                    .small()
+                    .color(TEXT_SECONDARY),
+            )
+            .on_hover_text("Stored items / shelf capacity");
+            if toggle_shelf {
+                self.shelf_open = !self.shelf_open;
+                self.message = Some(if self.shelf_open {
+                    "Shelf reopened. Drop tools, chemicals or prepared vessels here to tidy the bench."
+                        .to_owned()
+                } else {
+                    "Shelf tucked away: bench focus view enlarged. Use Show shelf to restore it."
+                        .to_owned()
+                });
+            }
+            if add_row {
+                self.shelf_rows = (self.shelf_rows + 1).min(3);
+                self.shelf_open = true;
+                self.message = Some(format!(
+                    "Shelf expanded to {} rows ({} storage slots).",
+                    self.shelf_rows,
+                    self.shelf_capacity()
+                ));
+            }
+            if remove_row {
+                self.shelf_rows = (self.shelf_rows - 1).max(1);
+                self.message = Some(format!(
+                    "Empty shelf row removed. {} row{} · {} slots.",
+                    self.shelf_rows,
+                    if self.shelf_rows == 1 { "" } else { "s" },
+                    self.shelf_capacity()
+                ));
+            }
+        });
+        ui.add_space(3.0);
+    }
+
+    fn toast_rect(&self, scene_rect: Rect) -> Option<Rect> {
+        let message = self.message.as_ref()?;
+        let width = (scene_rect.width() * 0.72)
+            .clamp(280.0, 640.0)
+            .min((scene_rect.width() - 16.0).max(160.0));
+        let chars_per_line = ((width - 58.0) / 6.2).max(16.0);
+        let lines = (message.chars().count() as f32 / chars_per_line)
+            .ceil()
+            .max(1.0);
+        let height = (lines * 15.0 + 18.0).clamp(38.0, 80.0);
+        Some(Rect::from_min_size(
+            pos2(scene_rect.center().x - width * 0.5, scene_rect.top() + 8.0),
+            vec2(width, height),
+        ))
+    }
+
+    fn mission_overlay_rect(&self, scene_rect: Rect) -> Option<Rect> {
+        if self.challenge_def.is_none() && self.mystery_def.is_none() {
+            return None;
+        }
+        let width = (scene_rect.width() * 0.40)
+            .clamp(220.0, 340.0)
+            .min((scene_rect.width() - 20.0).max(120.0));
+        let height = (scene_rect.height() * 0.38)
+            .clamp(130.0, 240.0)
+            .min((scene_rect.height() - 20.0).max(100.0));
+        Some(Rect::from_min_size(
+            scene_rect.min + vec2(10.0, 10.0),
+            vec2(width, height),
+        ))
+    }
+
+    fn thought_bubble_rect(&self, scene_rect: Rect) -> Option<Rect> {
+        if self.zoom_open || !self.probe_attached || self.active_slot().is_none() {
+            return None;
+        }
+        let width = 180.0_f32.min((scene_rect.width() - 24.0).max(120.0));
+        Some(Rect::from_min_size(
+            pos2(scene_rect.right() - width - 14.0, scene_rect.top() + 14.0),
+            vec2(width, 56.0),
+        ))
+    }
+
+    fn paint_thought_bubble(&mut self, ui: &mut Ui, scene_rect: Rect, bubble: Rect) {
+        let response = ui.interact(
+            bubble,
+            ui.make_persistent_id("ph_probe_thought_bubble"),
+            Sense::click(),
+        );
+        if response.clicked() {
+            self.zoom_open = true;
+            self.message = None;
+            return;
+        }
+        let painter = ui.painter_at(scene_rect);
+        // Thought-tail dots toward the vessel/probe below-left.
+        for (dx, dy, radius) in [
+            (2.0_f32, 4.0_f32, 5.0_f32),
+            (-8.0, 13.0, 3.8),
+            (-15.0, 21.0, 2.7),
+        ] {
+            let center = pos2(bubble.left() + dx, bubble.bottom() + dy);
+            painter.circle_filled(
+                center,
+                radius,
+                Color32::from_rgba_unmultiplied(24, 35, 46, 235),
+            );
+            painter.circle_stroke(
+                center,
+                radius,
+                Stroke::new(1.2, Color32::from_rgb(132, 188, 205)),
+            );
+        }
+        painter.rect_filled(
+            bubble,
+            CornerRadius::same(18),
+            Color32::from_rgba_unmultiplied(23, 34, 45, 242),
+        );
+        painter.rect_stroke(
+            bubble,
+            CornerRadius::same(18),
+            Stroke::new(1.5, Color32::from_rgb(132, 188, 205)),
+            StrokeKind::Inside,
+        );
+        painter.rect_stroke(
+            bubble.shrink(3.0),
+            CornerRadius::same(15),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(132, 188, 205, 70)),
+            StrokeKind::Inside,
+        );
+
+        let active_label = self
+            .active_slot()
+            .map_or("No glassware", |slot| slot.label.as_str());
+        painter.text(
+            pos2(bubble.left() + 14.0, bubble.top() + 13.0),
+            Align2::LEFT_CENTER,
+            format!("pH probe · {active_label}"),
+            FontId::proportional(8.8),
+            Color32::from_rgb(160, 205, 220),
+        );
+        painter.text(
+            pos2(bubble.right() - 12.0, bubble.top() + 13.0),
+            Align2::RIGHT_CENTER,
+            "zoom ▸",
+            FontId::proportional(8.0),
+            Color32::from_rgb(140, 182, 200),
+        );
+
+        let no_solvent = self
+            .active_timeline()
+            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
+        let mut badge: Option<AccuracyBadge> = None;
+        let (value_text, value_colour, mono) = if self.active_slot().is_none() {
+            (
+                "No glassware".to_owned(),
+                Color32::from_rgb(226, 182, 112),
+                false,
+            )
+        } else if no_solvent {
+            (
+                "No solvent water".to_owned(),
+                Color32::from_rgb(238, 170, 120),
+                false,
+            )
+        } else if !self.probe_attached {
+            (
+                "Probe out · pH —".to_owned(),
+                Color32::from_rgb(173, 202, 213),
+                false,
+            )
+        } else {
+            match self.latest_result() {
+                Some(Ok(science)) => {
+                    if let Some(ph) = science.ph {
+                        badge = Some(AccuracyBadge::from_engine(&science.accuracy));
+                        (
+                            format!("{ph:.3} pH"),
+                            Color32::from_rgb(195, 247, 228),
+                            true,
+                        )
+                    } else {
+                        (
+                            "pH unavailable".to_owned(),
+                            Color32::from_rgb(238, 170, 120),
+                            false,
+                        )
+                    }
+                }
+                Some(Err(_)) => (
+                    "Engine error".to_owned(),
+                    Color32::from_rgb(240, 130, 115),
+                    false,
+                ),
+                None => (
+                    "Solving…".to_owned(),
+                    Color32::from_rgb(173, 202, 213),
+                    false,
+                ),
+            }
+        };
+        painter.text(
+            pos2(bubble.left() + 14.0, bubble.top() + 35.0),
+            Align2::LEFT_CENTER,
+            value_text,
+            if mono {
+                FontId::monospace(14.0)
+            } else {
+                FontId::proportional(12.0)
+            },
+            value_colour,
+        );
+        if let Some(badge) = badge {
+            let colour = badge.colour();
+            let chip = Rect::from_min_size(
+                pos2(bubble.right() - 76.0, bubble.top() + 27.0),
+                vec2(64.0, 16.0),
+            );
+            painter.rect_filled(
+                chip,
+                CornerRadius::same(5),
+                Color32::from_rgb(colour[0], colour[1], colour[2]),
+            );
+            painter.text(
+                chip.center(),
+                Align2::CENTER_CENTER,
+                badge.label(),
+                FontId::proportional(8.0),
+                Color32::from_rgb(14, 20, 27),
+            );
+        } else {
+            painter.text(
+                pos2(bubble.right() - 12.0, bubble.top() + 36.0),
+                Align2::RIGHT_CENTER,
+                "click to open",
+                FontId::proportional(8.0),
+                Color32::from_rgb(140, 170, 186),
+            );
+        }
+        let response = response.on_hover_cursor(CursorIcon::PointingHand);
+        let _ = response.on_hover_text(
+            "pH probe thought bubble — click to zoom the active glassware and probe with the readout box above them.",
+        );
+    }
+
+    fn zoom_layout(&self, area: Rect) -> SceneLayout {
+        let aspect = (area.width() / area.height().max(1.0)).clamp(0.6, 3.0);
+        let (left, right, top, bottom) =
+            if let Some(vessel) = self.vessel_geometry(self.active_vessel) {
+                let probe_top = if self.probe_attached {
+                    attached_probe_pose(vessel, self.current_fill_fraction())
+                        .handle
+                        .y
+                        - 16.0
+                } else if let Some(drag) = self
+                    .drag_probe
+                    .as_ref()
+                    .filter(|drag| drag.kind == ProbeKind::Ph)
+                {
+                    drag.handle.y - 16.0
+                } else {
+                    vessel.top_y - 14.0
+                };
+                (
+                    vessel.cx - vessel.half_width - 48.0,
+                    vessel.cx + vessel.half_width + 112.0,
+                    probe_top.min(vessel.top_y - 18.0),
+                    vessel.bottom_y + 30.0,
+                )
+            } else {
+                (210.0, 800.0, 390.0, 680.0)
+            };
+        let bounds_w = (right - left).max(190.0);
+        let bounds_h = (bottom - top).max(230.0);
+        let mut h = (bounds_h * 1.08).max(250.0);
+        let mut w = (h * aspect).max(bounds_w * 1.06);
+        h = (w / aspect).max(h);
+        if w > 1000.0 {
+            w = 1000.0;
+            h = (w / aspect).min(720.0);
+            w = (h * aspect).min(1000.0);
+        }
+        if h > 720.0 {
+            h = 720.0;
+            w = (h * aspect).min(1000.0);
+            h = (w / aspect).min(720.0);
+        }
+        if w > 1000.0 {
+            w = 1000.0;
+            h = (w / aspect).clamp(220.0, 720.0);
+        }
+        let cx = ((left + right) * 0.5).clamp(w * 0.5, 1000.0 - w * 0.5);
+        let cy = ((top + bottom) * 0.5).clamp(h * 0.5, 720.0 - h * 0.5);
+        SceneLayout::with_view(area, cx - w * 0.5, cy - h * 0.5, w, h)
+    }
+
+    fn show_toast_overlay(&mut self, ui: &mut Ui, toast_rect: Option<Rect>) {
+        if let Some(toast) = toast_rect
+            && let Some(message) = self.message.clone()
+        {
+            let mut overlay = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(toast)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            egui::Frame::new()
+                .fill(Color32::from_rgb(31, 37, 45))
+                .stroke(Stroke::new(1.0, Color32::from_rgb(170, 112, 72)))
+                .corner_radius(CornerRadius::same(16))
+                .inner_margin(egui::Margin::symmetric(12, 8))
+                .show(&mut overlay, |ui| {
+                    ui.set_width((toast.width() - 24.0).max(100.0));
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(message)
+                                    .size(11.5)
+                                    .color(Color32::from_rgb(255, 214, 173)),
+                            )
+                            .wrap(),
+                        );
+                        if ui
+                            .small_button("×")
+                            .on_hover_text("Dismiss notification")
+                            .clicked()
+                        {
+                            self.message = None;
+                        }
+                    });
+                });
+        }
+    }
+
+    fn show_zoom_readout_box(&mut self, ui: &mut Ui, readout_rect: Rect, now_s: f64) {
+        let mut overlay = ui.new_child(
+            UiBuilder::new()
+                .max_rect(readout_rect)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        egui::Frame::new()
+            .fill(Color32::from_rgb(18, 24, 31))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(110, 170, 190)))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(8.0)
+            .show(&mut overlay, |ui| {
+                // The zoom readout box is dark; use dark widget/text visuals
+                // for its contents so helper text and buttons stay readable.
+                *ui.visuals_mut() = egui::Visuals::dark();
+                ui.set_width((readout_rect.width() - 16.0).max(140.0));
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("pH probe zoom")
+                            .strong()
+                            .size(17.0)
+                            .color(TEXT_PRIMARY),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui
+                            .button("← Bench")
+                            .on_hover_text(
+                                "Back to bench: close the zoom and show Tools and Chemicals again",
+                            )
+                            .clicked()
+                        {
+                            self.zoom_open = false;
+                        }
+                    });
+                });
+                if let Some(slot) = self.active_slot() {
+                    ui.small(format!("Zoomed glassware: {}", slot.label));
+                }
+                ui.separator();
+                let scroll_h = (readout_rect.height() - 50.0).max(50.0);
+                ScrollArea::vertical()
+                    .id_salt("virtual_lab_zoom_readouts")
+                    .max_height(scroll_h)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        self.show_readouts_contents(ui, now_s);
+                    });
+            });
+    }
+
+    fn show_scene(&mut self, ui: &mut Ui, size: Vec2, now_s: f64) {
+        let size = vec2(size.x.max(280.0), size.y.max(240.0));
+        let (rect, _response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+        self.last_scene_rect = rect;
+
+        // Zoom view: the active glassware and probe are enlarged in a gallery
+        // below a readout box placed above them.
+        if self.zoom_open {
+            ui.painter_at(rect).rect_filled(
+                rect,
+                CornerRadius::same(8),
+                Color32::from_rgb(16, 23, 30),
+            );
+            // Readout panel on the left, enlarged glassware/probe on the right.
+            let readout_width = (rect.width() * 0.30)
+                .clamp(250.0, 380.0)
+                .min((rect.width() - 240.0).max(180.0));
+            let readout_rect = Rect::from_min_max(
+                pos2(rect.left() + 8.0, rect.top() + 8.0),
+                pos2(rect.left() + 8.0 + readout_width, rect.bottom() - 8.0),
+            );
+            let gallery = Rect::from_min_max(
+                pos2(readout_rect.right() + 8.0, rect.top() + 8.0),
+                pos2(rect.right() - 8.0, rect.bottom() - 8.0),
+            );
+            let layout = self.zoom_layout(gallery);
+            let toast_rect = self.toast_rect(rect);
+            let mut blocked = vec![readout_rect];
+            if let Some(toast) = toast_rect {
+                blocked.push(toast);
+            }
+            self.update_pointer(ui, &layout, now_s, &blocked);
+            self.tick_simulation(now_s);
+            if let Some((visual, spec)) = self.build_visual(now_s) {
+                paint_scene(ui, gallery, &layout, &visual, Some(spec));
+                self.paint_scene_overlays(ui, &layout, &visual, spec);
+            }
+            self.show_zoom_readout_box(ui, readout_rect, now_s);
+            self.show_toast_overlay(ui, toast_rect);
+            return;
+        }
+
+        // Normal bench. With the shelf tucked away, crop the empty wall and
+        // enlarge the apparatus view. Reopening restores the full canvas.
+        let layout = if self.shelf_open {
+            SceneLayout::new(rect)
+        } else {
+            SceneLayout::with_view(rect, 60.0, 150.0, 880.0, 570.0)
+        };
+        let mission_rect = self.mission_overlay_rect(rect);
+        let bubble_rect = self.thought_bubble_rect(rect);
+        let toast_rect = self.toast_rect(rect);
+        let mut blocked = Vec::new();
+        if let Some(mission) = mission_rect {
+            blocked.push(mission);
+        }
+        if let Some(bubble) = bubble_rect {
+            blocked.push(bubble);
+        }
+        if let Some(toast) = toast_rect {
+            blocked.push(toast);
+        }
+        self.update_pointer(ui, &layout, now_s, &blocked);
+        self.tick_simulation(now_s);
+        if let Some((visual, spec)) = self.build_visual(now_s) {
+            paint_scene(ui, rect, &layout, &visual, Some(spec));
+            self.paint_scene_overlays(ui, &layout, &visual, spec);
+        }
+        if let Some(mission) = mission_rect {
+            let mut overlay = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(mission)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            ScrollArea::vertical()
+                .id_salt("virtual_lab_mission_scroll")
+                .max_height(mission.height())
+                .auto_shrink([false, false])
+                .show(&mut overlay, |ui| {
+                    ui.set_width((mission.width() - 8.0).max(120.0));
+                    if self.challenge_def.is_some() {
+                        self.show_challenge_card(ui);
+                    } else {
+                        self.show_mystery_card(ui);
+                    }
+                });
+        }
+        if let Some(bubble) = bubble_rect {
+            self.paint_thought_bubble(ui, rect, bubble);
+        }
+        self.show_toast_overlay(ui, toast_rect);
     }
 
     fn paint_scene_overlays(
@@ -2416,130 +4938,37 @@ impl BenchScreen {
     ) {
         let painter = ui.painter_at(layout.rect);
         let scale = layout.scale;
-        let Some(data) = self.data.as_ref() else {
-            return;
-        };
-
-        // Bottle labels and scripted badges.
-        for (index, bottle) in data.bottles.iter().enumerate() {
-            let Some(pose) = visual.bottles.get(index) else {
-                continue;
-            };
-            let screen = layout.to_screen(pose.center);
-            if pose.unavailable {
-                paint_text_centered(
-                    &painter,
-                    pos2(screen.x, screen.y + 30.0 * scale),
-                    "not used",
-                    FontId::proportional((8.5 * scale).max(7.0)),
-                    Color32::from_rgb(156, 166, 178),
-                );
-                continue;
-            }
-            if pose.locked {
-                paint_text_centered(
-                    &painter,
-                    pos2(screen.x, screen.y + 30.0 * scale),
-                    "LOCKED",
-                    FontId::proportional((10.0 * scale).max(7.5)),
-                    Color32::from_rgb(246, 188, 100),
-                );
-                continue;
-            }
-            if !pose.shadow {
-                continue;
-            }
-            let tokens: Vec<&str> = bottle.label.split_whitespace().collect();
-            let (value_text, name_text) = if tokens.len() >= 3 && tokens[1] == "M" {
-                (format!("{} M", tokens[0]), tokens[2..].join(" "))
-            } else {
-                (bottle.label.clone(), String::new())
-            };
-            let base_y = screen.y + 52.0 * scale;
-            let font = FontId::proportional((10.0 * scale).max(7.5));
-            let galley =
-                painter.layout_no_wrap(value_text, font.clone(), Color32::from_rgb(231, 238, 244));
-            let badge_font = FontId::proportional((7.4 * scale).max(6.5));
-            let badge_galley = painter.layout_no_wrap(
-                "Scripted".to_owned(),
-                badge_font.clone(),
-                Color32::from_rgb(229, 219, 255),
-            );
-            let total_w = galley.size().x + 3.0 + badge_galley.size().x + 6.0;
-            let start_x = screen.x - total_w * 0.5;
-            painter.galley(pos2(start_x, base_y), galley.clone(), Color32::WHITE);
-            let badge_pos = pos2(start_x + galley.size().x + 3.0, base_y + 2.0 * scale);
-            let chip_rect = Rect::from_min_size(
-                badge_pos,
-                vec2(badge_galley.size().x + 6.0, badge_galley.size().y + 1.0),
-            );
-            painter.rect_filled(
-                chip_rect,
-                CornerRadius::same(3),
-                Color32::from_rgba_unmultiplied(120, 84, 190, 180),
-            );
-            painter.galley(
-                badge_pos + vec2(3.0, 0.0),
-                badge_galley.clone(),
-                Color32::WHITE,
-            );
-            if !name_text.is_empty() {
-                paint_text_centered(
-                    &painter,
-                    pos2(screen.x, base_y + 15.0 * scale),
-                    &name_text,
-                    FontId::proportional((9.0 * scale).max(7.0)),
-                    Color32::from_rgb(205, 217, 229),
-                );
-            }
+        if !self.zoom_open {
+            self.paint_shelf_overlay(&painter, layout);
         }
-        if let Some(wash_pose) = visual.bottles.last()
-            && wash_pose.shadow
-        {
-            let screen = layout.to_screen(wash_pose.center);
+
+        // Only a dragged bottle/wash bottle exists in the scene; label it.
+        for pose in &visual.bottles {
+            let screen = layout.to_screen(pose.center);
+            let text = if pose.unavailable {
+                format!("{} · not used", pose.label)
+            } else if pose.locked {
+                format!("{} · LOCKED", pose.label)
+            } else {
+                pose.label.clone()
+            };
             paint_text_centered(
                 &painter,
-                pos2(screen.x, screen.y + 56.0 * scale),
-                "Wash",
-                FontId::proportional((9.5 * scale).max(7.5)),
-                Color32::from_rgb(207, 224, 240),
+                pos2(screen.x, screen.y + 54.0 * scale),
+                &text,
+                FontId::proportional((9.2 * scale).max(7.2)),
+                if pose.locked {
+                    Color32::from_rgb(246, 188, 100)
+                } else {
+                    Color32::from_rgb(213, 226, 238)
+                },
             );
         }
 
-        // Vessel scale ticks.
-        let vessel = visual.vessel;
-        let tick_font = FontId::monospace((8.5 * scale).max(7.0));
-        let tick_step = (spec.capacity_ml / 5.0).max(1.0);
-        for index in 1..=5 {
-            let value = tick_step * index as f64;
-            let fraction = index as f32 / 5.0;
-            let t = super::render::liquid_height_fraction(spec.style, fraction);
-            let y = vessel.bottom_y - 8.0 - (vessel.bottom_y - vessel.top_y - 16.0) * t;
-            let x = vessel.cx + vessel.inner_half_width_at(t) + 12.0;
-            let screen = layout.to_screen(DPoint::new(x, y));
-            painter.text(
-                screen,
-                Align2::LEFT_CENTER,
-                format!("{value:.0}"),
-                tick_font.clone(),
-                Color32::from_rgba_unmultiplied(209, 225, 236, 180),
-            );
-        }
-        let unit_pos = layout.to_screen(DPoint::new(
-            vessel.cx + vessel.half_width + 12.0,
-            vessel.bottom_y,
-        ));
-        painter.text(
-            unit_pos,
-            Align2::LEFT_BOTTOM,
-            "mL",
-            tick_font,
-            Color32::from_rgba_unmultiplied(209, 225, 236, 180),
-        );
-        // Non-active vessel labels.
+        // Non-active vessel labels above each rim (always shown when present).
         for extra in &visual.extra_vessels {
             let label_pos =
-                layout.to_screen(DPoint::new(extra.vessel.cx, extra.vessel.bottom_y + 28.0));
+                layout.to_screen(DPoint::new(extra.vessel.cx, extra.vessel.top_y - 18.0));
             let extra_state = if extra.computed {
                 "tap to select"
             } else if extra.fill_fraction > 0.0 {
@@ -2552,222 +4981,156 @@ impl BenchScreen {
                 label_pos,
                 &format!("{} · {extra_state}", extra.label),
                 FontId::proportional((8.5 * scale).max(6.8)),
-                Color32::from_rgba_unmultiplied(186, 204, 219, 170),
+                Color32::from_rgba_unmultiplied(186, 204, 219, 180),
             );
         }
 
-        let active_no_solvent = self
-            .active_timeline()
-            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
-        let vessel_hint = if self.carried_heap.is_some() {
-            "Tap vessel to add the weighed heap"
-        } else if active_no_solvent {
-            "add water to solve"
-        } else if self.fixed_vessel_mode() {
-            "Challenge vessel"
-        } else {
-            "tap to select · drag to arrange"
-        };
-        let active_label = self
-            .active_slot()
-            .map_or(spec.label.as_str(), |slot| slot.label.as_str());
-        paint_text_centered(
-            &painter,
-            layout.to_screen(DPoint::new(vessel.cx, vessel.bottom_y + 30.0)),
-            &format!("{active_label} · {vessel_hint}"),
-            FontId::proportional((10.5 * scale).max(7.5)),
-            Color32::from_rgba_unmultiplied(198, 214, 228, 190),
-        );
-
-        // pH meter face.
-        let (mx0, my0, mx1, my1) = METER_RECT;
-        let meter_center = layout.to_screen(DPoint::new(
-            (mx0 + mx1) * 0.5 - 6.0,
-            my0 + 26.0 + (my1 - my0 - 36.0) * 0.5,
-        ));
-        let value_font = FontId::monospace((27.0 * scale).max(14.0));
-        let active_no_solvent = self
-            .active_timeline()
-            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
-        if active_no_solvent && self.probe_attached {
-            paint_text_centered(
-                &painter,
-                meter_center,
-                "No solvent water",
-                FontId::proportional((12.0 * scale).max(8.5)),
-                Color32::from_rgb(238, 170, 120),
-            );
-        } else {
-            match self.latest_result() {
-                Some(Ok(science)) if self.probe_attached => {
-                    if let Some(ph) = science.ph {
-                        painter.text(
-                            layout.to_screen(DPoint::new(mx0 + 18.0, my0 + 5.0)),
-                            Align2::LEFT_TOP,
-                            "pH",
-                            FontId::proportional((10.5 * scale).max(7.5)),
-                            Color32::from_rgb(124, 189, 213),
-                        );
-                        painter.text(
-                            meter_center,
-                            Align2::CENTER_CENTER,
-                            format!("{ph:.3}"),
-                            value_font,
-                            Color32::from_rgb(183, 248, 222),
-                        );
-                        let badge = AccuracyBadge::from_engine(&science.accuracy);
-                        paint_badge_center(
-                            &painter,
-                            layout.to_screen(DPoint::new(mx1 - 56.0, my1 - 18.0)),
-                            badge,
-                            scale,
-                        );
-                    } else {
-                        paint_text_centered(
-                            &painter,
-                            meter_center,
-                            "pH unavailable",
-                            FontId::proportional((14.0 * scale).max(9.5)),
-                            Color32::from_rgb(238, 170, 120),
-                        );
-                    }
-                }
-                Some(Err(_)) => {
-                    paint_text_centered(
-                        &painter,
-                        meter_center,
-                        "Engine error",
-                        FontId::proportional((14.0 * scale).max(9.5)),
-                        Color32::from_rgb(240, 130, 115),
-                    );
-                }
-                _ => {
-                    paint_text_centered(
-                        &painter,
-                        meter_center,
-                        if self.probe_attached {
-                            "Solving…"
-                        } else {
-                            "Probe out"
-                        },
-                        FontId::proportional((14.0 * scale).max(9.5)),
-                        Color32::from_rgb(173, 202, 213),
-                    );
-                }
+        let vessel = visual.vessel;
+        if visual.vessel_visible {
+            // Vessel scale ticks.
+            let tick_font = FontId::monospace((8.5 * scale).max(7.0));
+            let tick_step = (spec.capacity_ml / 5.0).max(1.0);
+            for index in 1..=5 {
+                let value = tick_step * index as f64;
+                let fraction = index as f32 / 5.0;
+                let t = super::render::liquid_height_fraction(spec.style, fraction);
+                let y = vessel.bottom_y - 8.0 - (vessel.bottom_y - vessel.top_y - 16.0) * t;
+                let x = vessel.cx + vessel.inner_half_width_at(t) + 12.0;
+                let screen = layout.to_screen(DPoint::new(x, y));
+                painter.text(
+                    screen,
+                    Align2::LEFT_CENTER,
+                    format!("{value:.0}"),
+                    tick_font.clone(),
+                    Color32::from_rgba_unmultiplied(209, 225, 236, 170),
+                );
             }
-        }
+            let unit_pos = layout.to_screen(DPoint::new(
+                vessel.cx + vessel.half_width + 12.0,
+                vessel.bottom_y,
+            ));
+            painter.text(
+                unit_pos,
+                Align2::LEFT_BOTTOM,
+                "mL",
+                tick_font,
+                Color32::from_rgba_unmultiplied(209, 225, 236, 170),
+            );
 
-        // Burette title and tracked volume with a Scripted badge.
-        paint_text_centered(
-            &painter,
-            layout.to_screen(DPoint::new(345.0, 160.0)),
-            "Burette · drag stopcock",
-            FontId::proportional((8.6 * scale).max(7.0)),
-            Color32::from_rgb(196, 214, 229),
-        );
-        let burette_text = format!("{:.2} mL", self.burette_remaining_ml.max(0.0));
-        paint_scene_value_badge(
-            &painter,
-            layout.to_screen(DPoint::new(362.0, 188.0)),
-            &burette_text,
-            AccuracyBadge::Scripted,
-            scale,
-        );
-
-        // Balance display.
-        let balance_text = format!(
-            "{:.4} g",
-            self.carried_heap
-                .and_then(|index| data.solids.get(index))
-                .map_or(0.0, |solid| solid.heap_mass_g())
-        );
-        let balance_center = layout.to_screen(DPoint::new(BALANCE_PAN.x, 680.0));
-        painter.text(
-            pos2(balance_center.x, balance_center.y - 4.0 * scale),
-            Align2::CENTER_CENTER,
-            &balance_text,
-            FontId::monospace((13.0 * scale).max(8.0)),
-            Color32::from_rgb(184, 247, 221),
-        );
-        paint_badge_center(
-            &painter,
-            pos2(balance_center.x, balance_center.y + 12.0 * scale),
-            AccuracyBadge::Scripted,
-            scale * 0.86,
-        );
-        paint_text_centered(
-            &painter,
-            layout.to_screen(DPoint::new(138.0, 592.0)),
-            "Balance",
-            FontId::proportional((8.6 * scale).max(7.0)),
-            Color32::from_rgb(196, 214, 229),
-        );
-
-        // Solid jar labels.
-        for (index, solid) in data.solids.iter().enumerate() {
-            let center = layout.to_screen(solid_jar_center(index));
+            let active_no_solvent = self
+                .active_timeline()
+                .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
+            let vessel_hint = if self.carried_heap.is_some() {
+                "tap to add weighed heap"
+            } else if active_no_solvent {
+                "add water to solve"
+            } else if self.fixed_vessel_mode() {
+                "challenge vessel"
+            } else {
+                "tap to select · drag to arrange"
+            };
+            let active_label = self
+                .active_slot()
+                .map_or(spec.label.as_str(), |slot| slot.label.as_str());
             paint_text_centered(
                 &painter,
-                pos2(center.x, center.y + 35.0 * scale),
-                &solid.label,
-                FontId::proportional((8.2 * scale).max(6.8)),
-                Color32::from_rgb(202, 216, 230),
+                layout.to_screen(DPoint::new(vessel.cx, vessel.top_y - 18.0)),
+                &format!("{active_label} · {vessel_hint}"),
+                FontId::proportional((10.0 * scale).max(7.4)),
+                Color32::from_rgba_unmultiplied(206, 222, 236, 210),
+            );
+        } else {
+            paint_text_centered(
+                &painter,
+                layout.to_screen(DPoint::new(500.0, 520.0)),
+                "Clean bench · add a beaker or flask from Tools",
+                FontId::proportional((12.0 * scale).max(9.0)),
+                Color32::from_rgba_unmultiplied(206, 222, 236, 225),
+            );
+            paint_text_centered(
+                &painter,
+                layout.to_screen(DPoint::new(500.0, 545.0)),
+                "Click a glassware card to place it, or drag it onto the bench",
+                FontId::proportional((9.5 * scale).max(7.2)),
+                Color32::from_rgba_unmultiplied(156, 178, 196, 220),
             );
         }
 
-        // Pipette rack, gas valve, hotplate controls and waste labels.
+        // Clean-bench fixture labels.
+        if visual.burette_visible {
+            let ox = self.burette_offset.x;
+            let oy = self.burette_offset.y;
+            paint_text_centered(
+                &painter,
+                layout.to_screen(DPoint::new(BURETTE_X + ox, 160.0 + oy)),
+                "Burette · drag stopcock · drag stand to move",
+                FontId::proportional((8.4 * scale).max(7.0)),
+                Color32::from_rgb(196, 214, 229),
+            );
+            let burette_text = format!("{:.2} mL", self.burette_remaining_ml.max(0.0));
+            paint_scene_value_badge(
+                &painter,
+                layout.to_screen(DPoint::new(BURETTE_X + 26.0 + ox, 188.0 + oy)),
+                &burette_text,
+                AccuracyBadge::Scripted,
+                scale,
+            );
+        }
         paint_text_centered(
             &painter,
-            layout.to_screen(DPoint::new(787.0, 642.0)),
-            &data.pipette_label,
-            FontId::proportional((8.6 * scale).max(7.0)),
-            Color32::from_rgb(196, 214, 229),
-        );
-        paint_text_centered(
-            &painter,
-            layout.to_screen(DPoint::new(930.0, 634.0)),
-            "CO2 valve · hold",
-            FontId::proportional((8.6 * scale).max(7.0)),
-            Color32::from_rgb(196, 214, 229),
-        );
-        paint_text_centered(
-            &painter,
-            layout.to_screen(DPoint::new(FLAME_KNOB.x, 708.0)),
+            layout.to_screen(DPoint::new(FLAME_KNOB.x, FLAME_KNOB.y + 27.0)),
             "Hold flame",
             FontId::proportional((8.2 * scale).max(6.8)),
             Color32::from_rgb(226, 202, 180),
         );
         paint_text_centered(
             &painter,
-            layout.to_screen(DPoint::new(STIR_BUTTON.x, 708.0)),
+            layout.to_screen(DPoint::new(STIR_BUTTON.x, STIR_BUTTON.y + 27.0)),
             "Stir",
             FontId::proportional((8.2 * scale).max(6.8)),
             Color32::from_rgb(226, 202, 180),
         );
-        let waste_center = layout.to_screen(DPoint::new(
-            (WASTE_RECT.0 + WASTE_RECT.2) * 0.5,
-            (WASTE_RECT.1 + WASTE_RECT.3) * 0.5,
-        ));
+        let holder_pos = layout.to_screen(DPoint::new(172.0, 615.0));
+        painter.text(
+            holder_pos,
+            Align2::LEFT_CENTER,
+            "GLASSWARE HOLDER",
+            FontId::proportional((7.2 * scale).max(6.2)),
+            Color32::from_rgba_unmultiplied(166, 186, 204, 205),
+        );
+        let heater_on_plate = self.active_vessel_on_heater();
         paint_text_centered(
             &painter,
-            pos2(waste_center.x, waste_center.y + 18.0 * scale),
-            &data.waste_label,
-            FontId::proportional((8.6 * scale).max(7.0)),
-            Color32::from_rgb(206, 218, 230),
+            layout.to_screen(DPoint::new(500.0, 688.0)),
+            if heater_on_plate {
+                "HEATER · active vessel on plate"
+            } else {
+                "HEATER · place active vessel on plate"
+            },
+            FontId::proportional((7.0 * scale).max(6.0)),
+            if heater_on_plate {
+                ACCENT_CYAN
+            } else {
+                Color32::from_rgba_unmultiplied(166, 186, 204, 205)
+            },
         );
 
-        // Thermometer state text.
-        if self.thermometer_attached {
+        // Thermometer state text near the active vessel.
+        if self.thermometer_attached && visual.vessel_visible {
             let heat = self
                 .latest_science()
                 .and_then(|science| science.heat.as_ref());
+            let anchor = DPoint::new(
+                (vessel.cx + vessel.half_width + 34.0).min(900.0),
+                (vessel.top_y + 24.0).max(300.0),
+            );
             if let Some(temperature) = heat.and_then(|heat| heat.estimated_final_temperature_k) {
                 let badge = heat.map_or(AccuracyBadge::Unknown, |heat| {
                     AccuracyBadge::from_engine(&heat.accuracy)
                 });
                 paint_scene_value_badge(
                     &painter,
-                    layout.to_screen(DPoint::new(774.0, 430.0)),
+                    layout.to_screen(anchor),
                     &format!("{temperature:.2} K"),
                     badge,
                     scale,
@@ -2775,7 +5138,7 @@ impl BenchScreen {
             } else {
                 paint_text_centered(
                     &painter,
-                    layout.to_screen(DPoint::new(870.0, 428.0)),
+                    layout.to_screen(anchor),
                     "Heat unavailable",
                     FontId::proportional((8.8 * scale).max(7.0)),
                     Color32::from_rgb(238, 170, 120),
@@ -2783,62 +5146,456 @@ impl BenchScreen {
             }
         }
 
-        // Help strip.
-        let help_x = layout.to_screen(DPoint::new(28.0, 196.0)).x;
-        let help_y = layout.to_screen(DPoint::new(28.0, 196.0)).y;
-        let help_font = FontId::proportional((9.6 * scale).max(7.2));
-        for (index, line) in [
-            "Drag a bottle over the active vessel,",
-            "then swing in an arc to tilt.",
-            "Tap a flask to select; drag to arrange.",
-            "Tap a jar, then tap a vessel to add it.",
-            "Drag probes by their round handles.",
-        ]
-        .iter()
-        .enumerate()
-        {
-            painter.text(
-                pos2(help_x, help_y + index as f32 * 13.5 * scale.max(0.8)),
-                Align2::LEFT_TOP,
-                *line,
-                help_font.clone(),
-                Color32::from_rgba_unmultiplied(181, 197, 211, 180),
+        // Compact bottom HUD pills replace the old stacked status bar.
+        let hud_y = layout.rect.bottom() - 7.0;
+        let mut hud_x = layout.rect.left() + 10.0;
+        if let Some(slot) = self.active_slot() {
+            hud_x += paint_hud_pill(
+                &painter,
+                pos2(hud_x, hud_y),
+                &format!("Active: {}", slot.label),
+                ACCENT_CYAN,
+            ) + 6.0;
+        } else if !self.fixed_vessel_mode() {
+            hud_x += paint_hud_pill(
+                &painter,
+                pos2(hud_x, hud_y),
+                "Clean bench · add glassware from Tools",
+                ACCENT_GOLD,
+            ) + 6.0;
+        }
+        let no_solvent = self
+            .active_timeline()
+            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
+        if no_solvent {
+            let _ = paint_hud_pill(
+                &painter,
+                pos2(hud_x, hud_y),
+                "No solvent water · add water to solve",
+                Color32::from_rgb(238, 170, 120),
+            );
+        } else if hud_x + 230.0 < layout.rect.right() {
+            let _ = paint_hud_pill(
+                &painter,
+                pos2(hud_x, hud_y),
+                "Equilibrium state · Reaction timing: Unknown",
+                Color32::from_rgb(176, 198, 214),
             );
         }
     }
 
-    fn show_panel(&mut self, ui: &mut Ui, _now_s: f64) {
+    fn paint_shelf_overlay(&self, painter: &egui::Painter, layout: &SceneLayout) {
+        if !self.shelf_open {
+            return;
+        }
+        let scale = layout.scale;
+        let design_rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            Rect::from_min_max(
+                layout.to_screen(DPoint::new(x0, y0)),
+                layout.to_screen(DPoint::new(x1, y1)),
+            )
+        };
+        let rows = self.shelf_rows.clamp(1, 3);
+        let (outer_top, outer_bottom, header_y, boards): (f32, f32, f32, &[f32]) = match rows {
+            1 => (50.0, 228.0, 84.0, &[200.0]),
+            2 => (12.0, 248.0, 28.0, &[118.0, 216.0]),
+            _ => (2.0, 240.0, 16.0, &[76.0, 142.0, 210.0]),
+        };
+        // Recessed cabinet niche with perspective depth.
+        painter.rect_filled(
+            design_rect(118.0, outer_top - 4.0, 882.0, outer_bottom + 4.0),
+            CornerRadius::same(5),
+            Color32::from_rgba_unmultiplied(11, 17, 24, 150),
+        );
+        painter.rect_filled(
+            design_rect(126.0, outer_top, 874.0, outer_bottom),
+            CornerRadius::same(4),
+            Color32::from_rgb(22, 31, 41),
+        );
+        painter.rect_filled(
+            design_rect(154.0, outer_top + 8.0, 846.0, outer_bottom - 12.0),
+            CornerRadius::ZERO,
+            Color32::from_rgb(14, 21, 29),
+        );
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                layout.to_screen(DPoint::new(154.0, outer_top + 8.0)),
+                layout.to_screen(DPoint::new(126.0, outer_top)),
+                layout.to_screen(DPoint::new(126.0, outer_bottom)),
+                layout.to_screen(DPoint::new(154.0, outer_bottom - 12.0)),
+            ],
+            Color32::from_rgb(29, 41, 54),
+            Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                layout.to_screen(DPoint::new(846.0, outer_top + 8.0)),
+                layout.to_screen(DPoint::new(874.0, outer_top)),
+                layout.to_screen(DPoint::new(874.0, outer_bottom)),
+                layout.to_screen(DPoint::new(846.0, outer_bottom - 12.0)),
+            ],
+            Color32::from_rgb(27, 38, 51),
+            Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                layout.to_screen(DPoint::new(126.0, outer_top)),
+                layout.to_screen(DPoint::new(874.0, outer_top)),
+                layout.to_screen(DPoint::new(846.0, outer_top + 8.0)),
+                layout.to_screen(DPoint::new(154.0, outer_top + 8.0)),
+            ],
+            Color32::from_rgb(17, 25, 34),
+            Stroke::NONE,
+        ));
+        // Subtle bay dividers on the back panel.
+        for bay in 0..=SHELF_SLOTS {
+            let x = 156.0 + bay as f32 * 136.0;
+            painter.line_segment(
+                [
+                    layout.to_screen(DPoint::new(x, outer_top + 10.0)),
+                    layout.to_screen(DPoint::new(x, outer_bottom - 14.0)),
+                ],
+                Stroke::new((1.6 * scale).max(1.0), Color32::from_rgb(31, 44, 57)),
+            );
+        }
+        // Shelf boards: each row has its own receding top surface and front lip.
+        for &board_y in boards {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    layout.to_screen(DPoint::new(154.0, board_y)),
+                    layout.to_screen(DPoint::new(846.0, board_y)),
+                    layout.to_screen(DPoint::new(874.0, board_y + 9.0)),
+                    layout.to_screen(DPoint::new(126.0, board_y + 9.0)),
+                ],
+                Color32::from_rgb(63, 80, 96),
+                Stroke::NONE,
+            ));
+            painter.rect_filled(
+                design_rect(124.0, board_y + 9.0, 876.0, board_y + 16.0),
+                CornerRadius::ZERO,
+                Color32::from_rgb(42, 54, 67),
+            );
+            painter.line_segment(
+                [
+                    layout.to_screen(DPoint::new(124.0, board_y + 9.0)),
+                    layout.to_screen(DPoint::new(876.0, board_y + 9.0)),
+                ],
+                Stroke::new((1.6 * scale).max(1.0), Color32::from_rgb(148, 173, 192)),
+            );
+        }
+        painter.rect_filled(
+            design_rect(126.0, outer_bottom + 2.0, 874.0, outer_bottom + 12.0),
+            CornerRadius::ZERO,
+            Color32::from_rgba_unmultiplied(11, 17, 23, 90),
+        );
+
+        let heading_size = if rows >= 3 { 8.6 } else { 9.5 };
+        painter.text(
+            layout.to_screen(DPoint::new(166.0, header_y)),
+            Align2::LEFT_CENTER,
+            "STORAGE SHELF",
+            FontId::proportional((heading_size * scale).max(7.0)),
+            Color32::from_rgb(202, 222, 236),
+        );
+        let hint_size = if rows >= 3 { 7.4 } else { 8.0 };
+        painter.text(
+            layout.to_screen(DPoint::new(834.0, header_y)),
+            Align2::RIGHT_CENTER,
+            format!(
+                "{}/{} · drop tools, chemicals or prepared vessels here",
+                self.shelf.len(),
+                self.shelf_capacity()
+            ),
+            FontId::proportional((hint_size * scale).max(6.2)),
+            Color32::from_rgba_unmultiplied(156, 178, 196, 225),
+        );
+
+        for slot in 0..self.shelf_capacity() {
+            let chip = self.shelf_chip_rect_design(slot);
+            let rect = design_rect(chip.0, chip.1, chip.2, chip.3);
+            painter.rect_filled(
+                rect,
+                CornerRadius::same(4),
+                Color32::from_rgba_unmultiplied(18, 26, 35, 185),
+            );
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(4),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(50, 69, 86, 185)),
+                StrokeKind::Inside,
+            );
+            let Some(entry) = self.shelf.get(slot) else {
+                continue;
+            };
+            let Some((title, detail, accent, icon)) = self.shelf_chip_info(entry) else {
+                continue;
+            };
+            painter.rect_filled(
+                rect,
+                CornerRadius::same(4),
+                Color32::from_rgba_unmultiplied(39, 51, 63, 242),
+            );
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(4),
+                Stroke::new(1.0, accent.gamma_multiply(0.85)),
+                StrokeKind::Inside,
+            );
+            let icon_side = (25.0 * scale).max(15.0).min(rect.height() - 4.0);
+            let icon_rect = Rect::from_min_size(
+                rect.min + vec2(4.0 * scale, (rect.height() - icon_side) * 0.5),
+                vec2(icon_side, icon_side),
+            );
+            paint_panel_icon(painter, icon_rect, icon, accent, true);
+            let text_x = icon_rect.right() + 4.0 * scale;
+            let text_w = (rect.right() - text_x - 3.0 * scale).max(18.0);
+            let title_font = (8.6 * scale).max(6.6).min(rect.height() * 0.36);
+            let detail_font = (7.3 * scale).max(5.8).min(rect.height() * 0.30);
+            painter.text(
+                pos2(text_x, rect.top() + rect.height() * 0.34),
+                Align2::LEFT_CENTER,
+                fit_card_text(&title, text_w, title_font),
+                FontId::proportional(title_font),
+                TEXT_PRIMARY,
+            );
+            painter.text(
+                pos2(text_x, rect.top() + rect.height() * 0.72),
+                Align2::LEFT_CENTER,
+                fit_card_text(&detail, text_w, detail_font),
+                FontId::proportional(detail_font),
+                TEXT_SECONDARY,
+            );
+        }
+
+        let dragging = self.panel_drag.is_some()
+            || self.drag_tool.is_some()
+            || self.drag_vessel.is_some()
+            || self.drag_probe.is_some()
+            || self.drag_burette.is_some();
+        let over_shelf = dragging
+            && self
+                .last_pointer_screen
+                .is_some_and(|pos| self.point_on_shelf(layout.to_design(pos)));
+        if over_shelf {
+            let zone = self.shelf_drop_zone();
+            let drop_rect = design_rect(zone.0, zone.1, zone.2, zone.3);
+            painter.rect_filled(
+                drop_rect,
+                CornerRadius::same(6),
+                Color32::from_rgba_unmultiplied(113, 209, 205, 28),
+            );
+            painter.rect_stroke(
+                drop_rect,
+                CornerRadius::same(6),
+                Stroke::new(2.0, ACCENT_CYAN),
+                StrokeKind::Inside,
+            );
+            painter.text(
+                pos2(drop_rect.center().x, drop_rect.top() + 6.0 * scale),
+                Align2::CENTER_TOP,
+                "Drop to store on the shelf",
+                FontId::proportional((10.0 * scale).max(7.5)),
+                ACCENT_CYAN,
+            );
+        }
+    }
+
+    fn paint_drag_ghost(&self, ui: &Ui) {
+        let Some(pos) = self
+            .last_pointer_screen
+            .or_else(|| ui.input(|input| input.pointer.interact_pos()))
+        else {
+            return;
+        };
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("virtual_lab_drag_ghost"),
+        ));
+        if let Some(drag) = self.panel_drag.as_ref() {
+            let (title, detail, accent, icon) = self.panel_ghost_info(drag.item);
+            draw_ghost_card(&painter, pos, &title, &detail, accent, icon);
+            return;
+        }
+        if let Some(drag) = self.drag_tool.as_ref() {
+            let (title, detail) = match drag.kind {
+                ToolKind::Bottle(index) => {
+                    let label = self
+                        .data
+                        .as_ref()
+                        .and_then(|data| data.bottles.get(index))
+                        .map_or("Reagent", |bottle| bottle.label.as_str());
+                    let hint = if drag.docked {
+                        "swing pointer in an arc to pour"
+                    } else {
+                        "move over a vessel to dock"
+                    };
+                    (label.to_owned(), hint.to_owned())
+                }
+                ToolKind::Wash => (
+                    "Wash bottle".to_owned(),
+                    if drag.docked {
+                        "swing pointer in an arc to pour water".to_owned()
+                    } else {
+                        "move over a vessel to dock".to_owned()
+                    },
+                ),
+                ToolKind::Pipette(slot) => {
+                    let filled = self.pipette_fills.get(slot).and_then(|fill| *fill);
+                    match filled {
+                        Some(index) => {
+                            let label = self
+                                .data
+                                .as_ref()
+                                .and_then(|data| data.bottles.get(index))
+                                .map_or("reagent", |bottle| bottle.label.as_str());
+                            (format!("Pipette · {label}"), "drop on a vessel".to_owned())
+                        }
+                        None => (
+                            "Empty pipette".to_owned(),
+                            "drop on a reagent card in Chemicals".to_owned(),
+                        ),
+                    }
+                }
+            };
+            draw_ghost_hint(&painter, pos, &title, &detail, ACCENT_CYAN);
+            return;
+        }
+        if let Some(heap) = self.carried_heap
+            && let Some(data) = self.data.as_ref()
+            && let Some(solid) = data.solids.get(heap)
+            && self.last_scene_rect.contains(pos)
+        {
+            let offset = pos + vec2(18.0, 16.0);
+            painter.circle_filled(offset, 8.0, rgb_colour32(solid.colour));
+            painter.circle_stroke(
+                offset,
+                8.0,
+                Stroke::new(1.0, Color32::from_rgb(220, 232, 240)),
+            );
+            draw_ghost_hint(
+                &painter,
+                pos,
+                &format!("{} · {:.4} g", solid.label, solid.heap_mass_g()),
+                "tap a vessel to add it",
+                ACCENT_GOLD,
+            );
+        }
+    }
+
+    fn panel_ghost_info(&self, item: PanelItem) -> (String, String, Color32, PanelIcon) {
+        match item {
+            PanelItem::Bottle(index) => {
+                let bottle = self.data.as_ref().and_then(|data| data.bottles.get(index));
+                let colour = bottle.map_or(ACCENT_CYAN, |bottle| rgb_colour32(bottle.cap_colour));
+                (
+                    bottle.map_or("Reagent".to_owned(), |bottle| bottle.label.clone()),
+                    "move over a vessel, then swing to pour".to_owned(),
+                    colour,
+                    PanelIcon::Bottle(colour),
+                )
+            }
+            PanelItem::Solid(index) => {
+                let solid = self.data.as_ref().and_then(|data| data.solids.get(index));
+                let colour = solid.map_or(ACCENT_GOLD, |solid| rgb_colour32(solid.colour));
+                (
+                    solid.map_or("Solid".to_owned(), |solid| solid.label.clone()),
+                    "drop on a vessel to add one heap".to_owned(),
+                    colour,
+                    PanelIcon::Solid(colour),
+                )
+            }
+            PanelItem::Glassware(option) => {
+                let spec_id = Self::glassware_spec_id(option).unwrap_or("beaker");
+                let style = self
+                    .data
+                    .as_ref()
+                    .and_then(|data| data.vessel(spec_id))
+                    .map_or(VesselStyle::Beaker, |spec| spec.style);
+                (
+                    Self::glassware_label(spec_id).to_owned(),
+                    "click or drop on the bench to add".to_owned(),
+                    ACCENT_GOLD,
+                    PanelIcon::Glassware(style),
+                )
+            }
+            PanelItem::Wash => (
+                "Wash bottle".to_owned(),
+                "move over a vessel, then swing to pour".to_owned(),
+                Color32::from_rgb(86, 154, 224),
+                PanelIcon::Wash,
+            ),
+            PanelItem::Burette => (
+                "Burette".to_owned(),
+                "drop on the bench to deploy".to_owned(),
+                ACCENT_GOLD,
+                PanelIcon::Burette,
+            ),
+            PanelItem::Pipette(slot) => {
+                let filled = self
+                    .pipette_fills
+                    .get(slot)
+                    .and_then(|fill| *fill)
+                    .and_then(|index| self.data.as_ref()?.bottles.get(index));
+                (
+                    "Pipette".to_owned(),
+                    match filled {
+                        Some(bottle) => format!("{} · drop on a vessel", bottle.label),
+                        None => "drop on a reagent in Chemicals".to_owned(),
+                    },
+                    filled.map_or(ACCENT_CYAN, |bottle| rgb_colour32(bottle.cap_colour)),
+                    PanelIcon::Pipette(filled.map(|bottle| bottle.cap_colour)),
+                )
+            }
+            PanelItem::PhProbe => (
+                "pH probe".to_owned(),
+                "drop tip in liquid to read pH".to_owned(),
+                ACCENT_CYAN,
+                PanelIcon::Probe,
+            ),
+            PanelItem::Thermometer => (
+                "Thermometer".to_owned(),
+                "drop tip in liquid to attach".to_owned(),
+                Color32::from_rgb(224, 150, 132),
+                PanelIcon::Thermometer,
+            ),
+            PanelItem::Gas => (
+                "CO2 gas".to_owned(),
+                "hold over a vessel to open valve".to_owned(),
+                Color32::from_rgb(117, 205, 196),
+                PanelIcon::Gas,
+            ),
+            PanelItem::StirBar => (
+                "Stir bar".to_owned(),
+                "drop on a vessel to toggle stirring".to_owned(),
+                ACCENT_CYAN,
+                PanelIcon::StirBar,
+            ),
+            PanelItem::Waste => (
+                "Waste beaker".to_owned(),
+                "drop pipette or solid to discard".to_owned(),
+                Color32::from_rgb(190, 120, 110),
+                PanelIcon::Waste,
+            ),
+        }
+    }
+
+    fn show_readouts_contents(&mut self, ui: &mut Ui, _now_s: f64) {
         let Some(data) = self.data.clone() else {
             return;
         };
-        ui.add_space(2.0);
-        ui.horizontal(|ui| {
-            ui.heading(
-                RichText::new(
-                    self.mystery_def
-                        .as_ref()
-                        .map(|def| def.title.as_str())
-                        .or_else(|| self.challenge_def.as_ref().map(|def| def.title.as_str()))
-                        .unwrap_or("Bench"),
-                )
-                .strong(),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let status = if self.pending.is_some() {
-                    "solver working"
-                } else {
-                    "solver ready"
-                };
-                ui.small(status);
-            });
-        });
         ui.small("Equilibrium state. Reaction timing: Unknown.");
+        if self.vessels.is_empty() && !self.fixed_vessel_mode() {
+            ui.colored_label(
+                ACCENT_GOLD,
+                "No glassware on the bench yet. Use the Tools cabinet (left) to add a beaker or flask; add as many as you need.",
+            );
+        }
         if let Some(slot) = self.active_slot() {
             if self.fixed_vessel_mode() {
                 ui.small(format!("Active vessel: {}", slot.label));
             } else {
                 ui.small(format!(
-                    "Active vessel: {}. Tap another flask to select it; drag a vessel to arrange it.",
+                    "Active vessel: {}. Tap another vessel to select it; drag vessels in the holder to arrange them.",
                     slot.label
                 ));
             }
@@ -2847,47 +5604,11 @@ impl BenchScreen {
             .active_timeline()
             .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0)
         {
-            ui.small("No solvent water in this vessel yet. Add water with the wash bottle before equilibrium can be calculated.");
-        }
-        let mystery_locked = self.mystery_def.is_some() && !self.mystery_solved;
-        if ui
-            .add_enabled(!mystery_locked, egui::Button::new("Science view →"))
-            .on_disabled_hover_text(
-                "Science view would reveal the hidden species. Identify the solution first.",
-            )
-            .clicked()
-        {
-            self.science_view = true;
-        }
-        if mystery_locked {
-            ui.small("Science view and hidden species are locked until the mystery is identified.");
-        }
-        if ui
-            .button(if self.sound_enabled {
-                "Sound: on"
-            } else {
-                "Sound: off"
-            })
-            .on_hover_text("Optional cosmetic sound cues (original CC0-dedicated WAV files). Off by default; never affects calculations.")
-            .clicked()
-        {
-            self.sound_enabled = !self.sound_enabled;
-            if self.sound_enabled {
-                self.cue(SoundCue::Clink);
-            }
-        }
-        ui.add_space(4.0);
-
-        if self.challenge_def.is_some() {
-            self.show_challenge_card(ui);
-            ui.add_space(4.0);
-        }
-        if self.mystery_def.is_some() {
-            self.show_mystery_card(ui);
-            ui.add_space(4.0);
+            ui.small("No solvent water in this vessel yet. Drag the Wash bottle from Tools and pour water before equilibrium can be calculated.");
         }
 
         let tree = self.scene_tree();
+        ui.add_space(3.0);
         ui.vertical(|ui| {
             self.readout_button(ui, tree.as_ref(), "ph_reading", "pH probe");
             self.readout_button(ui, tree.as_ref(), "dispensed_volume", "Volume");
@@ -2909,7 +5630,7 @@ impl BenchScreen {
             }
         });
         if !self.probe_attached {
-            ui.small("Drag the pH probe by its round handle into the liquid.");
+            ui.small("Drag the pH probe from Tools into the active vessel's liquid.");
         }
         if self.thermometer_attached
             && tree
@@ -2919,75 +5640,18 @@ impl BenchScreen {
         {
             ui.small("Heat unavailable: no computed heat temperature is provided for this state.");
         }
+        if self.burette_deployed && self.burette_bottle.is_none() {
+            ui.small("Burette is on the bench with no reagent loaded. Drag a reagent card from Chemicals onto it.");
+        }
 
         ui.add_space(6.0);
         self.draw_ph_graph(ui, &data, tree.as_ref());
         ui.add_space(6.0);
-
-        ui.horizontal_wrapped(|ui| {
-            let idle = self.pending.is_none() && self.active_timeline().is_some();
-            let can_rewind = idle
-                && self
-                    .active_timeline()
-                    .is_some_and(|timeline| timeline.cursor() > 0);
-            if ui
-                .add_enabled(can_rewind, egui::Button::new("↶ Rewind"))
-                .on_hover_text(
-                    "Step back one engine input. Rewind history stores inputs, not frames.",
-                )
-                .clicked()
-            {
-                self.rewind();
-            }
-            let can_forward = idle && self.can_redo_active();
-            if ui
-                .add_enabled(can_forward, egui::Button::new("↷ Redo"))
-                .clicked()
-            {
-                self.redo();
-            }
-            if ui
-                .add_enabled(idle, egui::Button::new("Reset bench"))
-                .clicked()
-            {
-                self.reset_bench();
-            }
-        });
-        ui.add_space(6.0);
-
-        if let Some(message) = self.message.as_ref() {
-            let dark = ui.visuals().dark_mode;
-            let (fill, stroke, text) = if dark {
-                (
-                    Color32::from_rgb(61, 42, 33),
-                    Color32::from_rgb(160, 97, 62),
-                    Color32::from_rgb(255, 203, 160),
-                )
-            } else {
-                (
-                    Color32::from_rgb(255, 241, 229),
-                    Color32::from_rgb(190, 120, 70),
-                    Color32::from_rgb(112, 57, 22),
-                )
-            };
-            egui::Frame::new()
-                .fill(fill)
-                .stroke(Stroke::new(1.0, stroke))
-                .corner_radius(CornerRadius::same(5))
-                .inner_margin(6.0)
-                .show(ui, |ui| {
-                    ui.colored_label(text, message);
-                });
-            ui.add_space(4.0);
-        }
-
         self.show_inspector(ui, tree.as_ref());
         ui.add_space(8.0);
         ui.separator();
-        ui.small("Pour: drag a bottle to the active vessel mouth, then swing the pointer in an arc to tilt; release to stop. Burette: drag a bottle onto the burette, then drag the stopcock in an arc. One drop = 0.05 mL.");
-        ui.small("Solids: tap a jar to scoop one weighed heap, then tap any vessel to add it. Pipettes: drag to a bottle to fill, then drag to a vessel. Tap stirrer; hold flame to request heating; hold CO2 valve to add gas.");
-        ui.small("Empty flasks: tap a flask to select it, drag it to arrange; add wash-bottle water and shelf reagents or solids to prepare a custom solution volume. Reagent pours add solute moles and tracked volume only; only the wash bottle adds solvent water mass.");
-        ui.small("The pH curve plots solver results only. Axis ticks are chart markings; numeric readouts carry accuracy badges. Colours, particles, bubbles, stirring and easing are illustrative presentation driven by solver outputs.");
+        ui.small("Tools cabinet (left): click a glassware card to add a new empty beaker/flask, or drag it onto the bench; add as many as you need. Drag the wash bottle/burette/pipettes/probes/stir bar onto the bench. Drop a filled pipette, solid jar or whole vessel on the Waste beaker to remove it. Chemicals cabinet (right): drag a reagent onto the active vessel and swing in an arc to pour; drop a reagent on a deployed burette to load it; drag a solid jar onto a vessel to add one spatula heap; drag CO2 onto a vessel and keep holding to add gas.");
+        ui.small("Storage shelf (top): drop tools, chemicals or prepared vessels to tidy the bench; click a stored item for its action or drag it back. Scroll either cabinet up/down for more storage. Burette: drag its gold stopcock in an arc; one drop = 0.05 mL. Filled pipettes: drag to a vessel to deliver their fixed volume. The pH curve plots solver results only; axis ticks are chart markings; numeric readouts carry accuracy badges. Colours, particles, bubbles, stirring and easing are illustrative presentation driven by solver outputs.");
     }
 
     fn show_challenge_card(&mut self, ui: &mut Ui) {
@@ -3183,7 +5847,6 @@ impl BenchScreen {
         self.drag_probe = None;
         self.drag_vessel = None;
         self.press_target = None;
-        self.return_anim = None;
         self.next_step_at = None;
         self.burette_drag = None;
         self.burette_angle_deg = 0.0;
@@ -3636,6 +6299,717 @@ impl Default for BenchScreen {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum PanelIcon {
+    Glassware(VesselStyle),
+    Bottle(Color32),
+    Solid(Color32),
+    Wash,
+    Burette,
+    Pipette(Option<RgbColour>),
+    Probe,
+    Thermometer,
+    Gas,
+    StirBar,
+    Waste,
+}
+
+struct CardSpec<'a> {
+    title: &'a str,
+    detail: &'a str,
+    item: PanelItem,
+    icon: PanelIcon,
+    accent: Color32,
+    draggable: bool,
+    locked: bool,
+}
+
+fn draw_lock_glyph(painter: &egui::Painter, center: Pos2, colour: Color32) {
+    let body = Rect::from_center_size(center + vec2(0.0, 2.0), vec2(11.0, 8.0));
+    painter.rect_filled(body, CornerRadius::same(2), colour);
+    painter.circle_stroke(center + vec2(0.0, -3.0), 3.8, Stroke::new(1.5, colour));
+    painter.circle_filled(center + vec2(0.0, 2.0), 1.3, Color32::from_rgb(24, 27, 31));
+}
+
+fn rgb_colour32(colour: RgbColour) -> Color32 {
+    Color32::from_rgb(colour.r, colour.g, colour.b)
+}
+
+fn configure_cabinet_scroll(ui: &mut Ui) {
+    let mut scroll = egui::style::ScrollStyle::solid();
+    scroll.bar_width = 8.0;
+    scroll.bar_inner_margin = 3.0;
+    scroll.bar_outer_margin = 2.0;
+    scroll.dormant_background_opacity = 0.35;
+    scroll.dormant_handle_opacity = 0.75;
+    scroll.active_background_opacity = 0.55;
+    scroll.active_handle_opacity = 1.0;
+    scroll.interact_background_opacity = 0.7;
+    scroll.interact_handle_opacity = 1.0;
+    ui.spacing_mut().scroll = scroll;
+    ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_rgb(94, 116, 135);
+    ui.visuals_mut().widgets.hovered.bg_fill = Color32::from_rgb(132, 160, 181);
+    ui.visuals_mut().widgets.active.bg_fill = Color32::from_rgb(156, 188, 209);
+}
+
+fn show_collapsed_cabinet(ui: &mut Ui, title: &str, accent: Color32, right: bool) -> bool {
+    let size = vec2(ui.available_width(), ui.available_height().max(120.0));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(8), CABINET_FILL);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(8),
+        Stroke::new(1.0, CABINET_STROKE),
+        StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + 92.0)),
+        CornerRadius::same(8),
+        CABINET_SHELF,
+    );
+    for (index, character) in title.chars().enumerate() {
+        painter.text(
+            pos2(rect.center().x, rect.top() + 17.0 + index as f32 * 11.5),
+            Align2::CENTER_CENTER,
+            character.to_string(),
+            FontId::proportional(11.0),
+            accent,
+        );
+    }
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        if right { "‹" } else { "›" },
+        FontId::proportional(18.0),
+        TEXT_PRIMARY,
+    );
+    painter.text(
+        pos2(rect.center().x, rect.bottom() - 16.0),
+        Align2::CENTER_CENTER,
+        "drag",
+        FontId::proportional(8.0),
+        TEXT_DIM,
+    );
+    let clicked = response.clicked();
+    let _ = response.on_hover_text(format!("Open {title} cabinet"));
+    clicked
+}
+
+fn cabinet_section_header(ui: &mut Ui, label: &str, hint: &str) {
+    ui.add_space(2.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(
+        Rect::from_min_max(
+            pos2(rect.left(), rect.bottom() - 3.0),
+            pos2(rect.right(), rect.bottom()),
+        ),
+        CornerRadius::ZERO,
+        CABINET_SHELF,
+    );
+    painter.text(
+        pos2(rect.left() + 2.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(10.0),
+        ACCENT_GOLD,
+    );
+    painter.text(
+        pos2(rect.right() - 2.0, rect.center().y),
+        Align2::RIGHT_CENTER,
+        hint,
+        FontId::proportional(8.2),
+        TEXT_DIM,
+    );
+    ui.add_space(3.0);
+}
+
+fn fit_card_text(text: &str, max_width: f32, font_size: f32) -> String {
+    let max_chars = ((max_width / (font_size * 0.56)).floor() as usize).max(4);
+    let count = text.chars().count();
+    if count <= max_chars {
+        text.to_owned()
+    } else {
+        let mut trimmed: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+        trimmed.push('…');
+        trimmed
+    }
+}
+
+fn pipette_group_card(
+    ui: &mut Ui,
+    volumes: &[f64],
+    cards: &[(String, Option<RgbColour>)],
+    draggable: bool,
+    events: &mut Vec<PanelEvent>,
+) {
+    let width = ui.available_width().max(60.0);
+    let height = 66.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(6), CARD_FILL);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(6),
+        Stroke::new(1.0, CARD_STROKE),
+        StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.5, height - 12.0)),
+        CornerRadius::same(2),
+        ACCENT_CYAN.gamma_multiply(if draggable { 0.9 } else { 0.3 }),
+    );
+    paint_panel_icon(
+        &painter,
+        Rect::from_min_size(rect.min + vec2(9.0, 5.0), vec2(24.0, 24.0)),
+        PanelIcon::Pipette(None),
+        ACCENT_CYAN,
+        draggable,
+    );
+    painter.text(
+        pos2(rect.left() + 40.0, rect.top() + 13.0),
+        Align2::LEFT_CENTER,
+        "Pipettes",
+        FontId::proportional(12.0),
+        if draggable { TEXT_PRIMARY } else { TEXT_DIM },
+    );
+    painter.text(
+        pos2(rect.right() - 8.0, rect.top() + 13.0),
+        Align2::RIGHT_CENTER,
+        "drag 1 / 5 / 10 mL",
+        FontId::proportional(8.2),
+        TEXT_DIM,
+    );
+
+    let gap = 5.0;
+    let inner_left = rect.left() + 8.0;
+    let inner_right = rect.right() - 8.0;
+    let count = volumes.len().clamp(1, 3) as f32;
+    let mini_w = ((inner_right - inner_left) - gap * (count - 1.0)).max(20.0) / count;
+    let mini_top = rect.top() + 26.0;
+    let mini_h = (rect.bottom() - 5.0 - mini_top).max(18.0);
+    for (slot, volume) in volumes.iter().take(3).enumerate() {
+        let mini = Rect::from_min_size(
+            pos2(inner_left + slot as f32 * (mini_w + gap), mini_top),
+            vec2(mini_w, mini_h),
+        );
+        let can_drag = draggable && slot < cards.len();
+        let response = ui.interact(
+            mini,
+            ui.make_persistent_id(("tool_pipette", slot)),
+            if can_drag {
+                Sense::click_and_drag()
+            } else {
+                Sense::click()
+            },
+        );
+        if response.clicked() {
+            events.push(PanelEvent::Click(PanelItem::Pipette(slot)));
+        }
+        if can_drag && response.drag_started() {
+            events.push(PanelEvent::DragStart(
+                PanelItem::Pipette(slot),
+                response
+                    .interact_pointer_pos()
+                    .unwrap_or_else(|| mini.center()),
+            ));
+        }
+        let (detail, colour) = cards
+            .get(slot)
+            .cloned()
+            .unwrap_or_else(|| ("empty".to_owned(), None));
+        let accent = colour.map_or(ACCENT_CYAN, rgb_colour32);
+        let hovered = response.hovered();
+        painter.rect_filled(
+            mini,
+            CornerRadius::same(4),
+            if !can_drag {
+                CARD_DISABLED
+            } else if hovered {
+                CARD_HOVER
+            } else {
+                Color32::from_rgb(30, 39, 48)
+            },
+        );
+        painter.rect_stroke(
+            mini,
+            CornerRadius::same(4),
+            Stroke::new(
+                1.0,
+                if hovered && can_drag {
+                    accent
+                } else {
+                    CARD_STROKE
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        painter.circle_filled(
+            pos2(mini.left() + 10.0, mini.center().y),
+            3.8,
+            if colour.is_some() {
+                accent
+            } else {
+                Color32::from_rgb(80, 95, 108)
+            },
+        );
+        painter.text(
+            pos2(mini.left() + 17.0, mini.top() + mini.height() * 0.35),
+            Align2::LEFT_CENTER,
+            format!("{volume:.0} mL"),
+            FontId::proportional(9.8),
+            if can_drag { TEXT_PRIMARY } else { TEXT_DIM },
+        );
+        painter.text(
+            pos2(mini.left() + 17.0, mini.top() + mini.height() * 0.72),
+            Align2::LEFT_CENTER,
+            if colour.is_some() { "filled" } else { "empty" },
+            FontId::proportional(8.0),
+            if colour.is_some() {
+                TEXT_SECONDARY
+            } else {
+                TEXT_DIM
+            },
+        );
+        let response = if can_drag {
+            response.on_hover_cursor(CursorIcon::Grab)
+        } else {
+            response.on_hover_cursor(CursorIcon::PointingHand)
+        };
+        let _ = response.on_hover_text(if can_drag {
+            format!(
+                "Pipette {volume:.0} mL — {detail}. Drag to a vessel, or to a reagent card to fill."
+            )
+        } else {
+            format!("Pipette {volume:.0} mL unavailable — {detail}.")
+        });
+    }
+}
+
+fn panel_card(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug,
+    spec: &CardSpec<'_>,
+    events: &mut Vec<PanelEvent>,
+) -> Rect {
+    let width = ui.available_width().max(60.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(width, CARD_HEIGHT), Sense::hover());
+    let sense = if spec.draggable {
+        Sense::click_and_drag()
+    } else {
+        Sense::click()
+    };
+    let response = ui.interact(rect, ui.make_persistent_id(id_salt), sense);
+    if response.clicked() {
+        events.push(PanelEvent::Click(spec.item));
+    }
+    if spec.draggable && response.drag_started() {
+        let pos = response
+            .interact_pointer_pos()
+            .unwrap_or_else(|| rect.center());
+        events.push(PanelEvent::DragStart(spec.item, pos));
+    }
+    let hovered = response.hovered();
+    let fill = if !spec.draggable {
+        if spec.locked {
+            Color32::from_rgb(33, 34, 36)
+        } else {
+            CARD_DISABLED
+        }
+    } else if hovered {
+        CARD_HOVER
+    } else {
+        CARD_FILL
+    };
+    let locked_stroke = Color32::from_rgb(136, 103, 66);
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(6), fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(6),
+        Stroke::new(
+            1.0,
+            if spec.locked {
+                locked_stroke.gamma_multiply(if hovered { 1.0 } else { 0.65 })
+            } else if hovered && spec.draggable {
+                spec.accent
+            } else {
+                CARD_STROKE
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    painter.rect_filled(
+        Rect::from_min_size(
+            rect.min + vec2(0.0, 6.0),
+            vec2(3.5, (rect.height() - 12.0).max(4.0)),
+        ),
+        CornerRadius::same(2),
+        if spec.locked {
+            locked_stroke.gamma_multiply(0.55)
+        } else {
+            spec.accent
+                .gamma_multiply(if spec.draggable { 0.9 } else { 0.3 })
+        },
+    );
+    let icon_rect = Rect::from_min_size(rect.min + vec2(9.0, 8.0), vec2(30.0, 30.0));
+    paint_panel_icon(
+        &painter,
+        icon_rect,
+        spec.icon,
+        if spec.locked {
+            locked_stroke
+        } else {
+            spec.accent
+        },
+        spec.draggable && !spec.locked,
+    );
+    if spec.locked {
+        draw_lock_glyph(
+            &painter,
+            pos2(rect.right() - 15.0, rect.top() + 15.0),
+            Color32::from_rgb(196, 154, 102),
+        );
+    }
+    let text_x = rect.left() + 46.0;
+    let text_width = (rect.right() - text_x - if spec.locked { 26.0 } else { 8.0 }).max(24.0);
+    let title = fit_card_text(spec.title, text_width, 12.0);
+    let detail = fit_card_text(spec.detail, text_width, 9.5);
+    painter.text(
+        pos2(text_x, rect.top() + 15.0),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::proportional(12.0),
+        if spec.draggable {
+            TEXT_PRIMARY
+        } else {
+            TEXT_SECONDARY
+        },
+    );
+    painter.text(
+        pos2(text_x, rect.top() + 32.0),
+        Align2::LEFT_CENTER,
+        detail,
+        FontId::proportional(9.5),
+        if spec.locked {
+            Color32::from_rgb(190, 155, 112)
+        } else if spec.draggable {
+            TEXT_SECONDARY
+        } else {
+            TEXT_DIM
+        },
+    );
+    if spec.draggable {
+        let _ = response.on_hover_cursor(CursorIcon::Grab);
+    } else {
+        let _ = response.on_hover_cursor(CursorIcon::PointingHand);
+    }
+    rect
+}
+
+fn paint_panel_icon(
+    painter: &egui::Painter,
+    rect: Rect,
+    icon: PanelIcon,
+    accent: Color32,
+    enabled: bool,
+) {
+    let glass = Color32::from_rgb(198, 224, 236).gamma_multiply(if enabled { 1.0 } else { 0.42 });
+    let stroke = Stroke::new(1.6, glass);
+    let fill = accent.gamma_multiply(if enabled { 0.55 } else { 0.22 });
+    let faint = accent.gamma_multiply(if enabled { 0.28 } else { 0.10 });
+    let cx = rect.center().x;
+    let top = rect.top() + 3.0;
+    let bottom = rect.bottom() - 4.0;
+    match icon {
+        PanelIcon::Glassware(VesselStyle::Beaker) => {
+            let body = Rect::from_min_max(pos2(cx - 8.0, top + 7.0), pos2(cx + 8.0, bottom));
+            painter.rect_stroke(body, CornerRadius::same(1), stroke, StrokeKind::Inside);
+            painter.line_segment(
+                [pos2(cx - 10.0, top + 7.0), pos2(cx + 10.0, top + 7.0)],
+                stroke,
+            );
+            painter.rect_filled(
+                Rect::from_min_max(
+                    pos2(body.left() + 2.0, body.bottom() - 8.0),
+                    pos2(body.right() - 2.0, body.bottom() - 1.5),
+                ),
+                CornerRadius::same(1),
+                fill,
+            );
+        }
+        PanelIcon::Glassware(VesselStyle::Flask) => {
+            let points = vec![
+                pos2(cx - 3.0, top + 4.0),
+                pos2(cx + 3.0, top + 4.0),
+                pos2(cx + 3.0, top + 14.0),
+                pos2(cx + 10.5, bottom),
+                pos2(cx - 10.5, bottom),
+                pos2(cx - 3.0, top + 14.0),
+            ];
+            painter.add(egui::Shape::convex_polygon(points, faint, stroke));
+        }
+        PanelIcon::Bottle(colour) => {
+            let body = Rect::from_min_max(pos2(cx - 7.0, top + 9.0), pos2(cx + 7.0, bottom));
+            let cap = Rect::from_min_max(pos2(cx - 4.0, top), pos2(cx + 4.0, top + 6.0));
+            painter.rect_filled(
+                cap,
+                CornerRadius::same(1),
+                colour.gamma_multiply(if enabled { 0.95 } else { 0.35 }),
+            );
+            painter.rect_stroke(body, CornerRadius::same(3), stroke, StrokeKind::Inside);
+            painter.rect_filled(
+                Rect::from_min_max(
+                    pos2(body.left() + 2.0, body.center().y),
+                    pos2(body.right() - 2.0, body.bottom() - 2.0),
+                ),
+                CornerRadius::same(2),
+                fill,
+            );
+            painter.rect_filled(
+                Rect::from_min_max(
+                    pos2(body.left() + 3.0, body.top() + 8.0),
+                    pos2(body.right() - 3.0, body.top() + 12.0),
+                ),
+                CornerRadius::same(1),
+                Color32::from_rgb(232, 236, 236).gamma_multiply(if enabled { 0.9 } else { 0.4 }),
+            );
+        }
+        PanelIcon::Solid(colour) => {
+            let points = vec![
+                pos2(cx - 9.0, bottom),
+                pos2(cx - 5.0, bottom - 9.0),
+                pos2(cx, bottom - 13.0),
+                pos2(cx + 6.0, bottom - 7.0),
+                pos2(cx + 10.0, bottom),
+            ];
+            painter.add(egui::Shape::convex_polygon(
+                points,
+                colour.gamma_multiply(if enabled { 0.88 } else { 0.35 }),
+                Stroke::new(
+                    1.2,
+                    Color32::from_rgb(235, 241, 244).gamma_multiply(if enabled {
+                        0.8
+                    } else {
+                        0.35
+                    }),
+                ),
+            ));
+            painter.line_segment(
+                [pos2(cx - 11.0, bottom + 1.0), pos2(cx + 11.0, bottom + 1.0)],
+                Stroke::new(1.4, glass),
+            );
+        }
+        PanelIcon::Wash => {
+            let body = Rect::from_min_max(pos2(cx - 7.0, top + 10.0), pos2(cx + 7.0, bottom));
+            painter.rect_stroke(body, CornerRadius::same(3), stroke, StrokeKind::Inside);
+            painter.rect_filled(
+                Rect::from_min_max(
+                    pos2(body.left() + 2.0, body.bottom() - 8.0),
+                    pos2(body.right() - 2.0, body.bottom() - 1.5),
+                ),
+                CornerRadius::same(2),
+                fill,
+            );
+            painter.line_segment(
+                [pos2(cx - 2.0, top + 10.0), pos2(cx - 2.0, top + 3.0)],
+                stroke,
+            );
+            painter.line_segment(
+                [pos2(cx - 2.0, top + 3.0), pos2(cx + 10.0, top + 6.0)],
+                Stroke::new(2.0, accent.gamma_multiply(if enabled { 0.95 } else { 0.4 })),
+            );
+        }
+        PanelIcon::Burette => {
+            painter.line_segment(
+                [pos2(cx - 8.0, top + 4.0), pos2(cx - 8.0, bottom + 2.0)],
+                stroke,
+            );
+            painter.line_segment(
+                [pos2(cx - 12.0, bottom + 2.0), pos2(cx + 1.0, bottom + 2.0)],
+                stroke,
+            );
+            let tube = Rect::from_min_max(pos2(cx - 2.0, top + 1.0), pos2(cx + 3.0, bottom - 7.0));
+            painter.rect_stroke(tube, CornerRadius::same(1), stroke, StrokeKind::Inside);
+            painter.line_segment([pos2(cx, bottom - 6.0), pos2(cx, bottom + 2.0)], stroke);
+            painter.line_segment(
+                [pos2(cx - 5.0, bottom - 8.0), pos2(cx + 9.0, bottom - 8.0)],
+                Stroke::new(2.2, accent.gamma_multiply(if enabled { 0.95 } else { 0.4 })),
+            );
+            painter.circle_filled(
+                pos2(cx + 9.0, bottom - 8.0),
+                2.4,
+                accent.gamma_multiply(if enabled { 1.0 } else { 0.45 }),
+            );
+        }
+        PanelIcon::Pipette(colour) => {
+            painter.line_segment([pos2(cx, top + 9.0), pos2(cx, bottom - 2.0)], stroke);
+            painter.circle_stroke(pos2(cx, top + 8.0), 5.0, stroke);
+            painter.line_segment(
+                [pos2(cx, top + 15.0), pos2(cx, bottom - 5.0)],
+                Stroke::new(
+                    3.0,
+                    colour.map_or(fill, |colour| {
+                        rgb_colour32(colour).gamma_multiply(if enabled { 0.9 } else { 0.35 })
+                    }),
+                ),
+            );
+            painter.line_segment(
+                [pos2(cx, bottom - 5.0), pos2(cx, bottom + 1.0)],
+                Stroke::new(1.4, glass),
+            );
+        }
+        PanelIcon::Probe => {
+            painter.line_segment([pos2(cx, top + 8.0), pos2(cx, bottom)], stroke);
+            painter.circle_filled(pos2(cx, top + 7.0), 5.0, fill);
+            painter.circle_stroke(pos2(cx, top + 7.0), 5.0, stroke);
+            painter.circle_filled(
+                pos2(cx, bottom),
+                2.6,
+                Color32::from_rgb(104, 214, 197).gamma_multiply(if enabled { 1.0 } else { 0.4 }),
+            );
+        }
+        PanelIcon::Thermometer => {
+            painter.line_segment([pos2(cx, top + 3.0), pos2(cx, bottom - 4.0)], stroke);
+            painter.circle_filled(pos2(cx, bottom - 3.0), 4.8, fill);
+            painter.circle_stroke(pos2(cx, bottom - 3.0), 4.8, stroke);
+            painter.line_segment(
+                [pos2(cx, bottom - 10.0), pos2(cx, bottom - 3.0)],
+                Stroke::new(2.6, accent.gamma_multiply(if enabled { 0.95 } else { 0.4 })),
+            );
+        }
+        PanelIcon::Gas => {
+            let body = Rect::from_min_max(pos2(cx - 6.0, top + 6.0), pos2(cx + 6.0, bottom));
+            painter.rect_stroke(body, CornerRadius::same(4), stroke, StrokeKind::Inside);
+            painter.rect_filled(
+                Rect::from_min_max(
+                    pos2(body.left() + 2.0, body.center().y),
+                    pos2(body.right() - 2.0, body.bottom() - 2.0),
+                ),
+                CornerRadius::same(2),
+                fill,
+            );
+            painter.rect_stroke(
+                Rect::from_min_max(pos2(cx - 3.0, top), pos2(cx + 3.0, top + 5.0)),
+                CornerRadius::same(1),
+                stroke,
+                StrokeKind::Inside,
+            );
+            painter.circle_filled(
+                pos2(cx + 7.0, top + 8.0),
+                2.6,
+                accent.gamma_multiply(if enabled { 0.95 } else { 0.4 }),
+            );
+            painter.text(
+                pos2(cx, body.center().y + 2.0),
+                Align2::CENTER_CENTER,
+                "CO2",
+                FontId::proportional(6.8),
+                TEXT_PRIMARY.gamma_multiply(if enabled { 1.0 } else { 0.45 }),
+            );
+        }
+        PanelIcon::StirBar => {
+            painter.line_segment(
+                [pos2(cx - 9.0, bottom - 4.0), pos2(cx + 9.0, bottom - 4.0)],
+                Stroke::new(4.5, fill),
+            );
+            painter.circle_filled(pos2(cx - 9.0, bottom - 4.0), 2.8, glass);
+            painter.circle_filled(pos2(cx + 9.0, bottom - 4.0), 2.8, glass);
+        }
+        PanelIcon::Waste => {
+            let points = vec![
+                pos2(cx - 7.0, top + 4.0),
+                pos2(cx + 7.0, top + 4.0),
+                pos2(cx + 10.0, bottom),
+                pos2(cx - 10.0, bottom),
+            ];
+            painter.add(egui::Shape::convex_polygon(points, faint, stroke));
+            painter.line_segment(
+                [pos2(cx - 9.0, top + 4.0), pos2(cx + 9.0, top + 4.0)],
+                Stroke::new(2.0, glass),
+            );
+            painter.line_segment(
+                [pos2(cx, top + 8.0), pos2(cx, bottom - 3.0)],
+                Stroke::new(1.2, glass),
+            );
+        }
+    }
+}
+
+fn draw_ghost_card(
+    painter: &egui::Painter,
+    pointer: Pos2,
+    title: &str,
+    detail: &str,
+    accent: Color32,
+    icon: PanelIcon,
+) {
+    let rect = Rect::from_min_size(pointer + vec2(18.0, 16.0), vec2(204.0, 50.0));
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(8),
+        Color32::from_rgba_unmultiplied(15, 21, 28, 238),
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(8),
+        Stroke::new(1.0, accent),
+        StrokeKind::Inside,
+    );
+    paint_panel_icon(
+        painter,
+        Rect::from_min_size(rect.min + vec2(8.0, 10.0), vec2(30.0, 30.0)),
+        icon,
+        accent,
+        true,
+    );
+    painter.text(
+        pos2(rect.left() + 45.0, rect.top() + 16.0),
+        Align2::LEFT_CENTER,
+        fit_card_text(title, 150.0, 12.0),
+        FontId::proportional(12.0),
+        TEXT_PRIMARY,
+    );
+    painter.text(
+        pos2(rect.left() + 45.0, rect.top() + 34.0),
+        Align2::LEFT_CENTER,
+        fit_card_text(detail, 150.0, 9.0),
+        FontId::proportional(9.0),
+        TEXT_SECONDARY,
+    );
+}
+
+fn draw_ghost_hint(
+    painter: &egui::Painter,
+    pointer: Pos2,
+    title: &str,
+    detail: &str,
+    accent: Color32,
+) {
+    let text = fit_card_text(&format!("{title} · {detail}"), 250.0, 10.0);
+    let width = (text.chars().count() as f32 * 5.9 + 18.0).clamp(120.0, 268.0);
+    let rect = Rect::from_min_size(pointer + vec2(16.0, 14.0), vec2(width, 24.0));
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(6),
+        Color32::from_rgba_unmultiplied(15, 21, 28, 225),
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(6),
+        Stroke::new(1.0, accent.gamma_multiply(0.8)),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        FontId::proportional(10.0),
+        TEXT_PRIMARY,
+    );
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn export_markdown_text(markdown: &str) -> Result<String, String> {
     let path = "damalab-notebook.md";
@@ -3671,14 +7045,29 @@ fn deterministic_unit(seed: u64) -> f32 {
     ((value >> 40) as f32) / ((1_u32 << 24) as f32)
 }
 
-fn lerp_point(a: DPoint, b: DPoint, t: f32) -> DPoint {
-    DPoint::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
-}
-
 fn inspector_field(ui: &mut Ui, label: &str, value: &str) {
     ui.add_space(3.0);
     ui.label(RichText::new(label).strong().size(11.5));
     ui.add(egui::Label::new(RichText::new(value).size(11.5)).wrap());
+}
+
+fn paint_hud_pill(painter: &egui::Painter, left_bottom: Pos2, text: &str, colour: Color32) -> f32 {
+    let galley = painter.layout_no_wrap(text.to_owned(), FontId::proportional(10.0), colour);
+    let size = vec2(galley.size().x + 14.0, galley.size().y + 6.0);
+    let rect = Rect::from_min_size(pos2(left_bottom.x, left_bottom.y - size.y), size);
+    painter.rect_filled(
+        rect,
+        CornerRadius::same(5),
+        Color32::from_rgba_unmultiplied(12, 18, 25, 205),
+    );
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(5),
+        Stroke::new(1.0, Color32::from_rgba_unmultiplied(70, 88, 104, 180)),
+        StrokeKind::Inside,
+    );
+    painter.galley(rect.min + vec2(7.0, 3.0), galley, colour);
+    size.x
 }
 
 fn paint_text_centered(
@@ -3689,20 +7078,6 @@ fn paint_text_centered(
     color: Color32,
 ) {
     painter.text(center, Align2::CENTER_CENTER, text, font, color);
-}
-
-fn paint_badge_center(painter: &egui::Painter, center: Pos2, badge: AccuracyBadge, scale: f32) {
-    let colour = badge.colour();
-    let text_color = Color32::from_rgb(14, 20, 27);
-    let font = FontId::proportional((9.0 * scale).max(7.0));
-    let galley = painter.layout_no_wrap(badge.label().to_owned(), font, text_color);
-    let rect = Rect::from_center_size(center, vec2(galley.size().x + 10.0, galley.size().y + 4.0));
-    painter.rect_filled(
-        rect,
-        CornerRadius::same(4),
-        Color32::from_rgb(colour[0], colour[1], colour[2]),
-    );
-    painter.galley(rect.center() - galley.size() * 0.5, galley, text_color);
 }
 
 fn paint_scene_value_badge(
@@ -3814,18 +7189,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn headless_scene_probe_is_honest() {
-        assert!(headless_scene_probe());
-    }
-
-    #[test]
-    fn sandbox_vessels_prepare_independently_and_share_inventory() {
+    fn bootstrap_sandbox() -> (BenchScreen, Arc<GameData>) {
         let mut screen = BenchScreen::new();
         let started = Instant::now();
         loop {
             screen.poll_worker(started.elapsed().as_secs_f64());
-            if screen.vessels.iter().all(|slot| slot.timeline.is_some()) {
+            if screen.worker_ready() {
                 break;
             }
             assert!(
@@ -3835,16 +7204,142 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(screen.vessels.len(), 3);
-        assert_eq!(screen.active_vessel, 0);
-        assert_eq!(screen.vessels[0].label, "Beaker");
-        assert_eq!(screen.vessels[1].label, "Flask A");
-        assert_eq!(screen.vessels[2].label, "Flask B");
-        assert_eq!(screen.vessels[1].setup.water_fill_ml, 0.0);
-        assert_eq!(screen.vessels[2].setup.water_fill_ml, 0.0);
-        assert!(screen.latest_science().is_some());
+        let data = screen.data.clone().unwrap();
+        (screen, data)
+    }
 
-        // Select Flask A; it is empty and has no solver result until solvent water is added.
+    fn add_glass(screen: &mut BenchScreen, option: usize) -> usize {
+        let before = screen.vessels.len();
+        screen.handle_panel_click(PanelItem::Glassware(option), 0.0);
+        assert_eq!(screen.vessels.len(), before + 1);
+        screen.active_vessel
+    }
+
+    #[test]
+    fn headless_scene_probe_is_honest() {
+        assert!(headless_scene_probe());
+    }
+
+    #[test]
+    fn empty_sandbox_adds_glassware_from_tools_without_limit() {
+        let (mut screen, data) = bootstrap_sandbox();
+        assert!(
+            screen.vessels.is_empty(),
+            "the Virtual Lab must start without a default beaker/glassware"
+        );
+        assert!(screen.active_slot().is_none());
+        assert!(screen.latest_science().is_none());
+        assert!(screen.shelf.is_empty());
+        let empty_visual = screen.build_visual(0.0).unwrap().0;
+        assert!(!empty_visual.vessel_visible);
+
+        // Glassware cards are usable immediately after bootstrap, before any
+        // vessel exists on the bench.
+        assert!(screen.panel_item_draggable(PanelItem::Glassware(0)));
+        assert!(screen.panel_item_draggable(PanelItem::Glassware(1)));
+        assert!(screen.panel_item_draggable(PanelItem::Burette));
+
+        // Clicking a flask card adds a new empty flask and makes it active.
+        let first = add_glass(&mut screen, 1);
+        assert_eq!(first, 0);
+        assert_eq!(screen.vessels[0].label, "Flask 1");
+        assert_eq!(screen.active_timeline().unwrap().vessel_id(), "flask_a");
+        assert_eq!(
+            screen.active_timeline().unwrap().dispensed_ml(),
+            0.0,
+            "new glassware starts empty"
+        );
+        assert_eq!(
+            screen
+                .active_timeline()
+                .unwrap()
+                .current_input()
+                .water_mass_kg,
+            0.0
+        );
+        assert!(screen.latest_science().is_none());
+        assert!(
+            screen.message.as_deref().unwrap().contains("Added Flask 1"),
+            "{:?}",
+            screen.message
+        );
+        let visual = screen.build_visual(0.0).unwrap().0;
+        assert!(
+            visual.vessel_visible,
+            "an added vessel is drawn on the bench"
+        );
+
+        // Add beakers, sealed flasks and many more flasks: no fixed cap.
+        add_glass(&mut screen, 0);
+        add_glass(&mut screen, 2);
+        add_glass(&mut screen, 1);
+        add_glass(&mut screen, 0);
+        for _ in 0..7 {
+            add_glass(&mut screen, 1);
+        }
+        assert_eq!(screen.vessels.len(), 12);
+        let labels: BTreeSet<String> = screen
+            .vessels
+            .iter()
+            .map(|slot| slot.label.clone())
+            .collect();
+        assert_eq!(labels.len(), screen.vessels.len(), "labels must be unique");
+        for label in [
+            "Beaker 1",
+            "Beaker 2",
+            "Flask 1",
+            "Flask 2",
+            "Sealed flask 1",
+        ] {
+            assert!(labels.contains(label), "missing {label}: {labels:?}");
+        }
+        assert!(screen.vessels.iter().all(|slot| {
+            !slot.shelved
+                && slot.timeline.is_some()
+                && slot.position.x >= 0.0
+                && slot.position.x <= DESIGN_WIDTH
+                && slot.position.y >= 0.0
+                && slot.position.y <= 600.0
+        }));
+        assert!(data.vessel("sealed_flask").is_some());
+
+        // Reset returns the sandbox to a clean, empty bench.
+        screen.reset_bench();
+        assert!(screen.vessels.is_empty());
+        assert!(screen.active_slot().is_none());
+        assert!(screen.shelf.is_empty());
+        assert!(!screen.build_visual(0.0).unwrap().0.vessel_visible);
+
+        // Dragging a glassware card onto the bench adds a vessel at that spot.
+        screen.handle_panel_drop(
+            PanelItem::Glassware(0),
+            Some(DPoint::new(300.0, 520.0)),
+            None,
+            0.0,
+        );
+        assert_eq!(screen.vessels.len(), 1);
+        assert_eq!(screen.vessels[0].label, "Beaker 1");
+        assert!((screen.vessels[0].position.x - 300.0).abs() < 1.0e-6);
+        assert!((screen.vessels[0].position.y - 523.6).abs() < 0.2);
+        assert_eq!(screen.slot_spec(0).unwrap().id, "beaker");
+    }
+
+    #[test]
+    fn sandbox_vessels_prepare_independently_and_share_inventory() {
+        let (mut screen, _) = bootstrap_sandbox();
+        add_glass(&mut screen, 0); // index 0: Beaker 1
+        add_glass(&mut screen, 1); // index 1: Flask 1
+        add_glass(&mut screen, 1); // index 2: Flask 2
+        assert_eq!(screen.vessels[0].label, "Beaker 1");
+        assert_eq!(screen.vessels[1].label, "Flask 1");
+        assert_eq!(screen.vessels[2].label, "Flask 2");
+        assert!(screen.vessels.iter().all(|slot| {
+            slot.timeline
+                .as_ref()
+                .is_some_and(|timeline| timeline.dispensed_ml() == 0.0)
+        }));
+
+        // Select Flask 1; it is empty and has no solver result until water is added.
         screen.select_vessel(1);
         assert_eq!(screen.active_vessel, 1);
         assert!(screen.latest_science().is_none());
@@ -3853,10 +7348,11 @@ mod tests {
         pump_until_solved(&mut screen, 1, cursor);
         let flask_science = screen.latest_science().cloned().unwrap();
         assert!(flask_science.ph.is_some());
-        // The beaker's independent timeline is untouched.
+        // The other vessels' independent timelines are untouched.
         assert_eq!(screen.vessels[0].timeline.as_ref().unwrap().cursor(), 0);
+        assert_eq!(screen.vessels[2].timeline.as_ref().unwrap().cursor(), 0);
 
-        // Pour acid into Flask A only.
+        // Pour acid into Flask 1 only.
         assert!(screen.append_command(
             LabCommand::Pour {
                 bottle_id: "hcl_0_1".to_owned(),
@@ -3895,7 +7391,7 @@ mod tests {
             .unwrap();
         assert!((screen.remaining_for_kind(ToolKind::Bottle(held)) - 495.0).abs() < 1.0e-9);
 
-        // A weighed solid can be tapped into another flask; it becomes active and records the heap.
+        // A weighed solid can be tapped into Flask 2; it becomes active and records the heap.
         let data = screen.data.as_ref().unwrap().clone();
         let solid_index = data
             .solids
@@ -3918,7 +7414,7 @@ mod tests {
                 .iter()
                 .any(|addition| addition.formula == "CaCl2")
         );
-        // Without solvent water, Flask B stays explicitly uncalculated until water is added.
+        // Without solvent water, Flask 2 stays explicitly uncalculated until water is added.
         assert!(screen.latest_science().is_none());
         assert!(screen.append_command(LabCommand::AddWater { volume_ml: 100.0 }, 0.0));
         let cursor = screen.active_timeline().unwrap().cursor();
@@ -3926,13 +7422,470 @@ mod tests {
         assert!(screen.latest_science().is_some());
 
         // Vessel hit testing follows arranged positions.
-        let flask_b = screen.vessel_geometry(2).unwrap();
+        let flask = screen.vessel_geometry(2).unwrap();
         assert_eq!(
-            screen.vessel_at_point(DPoint::new(flask_b.cx, flask_b.bottom_y - 60.0)),
+            screen.vessel_at_point(DPoint::new(flask.cx, flask.bottom_y - 60.0)),
             Some(2)
         );
         let clamped = screen.clamp_vessel_position(2, DPoint::new(-500.0, 5000.0));
         assert!(clamped.x >= 0.0 && clamped.x <= DESIGN_WIDTH);
         assert!(clamped.y >= 0.0 && clamped.y <= DESIGN_HEIGHT);
+    }
+
+    #[test]
+    fn dragging_solid_pipette_and_burette_from_cabinets_uses_active_engine_inputs() {
+        let (mut screen, data) = bootstrap_sandbox();
+        let solid_index = data
+            .solids
+            .iter()
+            .position(|solid| solid.id == "cacl2")
+            .unwrap();
+        let bottle_index = data
+            .bottles
+            .iter()
+            .position(|bottle| bottle.id == "hcl_0_1")
+            .unwrap();
+
+        // Drop a flask card on the bench, then drag a solid card onto it.
+        screen.handle_panel_drop(
+            PanelItem::Glassware(1),
+            Some(DPoint::new(500.0, 560.0)),
+            None,
+            0.0,
+        );
+        assert_eq!(screen.vessels.len(), 1);
+        assert_eq!(screen.active_vessel, 0);
+        let flask_point = {
+            let geometry = screen.vessel_geometry(0).unwrap();
+            DPoint::new(geometry.cx, geometry.bottom_y - 70.0)
+        };
+        screen.handle_panel_drop(PanelItem::Solid(solid_index), Some(flask_point), None, 0.0);
+        assert_eq!(screen.active_vessel, 0);
+        assert!(
+            screen
+                .active_timeline()
+                .unwrap()
+                .current_input()
+                .additions
+                .iter()
+                .any(|addition| addition.formula == "CaCl2")
+        );
+        assert!(
+            screen.carried_heap.is_none(),
+            "dragging a solid must not leave it stuck on the spatula"
+        );
+
+        // Add water, fill a 5 mL pipette from the HCl card, and drop it on the flask.
+        assert!(screen.append_command(LabCommand::AddWater { volume_ml: 100.0 }, 0.0));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 0, cursor);
+        assert!(screen.fill_pipette(1, bottle_index));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        assert!(screen.deliver_pipette(1, bottle_index, 0, 0.0));
+        assert!(screen.pipette_fills[1].is_none());
+        let new_cursor = screen.active_timeline().unwrap().cursor();
+        assert!(new_cursor > cursor);
+        pump_until_solved(&mut screen, 0, new_cursor);
+        let hcl = screen
+            .active_timeline()
+            .unwrap()
+            .current_input()
+            .additions
+            .iter()
+            .find(|addition| addition.formula == "HCl")
+            .unwrap()
+            .amount_mol;
+        assert!((hcl - 5.0 * 0.1 / 1000.0).abs() < 1.0e-15);
+        assert!(screen.latest_science().is_some());
+
+        // Burette is not on the clean bench until it is taken from Tools.
+        assert!(!screen.burette_deployed);
+        screen.handle_panel_click(PanelItem::Burette, 0.0);
+        assert!(screen.burette_deployed);
+        screen.handle_panel_click(PanelItem::StirBar, 0.0);
+        assert!(screen.stirring);
+        screen.handle_panel_click(PanelItem::StirBar, 0.0);
+        assert!(!screen.stirring);
+
+        // Engine-locked and unsupported controls cannot start a cabinet drag.
+        let sulfur_index = data
+            .bottles
+            .iter()
+            .position(|bottle| bottle.id == "h2so4_0_1")
+            .unwrap();
+        assert!(!screen.bottle_draggable(sulfur_index));
+        assert!(!screen.panel_item_draggable(PanelItem::Waste));
+    }
+
+    #[test]
+    fn challenge_mode_locks_glassware_and_restricts_cabinet_items() {
+        let data = GameData::load_embedded().unwrap();
+        let set = super::super::challenge::ChallengeSet::load_embedded(&data).unwrap();
+        let mut screen = BenchScreen::new_challenge(&set.challenges[0]);
+        let started = Instant::now();
+        loop {
+            screen.poll_worker(started.elapsed().as_secs_f64());
+            if screen.active_timeline().is_some() && screen.pending.is_none() {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "worker did not bootstrap challenge: {:?}",
+                screen.setup_error
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(screen.vessels.len(), 1);
+        let hcl = data
+            .bottles
+            .iter()
+            .position(|bottle| bottle.id == "hcl_0_1")
+            .unwrap();
+        let naoh = data
+            .bottles
+            .iter()
+            .position(|bottle| bottle.id == "naoh_1_0")
+            .unwrap();
+        assert!(!screen.bottle_draggable(hcl));
+        assert!(screen.bottle_draggable(naoh));
+        assert!(!screen.panel_item_draggable(PanelItem::Glassware(0)));
+        assert!(!screen.panel_item_draggable(PanelItem::Wash));
+        assert!(screen.panel_item_draggable(PanelItem::PhProbe));
+        assert!(screen.panel_item_draggable(PanelItem::Burette));
+        assert!(!screen.panel_item_draggable(PanelItem::Thermometer));
+        assert!(!screen.panel_item_draggable(PanelItem::Gas));
+        screen.handle_panel_drop(
+            PanelItem::Glassware(2),
+            Some(DPoint::new(500.0, 560.0)),
+            None,
+            0.0,
+        );
+        assert_eq!(screen.vessels.len(), 1);
+        assert_eq!(screen.active_timeline().unwrap().vessel_id(), "beaker");
+        assert!(!screen.shelve_vessel(0, 0.0));
+        assert!(screen.message.as_deref().unwrap().contains("fixed"));
+    }
+
+    #[test]
+    fn shelf_stores_items_and_prepared_solutions_without_losing_state() {
+        let (mut screen, data) = bootstrap_sandbox();
+        add_glass(&mut screen, 1); // index 0: Flask 1
+        add_glass(&mut screen, 1); // index 1: Flask 2
+        add_glass(&mut screen, 0); // index 2: Beaker 1
+
+        // Prepare a real solution in Flask 1 (water + acid) and solve it.
+        screen.select_vessel(0);
+        assert!(screen.append_command(LabCommand::AddWater { volume_ml: 100.0 }, 0.0));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 0, cursor);
+        assert!(screen.append_command(
+            LabCommand::Pour {
+                bottle_id: "hcl_0_1".to_owned(),
+                volume_ml: 1.0,
+            },
+            0.0
+        ));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 0, cursor);
+        let ph_before = screen.latest_science().unwrap().ph.unwrap();
+        let shelf_point = DPoint::new(500.0, 170.0);
+        let old_position = screen.vessels[0].position;
+
+        // Drop/drag the prepared vessel onto the shelf: it leaves the bench
+        // but keeps its timeline, cache and computed pH.
+        assert!(screen.shelve_vessel(0, 0.0));
+        assert!(screen.vessels[0].shelved);
+        assert_ne!(screen.active_vessel, 0);
+        assert!(screen.active_slot().is_some());
+        assert_ne!(
+            screen.vessel_at_point(DPoint::new(old_position.x, old_position.y - 60.0)),
+            Some(0)
+        );
+        let shelf_slot = screen
+            .shelf
+            .iter()
+            .position(|entry| matches!(entry, ShelfEntry::Vessel(0)))
+            .unwrap();
+        let (title, detail, _, _) = screen.shelf_chip_info(&screen.shelf[shelf_slot]).unwrap();
+        assert_eq!(title, "Flask 1");
+        assert!(detail.contains("101 mL"), "{detail}");
+        assert!(detail.contains("ready"), "{detail}");
+        assert_eq!(
+            screen.vessels[0].timeline.as_ref().unwrap().cursor(),
+            cursor
+        );
+
+        // Tap the shelf chip to restore it; the same engine result is still there.
+        screen.handle_tap(&data, PressTarget::Shelf(shelf_slot), 0.0);
+        assert_eq!(screen.active_vessel, 0);
+        assert!(!screen.vessels[0].shelved);
+        assert!(
+            screen
+                .shelf
+                .iter()
+                .all(|entry| !matches!(entry, ShelfEntry::Vessel(0)))
+        );
+        assert!((screen.latest_science().unwrap().ph.unwrap() - ph_before).abs() < 1.0e-12);
+
+        // Tools/chemicals dropped on the shelf become stored shortcuts.
+        for item in [
+            PanelItem::Bottle(0),
+            PanelItem::Solid(0),
+            PanelItem::Wash,
+            PanelItem::Burette,
+            PanelItem::Gas,
+        ] {
+            screen.handle_panel_drop(item, Some(shelf_point), None, 0.0);
+        }
+        assert_eq!(screen.shelf.len(), SHELF_SLOTS);
+        assert!(!screen.burette_deployed);
+        // A full shelf refuses another item instead of dropping it silently.
+        screen.handle_panel_drop(PanelItem::StirBar, Some(shelf_point), None, 0.0);
+        assert_eq!(screen.shelf.len(), SHELF_SLOTS);
+        assert!(screen.message.as_deref().unwrap().contains("full"));
+        // Duplicate storage is refused without changing the shelf.
+        screen.handle_panel_drop(PanelItem::Bottle(0), Some(shelf_point), None, 0.0);
+        assert_eq!(screen.shelf.len(), SHELF_SLOTS);
+
+        // Dragging a stored shortcut from the shelf turns it into a normal drag.
+        let slot = screen
+            .shelf
+            .iter()
+            .position(|entry| matches!(entry, ShelfEntry::Item(PanelItem::Wash)))
+            .unwrap();
+        screen.start_shelf_drag(slot, DPoint::new(300.0, 170.0), 0.0);
+        assert_eq!(screen.shelf.len(), SHELF_SLOTS - 1);
+        assert!(matches!(
+            screen.panel_drag.map(|drag| drag.item),
+            Some(PanelItem::Wash)
+        ));
+        screen.panel_drag = None;
+
+        // Every vessel can be shelved, leaving a clean glassware-free bench.
+        let (mut empty_screen, _) = bootstrap_sandbox();
+        add_glass(&mut empty_screen, 1); // index 0: Flask 1
+        add_glass(&mut empty_screen, 0); // index 1: Beaker 1
+        assert!(empty_screen.shelve_vessel(0, 0.0));
+        assert!(empty_screen.shelve_vessel(1, 0.0));
+        assert!(empty_screen.vessels.iter().all(|slot| slot.shelved));
+        assert!(empty_screen.active_slot().is_none());
+        assert!(empty_screen.active_timeline().is_none());
+        assert!(!empty_screen.build_visual(0.0).unwrap().0.vessel_visible);
+        let staged: Vec<usize> = empty_screen
+            .shelf
+            .iter()
+            .filter_map(|entry| match entry {
+                ShelfEntry::Vessel(index) => Some(*index),
+                ShelfEntry::Item(_) => None,
+            })
+            .collect();
+        assert_eq!(staged.len(), 2);
+
+        // Tap a shelved vessel chip to restore it to the bench and make it active.
+        empty_screen.handle_tap(&data, PressTarget::Shelf(0), 0.0);
+        assert_eq!(empty_screen.active_vessel, 0);
+        assert!(!empty_screen.vessels[0].shelved);
+        assert!(empty_screen.active_slot().is_some());
+        assert!(empty_screen.build_visual(0.0).unwrap().0.vessel_visible);
+
+        // Dragging a shelved vessel from the shelf restores it into a bench drag.
+        let slot = empty_screen
+            .shelf
+            .iter()
+            .position(|entry| matches!(entry, ShelfEntry::Vessel(1)))
+            .unwrap();
+        empty_screen.start_shelf_drag(slot, DPoint::new(400.0, 170.0), 0.0);
+        assert!(!empty_screen.vessels[1].shelved);
+        assert_eq!(empty_screen.active_vessel, 1);
+        assert!(empty_screen.drag_vessel.is_some());
+        empty_screen.drag_vessel = None;
+        assert!(
+            empty_screen
+                .shelf
+                .iter()
+                .all(|entry| !matches!(entry, ShelfEntry::Vessel(_)))
+        );
+    }
+
+    #[test]
+    fn shelf_rows_expand_and_collapse_and_heater_requires_vessel_on_plate() {
+        let (mut screen, _) = bootstrap_sandbox();
+        assert_eq!(screen.shelf_rows, 1);
+        assert_eq!(screen.shelf_capacity(), SHELF_SLOTS);
+        assert!(screen.shelf_open);
+        let shelf_point = DPoint::new(500.0, 170.0);
+
+        // One extra row doubles capacity; a third row adds five more slots.
+        screen.shelf_rows = 2;
+        assert_eq!(screen.shelf_capacity(), 10);
+        for bottle in 0..8 {
+            screen.handle_panel_drop(PanelItem::Bottle(bottle), Some(shelf_point), None, 0.0);
+        }
+        for solid in 0..2 {
+            screen.handle_panel_drop(PanelItem::Solid(solid), Some(shelf_point), None, 0.0);
+        }
+        assert_eq!(screen.shelf.len(), 10);
+        screen.handle_panel_drop(PanelItem::Solid(2), Some(shelf_point), None, 0.0);
+        assert_eq!(screen.shelf.len(), 10);
+        assert!(screen.message.as_deref().unwrap().contains("full"));
+
+        screen.shelf_rows = 3;
+        assert_eq!(screen.shelf_capacity(), 15);
+        for solid in 2..6 {
+            screen.handle_panel_drop(PanelItem::Solid(solid), Some(shelf_point), None, 0.0);
+        }
+        screen.handle_panel_drop(PanelItem::Glassware(0), Some(shelf_point), None, 0.0);
+        assert_eq!(screen.shelf.len(), 15);
+        screen.handle_panel_drop(PanelItem::StirBar, Some(shelf_point), None, 0.0);
+        assert_eq!(screen.shelf.len(), 15);
+
+        // With the shelf tucked away it accepts no drops and the layout uses
+        // the larger focus viewport.
+        screen.shelf_open = false;
+        assert!(!screen.point_on_shelf(shelf_point));
+        assert_eq!(screen.shelf_slot_at(shelf_point), None);
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(936.0, 650.0));
+        let normal = SceneLayout::new(rect);
+        let focus = SceneLayout::with_view(rect, 60.0, 150.0, 880.0, 570.0);
+        assert!(focus.scale > normal.scale);
+
+        // Heater and Stir only act on the active vessel seated on the plate.
+        let (mut lab, _) = bootstrap_sandbox();
+        add_glass(&mut lab, 0); // first vessel auto-places on the heater plate
+        add_glass(&mut lab, 1); // second vessel sits beside it, not on the plate
+        assert!(!lab.active_vessel_on_heater());
+        lab.handle_press(&lab.data.clone().unwrap(), FLAME_KNOB);
+        assert!(!lab.heater_hold);
+        assert!(lab.message.as_deref().unwrap().contains("heater plate"));
+        lab.handle_press(&lab.data.clone().unwrap(), STIR_BUTTON);
+        assert!(!lab.stirring);
+        assert!(lab.message.as_deref().unwrap().contains("heater plate"));
+
+        let data = lab.data.clone().unwrap();
+        lab.select_vessel(0);
+        assert!(lab.active_vessel_on_heater());
+        lab.handle_press(&data, FLAME_KNOB);
+        assert!(lab.heater_hold);
+        lab.heater_hold = false;
+        lab.handle_press(&data, STIR_BUTTON);
+        assert!(lab.stirring);
+        assert!(lab.build_visual(0.0).unwrap().0.stir_on);
+        lab.handle_press(&data, STIR_BUTTON);
+        assert!(!lab.stirring);
+    }
+
+    #[test]
+    fn glassware_removal_updates_active_vessel_and_shelf_references_and_burette_moves() {
+        let (mut screen, data) = bootstrap_sandbox();
+        add_glass(&mut screen, 1); // index 0: Flask 1
+        add_glass(&mut screen, 1); // index 1: Flask 2
+        add_glass(&mut screen, 0); // index 2: Beaker 1
+        assert_eq!(screen.active_vessel, 2);
+        assert!(screen.shelve_vessel(0, 0.0)); // shelf: Vessel(0)
+        assert_eq!(screen.shelf, vec![ShelfEntry::Vessel(0)]);
+
+        // Removing a non-active vessel shifts the active index and shelf refs.
+        assert!(screen.remove_vessel(1, 0.0));
+        assert_eq!(screen.vessels.len(), 2);
+        assert_eq!(screen.active_vessel, 1);
+        assert_eq!(screen.active_slot().unwrap().label, "Beaker 1");
+        assert_eq!(screen.shelf, vec![ShelfEntry::Vessel(0)]);
+
+        // Removing the active vessel while the only remaining one is shelved
+        // leaves no active vessel on the bench; restoring brings one back.
+        assert!(screen.remove_vessel(1, 0.0));
+        assert_eq!(screen.vessels.len(), 1);
+        assert!(screen.vessels[0].shelved);
+        assert!(screen.active_slot().is_none());
+        assert!(!screen.build_visual(0.0).unwrap().0.vessel_visible);
+        screen.handle_tap(&data, PressTarget::Shelf(0), 0.0);
+        assert_eq!(screen.active_vessel, 0);
+        assert!(screen.active_slot().is_some());
+        assert!(screen.vessels[0].label.starts_with("Flask"));
+
+        // Dropping the last vessel on Waste leaves a completely clean bench.
+        assert!(screen.remove_vessel(0, 0.0));
+        assert!(screen.vessels.is_empty());
+        assert!(screen.shelf.is_empty());
+        assert!(!screen.build_visual(0.0).unwrap().0.vessel_visible);
+
+        // Burette deploys at a dropped x position, is draggable from its
+        // stand/tube, and keeps its stopcock controls translated with it.
+        let (mut lab, _) = bootstrap_sandbox();
+        lab.handle_panel_drop(
+            PanelItem::Burette,
+            Some(DPoint::new(600.0, 300.0)),
+            None,
+            0.0,
+        );
+        assert!(lab.burette_deployed);
+        assert!((lab.burette_offset.x - (600.0 - BURETTE_X)).abs() < 1.0e-6);
+        assert_eq!(lab.burette_offset.y, 0.0);
+        assert_eq!(
+            lab.burette_tip(),
+            DPoint::new(BURETTE_TIP.x + lab.burette_offset.x, BURETTE_TIP.y)
+        );
+        let body = DPoint::new(140.0 + lab.burette_offset.x, 400.0);
+        assert!(lab.burette_body_hit(body));
+        lab.handle_press(&lab.data.clone().unwrap(), body);
+        assert!(lab.drag_burette.is_some());
+        assert!(lab.burette_drag.is_none());
+        lab.drag_burette = None;
+        let handle = lab.burette_stopcock_handle();
+        lab.handle_press(&lab.data.clone().unwrap(), handle);
+        assert!(lab.burette_drag.is_some());
+        assert!(lab.drag_burette.is_none());
+        assert_eq!(
+            lab.burette_drag.unwrap().pivot,
+            lab.burette_stopcock_pivot()
+        );
+        lab.burette_drag = None;
+        let loaded_zone = lab.burette_load_zone();
+        assert!(point_in_rect(
+            DPoint::new(
+                (loaded_zone.0 + loaded_zone.2) * 0.5,
+                (loaded_zone.1 + loaded_zone.3) * 0.5
+            ),
+            loaded_zone
+        ));
+        // Clamp keeps the burette inside the visible bench.
+        let clamped = lab.clamp_burette_offset(DPoint::new(5000.0, -500.0));
+        assert!(clamped.x <= 750.0 && clamped.y >= -20.0);
+    }
+
+    #[test]
+    fn thought_bubble_zoom_layout_enlarges_active_glassware_and_probe() {
+        let (mut screen, _) = bootstrap_sandbox();
+        add_glass(&mut screen, 1);
+        let scene = Rect::from_min_size(pos2(0.0, 0.0), vec2(928.0, 650.0));
+        let normal = SceneLayout::new(scene);
+        // Gallery left below the readout box in zoom mode.
+        let gallery = Rect::from_min_size(pos2(4.0, 190.0), vec2(920.0, 470.0));
+        let zoom = screen.zoom_layout(gallery);
+        assert!(
+            zoom.scale > normal.scale * 1.2,
+            "zoom scale {} should clearly exceed bench scale {}",
+            zoom.scale,
+            normal.scale
+        );
+        // The active vessel/probe must be inside the zoom viewport.
+        let vessel = screen.vessel_geometry(0).unwrap();
+        let screen_center = zoom.to_screen(DPoint::new(vessel.cx, vessel.bottom_y - 60.0));
+        assert!(gallery.contains(screen_center));
+        // With a probe attached, the viewport still includes the probe handle.
+        screen.probe_attached = true;
+        let zoom_probe = screen.zoom_layout(gallery);
+        let handle = attached_probe_pose(vessel, screen.current_fill_fraction()).handle;
+        assert!(gallery.contains(zoom_probe.to_screen(handle)));
+
+        // The thought bubble only exists while the pH probe is on the bench
+        // (attached to the active vessel), and never in zoom mode.
+        screen.probe_attached = false;
+        assert!(screen.thought_bubble_rect(scene).is_none());
+        screen.probe_attached = true;
+        let bubble = screen.thought_bubble_rect(scene).unwrap();
+        assert!(scene.contains(bubble.min) && scene.contains(bubble.max));
+        screen.zoom_open = true;
+        assert!(screen.thought_bubble_rect(scene).is_none());
     }
 }

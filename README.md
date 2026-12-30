@@ -493,19 +493,46 @@ local Android debug keystore; no release keystore is committed.
     the engine; Science view/notebook stay locked until correct identification.
     A headless test verifies the engine-generated test signatures distinguish
     all five candidates.
-  - **Sandbox solution preparation:** the Sandbox starts with the 100 mL water
-    beaker plus two empty 250 mL Erlenmeyer flasks (`Flask A`, `Flask B`).
-    Tap a vessel to select it and drag vessels to arrange them. Each vessel
-    keeps its own independent timeline, solver result and rewind/redo state;
-    tools target the active vessel, and a filled pipette or carried solid heap
-    can be dropped/tapped on a chosen vessel. Shelf bottles and the wash bottle
-    are shared across vessels with global remaining-volume accounting and redo
-    gating. Add wash-bottle water and shelf reagents/solids in each flask to
-    prepare custom solution volumes; empty/no-solvent vessels are explicitly
-    marked not calculated rather than solved with invented data. Challenges and
-    Mysteries remain single fixed vessels; there is no liquid transfer between
-    flasks and reagent pours still add solute moles plus tracked volume only
-    (only wash-bottle water changes solvent water mass).
+  - **Virtual Lab solution preparation (clean bench):** the Sandbox starts
+    with **no default glassware**. The Tools cabinet (far left, scrollable
+    dark cabinet) can add any number of empty Beaker/Erlenmeyer flask/Sealed
+    flask instances by click or drag, numbered per type; each vessel keeps an
+    independent timeline, solver cache, rewind/redo state and solution. Tap a
+    vessel to select it, drag to arrange, or drop it on the recessed storage
+    shelf above the workspace to put it away with its solution intact. The
+    shelf starts at 1 row (5 slots), expands up to 3 rows (15 slots), and can
+    be hidden for a larger focus view; tools/chemicals can also be staged on
+    it and dragged back or clicked for their action. The Chemicals cabinet
+    (far right, scrollable) has a text filter and All/Solutions/Solids/Gas
+    chips, distinct padlock styling for engine-locked items, draggable reagent
+    cards (pour by swing-arc; drop on a deployed burette to load), solid cards
+    (drag onto a vessel or tap-to-scoop/tap-to-add), CO2 gas (drag/hold on a
+    vessel), compact 1/5/10 mL pipette mini-cards, wash bottle, burette, pH
+    probe, thermometer, stir bar and Waste drop zone. The bench scene itself
+    paints only the wall, shelf, glassware holder and heater; flask/vessel
+    cards are in Tools, never pre-placed. Heater/Stir act only on the active
+    vessel seated on the heater plate, with an explicit refusal message and
+    plate label otherwise. Shelf controls sit inline in the top toolbar beside
+    Redo and Sound (Hide/Show shelf, + Row, − Row, used/capacity; no dropdown).
+    Hiding the shelf enlarges the bench focus view. A compact scene HUD shows
+    active-vessel/no-solvent status; notifications are dismissible floating
+    toasts. The old Readouts button is replaced by a **pH probe thought
+    bubble** that appears only while the pH probe is attached on the bench;
+    clicking it hides Tools and Chemicals and opens a zoom view with a
+    scrollable readout box on the left and enlarged glassware + probe on the
+    right (`← Bench` returns). Whole vessels (and pipettes/solids) can be
+    removed by dropping them on the Waste beaker; the deployed burette can be
+    dragged by its stand/tube to reposition it and dropped on the shelf or
+    Waste. The top navigation groups primary lab modes in the bar and
+    secondary/reference views (Notebook, Equilibrium, Decay, Periodic table,
+    Data Browser, Add-ons, Settings, 3D later) in a **More** dropdown. Add
+    wash-bottle water and reagents/solids to each vessel to prepare custom
+    solutions; empty/no-solvent vessels are marked not calculated rather than
+    solved with invented data. Challenges and Mysteries remain single fixed
+    vessels; there is no liquid transfer between vessels and reagent pours
+    still add solute moles plus tracked volume only (only wash-bottle water
+    changes solvent water mass). Sandbox Reset bench returns to the clean
+    empty bench and clears the shelf.
   - Solver work stays off the UI thread: native worker thread and dedicated
     solver Web Worker (own wasm module, no shared memory/COOP-COEP). Bottle and
     solid recipes are trial-solved by the engine at startup; unsupported sulfur

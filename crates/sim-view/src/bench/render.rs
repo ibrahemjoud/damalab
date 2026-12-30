@@ -18,28 +18,20 @@ pub const DESIGN_WIDTH: f32 = 1000.0;
 /// Design-space height.
 pub const DESIGN_HEIGHT: f32 = 720.0;
 
-/// pH meter screen rectangle (x0, y0, x1, y1) in design coordinates.
-pub const METER_RECT: (f32, f32, f32, f32) = (720.0, 178.0, 990.0, 252.0);
-/// Burette tube x coordinate.
-pub const BURETTE_X: f32 = 345.0;
-/// Burette tip y coordinate (drop start).
-pub const BURETTE_TIP: DPoint = DPoint::new(345.0, 338.0);
-/// Burette stopcock pivot.
-pub const STOPCOCK_PIVOT: DPoint = DPoint::new(350.0, 318.0);
-/// Burette stopcock handle centre.
-pub const STOPCOCK_HANDLE: DPoint = DPoint::new(350.0, 286.0);
-/// Region where releasing a dragged bottle over the burette loads it.
-pub const BURETTE_LOAD_ZONE: (f32, f32, f32, f32) = (305.0, 175.0, 395.0, 340.0);
-/// Hotplate flame control centre.
-pub const FLAME_KNOB: DPoint = DPoint::new(330.0, 686.0);
-/// Stirrer toggle centre.
-pub const STIR_BUTTON: DPoint = DPoint::new(430.0, 686.0);
-/// CO2 valve press-and-hold centre.
-pub const GAS_VALVE_CENTER: DPoint = DPoint::new(928.0, 558.0);
-/// Waste bin rectangle (x0, y0, x1, y1).
-pub const WASTE_RECT: (f32, f32, f32, f32) = (882.0, 648.0, 986.0, 710.0);
-/// Balance pan centre.
-pub const BALANCE_PAN: DPoint = DPoint::new(138.0, 614.0);
+/// Burette stand/tube x coordinate when deployed on the clean bench.
+pub const BURETTE_X: f32 = 132.0;
+/// Burette tip y coordinate (drop start) when deployed.
+pub const BURETTE_TIP: DPoint = DPoint::new(132.0, 338.0);
+/// Burette stopcock pivot when deployed.
+pub const STOPCOCK_PIVOT: DPoint = DPoint::new(137.0, 318.0);
+/// Burette stopcock handle centre when deployed.
+pub const STOPCOCK_HANDLE: DPoint = DPoint::new(137.0, 286.0);
+/// Region where releasing a dragged bottle over the deployed burette loads it.
+pub const BURETTE_LOAD_ZONE: (f32, f32, f32, f32) = (92.0, 175.0, 192.0, 340.0);
+/// Heater flame control centre on the heater front.
+pub const FLAME_KNOB: DPoint = DPoint::new(590.0, 646.0);
+/// Cosmetic stirrer toggle centre on the heater front.
+pub const STIR_BUTTON: DPoint = DPoint::new(410.0, 646.0);
 
 /// Design-space point.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,18 +57,32 @@ pub struct SceneLayout {
     pub rect: Rect,
     /// Uniform scale from design units to points.
     pub scale: f32,
-    /// Offset of the design canvas inside the scene rectangle.
+    /// Offset of the design viewport inside the scene rectangle.
     pub offset: egui::Vec2,
+    /// Top-left design coordinate shown by this viewport.
+    pub view_x: f32,
+    /// Top design coordinate shown by this viewport.
+    pub view_y: f32,
 }
 
 impl SceneLayout {
     /// Fit the 1000x720 design canvas inside `rect`.
     #[must_use]
     pub fn new(rect: Rect) -> Self {
-        let scale = (rect.width() / DESIGN_WIDTH)
-            .min(rect.height() / DESIGN_HEIGHT)
+        Self::with_view(rect, 0.0, 0.0, DESIGN_WIDTH, DESIGN_HEIGHT)
+    }
+
+    /// Fit an arbitrary design-space viewport into `rect`. The clean-bench
+    /// focus view hides the shelf and crops the empty wall so apparatus gets
+    /// more vertical scale without changing any scientific state.
+    #[must_use]
+    pub fn with_view(rect: Rect, view_x: f32, view_y: f32, view_w: f32, view_h: f32) -> Self {
+        let view_w = view_w.max(1.0);
+        let view_h = view_h.max(1.0);
+        let scale = (rect.width() / view_w)
+            .min(rect.height() / view_h)
             .max(0.01);
-        let used = vec2(DESIGN_WIDTH * scale, DESIGN_HEIGHT * scale);
+        let used = vec2(view_w * scale, view_h * scale);
         let offset = vec2(
             (rect.width() - used.x) * 0.5,
             (rect.height() - used.y) * 0.5,
@@ -85,6 +91,8 @@ impl SceneLayout {
             rect,
             scale,
             offset,
+            view_x,
+            view_y,
         }
     }
 
@@ -92,8 +100,8 @@ impl SceneLayout {
     #[must_use]
     pub fn to_screen(&self, point: DPoint) -> egui::Pos2 {
         pos2(
-            self.rect.min.x + self.offset.x + point.x * self.scale,
-            self.rect.min.y + self.offset.y + point.y * self.scale,
+            self.rect.min.x + self.offset.x + (point.x - self.view_x) * self.scale,
+            self.rect.min.y + self.offset.y + (point.y - self.view_y) * self.scale,
         )
     }
 
@@ -101,16 +109,17 @@ impl SceneLayout {
     #[must_use]
     pub fn to_design(&self, point: egui::Pos2) -> DPoint {
         DPoint::new(
-            (point.x - self.rect.min.x - self.offset.x) / self.scale,
-            (point.y - self.rect.min.y - self.offset.y) / self.scale,
+            self.view_x + (point.x - self.rect.min.x - self.offset.x) / self.scale,
+            self.view_y + (point.y - self.rect.min.y - self.offset.y) / self.scale,
         )
     }
 
     /// Design point to normalized callback coordinates (0..1, y down).
     #[must_use]
     pub fn to_normalized(&self, point: DPoint) -> [f32; 2] {
-        let x = (self.offset.x + point.x * self.scale) / self.rect.width().max(1.0);
-        let y = (self.offset.y + point.y * self.scale) / self.rect.height().max(1.0);
+        let x = (self.offset.x + (point.x - self.view_x) * self.scale) / self.rect.width().max(1.0);
+        let y =
+            (self.offset.y + (point.y - self.view_y) * self.scale) / self.rect.height().max(1.0);
         [x, y]
     }
 }
@@ -134,7 +143,7 @@ impl VesselGeometry {
     /// Build geometry from vessel metadata at the default bench position.
     #[must_use]
     pub fn from_spec(spec: &VesselSpec) -> Self {
-        Self::from_spec_at(spec, 480.0, 652.0)
+        Self::from_spec_at(spec, 500.0, 600.0)
     }
 
     /// Build geometry from vessel metadata at an explicit design-space position.
@@ -144,9 +153,9 @@ impl VesselGeometry {
         let bottom_y = if bottom_y.is_finite() {
             bottom_y
         } else {
-            652.0
+            600.0
         };
-        let cx = if cx.is_finite() { cx } else { 480.0 };
+        let cx = if cx.is_finite() { cx } else { 500.0 };
         Self {
             cx,
             bottom_y,
@@ -178,6 +187,8 @@ impl VesselGeometry {
 /// Bottle pose in the scene.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BottlePose {
+    /// Display label shown while the item is dragged from a cabinet.
+    pub label: String,
     /// Design-space centre.
     pub center: DPoint,
     /// Clockwise rotation in degrees.
@@ -207,6 +218,8 @@ pub struct ProbePose {
     pub in_solution: bool,
     /// Draw the wire to the meter.
     pub wire: bool,
+    /// Hidden in a cabinet unless attached or being dragged.
+    pub visible: bool,
 }
 
 /// One computed precipitate particle in design space.
@@ -277,6 +290,8 @@ pub struct ExtraVesselVisual {
 /// caller converts solver outputs into visual properties.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SceneVisual {
+    /// Draw the active vessel (false for a clean, glassware-free bench).
+    pub vessel_visible: bool,
     /// Active vessel geometry.
     pub vessel: VesselGeometry,
     /// Fill fraction 0..1 (clamped by painter).
@@ -329,56 +344,37 @@ pub struct SceneVisual {
     pub stirrer_active: bool,
     /// Non-active vessels drawn alongside the active vessel.
     pub extra_vessels: Vec<ExtraVesselVisual>,
+    /// Burette is deployed on the bench (dragged out of the Tools cabinet).
+    pub burette_visible: bool,
+    /// Translation of the deployed burette stand on the bench.
+    pub burette_offset: DPoint,
     /// Cosmetic animation time in seconds.
     pub time_s: f32,
 }
 
-/// Shelf centre for a bottle index.
-#[must_use]
-pub fn shelf_bottle_center(index: usize) -> DPoint {
-    DPoint::new(72.0 + index as f32 * 104.0, 78.0)
-}
-
-/// Shelf centre for the wash bottle.
-#[must_use]
-pub fn wash_bottle_center() -> DPoint {
-    DPoint::new(925.0, 78.0)
-}
-
-/// Parked pH probe pose.
+/// Hidden parked pH probe pose (the probe lives in the Tools cabinet until
+/// dragged out or attached to a vessel).
 #[must_use]
 pub fn parked_probe_pose() -> ProbePose {
     ProbePose {
-        handle: DPoint::new(890.0, 316.0),
-        tip: DPoint::new(890.0, 408.0),
+        handle: DPoint::new(-200.0, -200.0),
+        tip: DPoint::new(-200.0, -100.0),
         in_solution: false,
         wire: true,
+        visible: false,
     }
 }
 
-/// Parked thermometer pose.
+/// Hidden parked thermometer pose.
 #[must_use]
 pub fn parked_thermometer_pose() -> ProbePose {
     ProbePose {
-        handle: DPoint::new(950.0, 316.0),
-        tip: DPoint::new(950.0, 408.0),
+        handle: DPoint::new(-240.0, -200.0),
+        tip: DPoint::new(-240.0, -100.0),
         in_solution: false,
         wire: false,
+        visible: false,
     }
-}
-
-/// Shelf centre for a solid jar (two rows of three).
-#[must_use]
-pub fn solid_jar_center(index: usize) -> DPoint {
-    let column = index % 3;
-    let row = index / 3;
-    DPoint::new(70.0 + column as f32 * 68.0, 472.0 + row as f32 * 70.0)
-}
-
-/// Rack centre for a pipette slot.
-#[must_use]
-pub fn pipette_center(slot: usize) -> DPoint {
-    DPoint::new(758.0 + slot as f32 * 36.0, 566.0)
 }
 
 /// Axis-aligned design hit test helper.
@@ -405,6 +401,7 @@ pub fn attached_probe_pose(vessel: VesselGeometry, fill_fraction: f32) -> ProbeP
         handle,
         in_solution: true,
         wire: true,
+        visible: true,
     }
 }
 
@@ -626,65 +623,44 @@ fn liquid_polygon(vessel: VesselGeometry, fill_fraction: f32) -> Vec<DPoint> {
 }
 
 fn draw_background(mesh: &mut Mesh) {
+    // Clean Virtual Lab: wall, backsplash and bench only. Cabinets and
+    // inventory are egui panels outside this scene, never painted here.
     mesh.rect(
         0.0,
         0.0,
         DESIGN_WIDTH,
         DESIGN_HEIGHT,
-        rgba([20, 27, 36], 1.0),
+        rgba([24, 33, 43], 1.0),
     );
-    mesh.rect(0.0, 0.0, DESIGN_WIDTH, 190.0, rgba([27, 38, 51], 1.0));
-    mesh.rect(0.0, 158.0, DESIGN_WIDTH, 190.0, rgba([36, 49, 63], 1.0));
-    // Backsplash vertical panels.
-    for index in 0..10 {
-        let x = 30.0 + index as f32 * 100.0;
+    mesh.rect(0.0, 0.0, DESIGN_WIDTH, 262.0, rgba([25, 35, 46], 1.0));
+    for index in 0..8 {
+        let x = 62.0 + index as f32 * 125.0;
         mesh.line(
-            DPoint::new(x, 8.0),
-            DPoint::new(x, 138.0),
-            2.0,
-            rgba([44, 59, 75], 0.6),
+            DPoint::new(x, 10.0),
+            DPoint::new(x, 250.0),
+            1.8,
+            rgba([34, 47, 61], 0.55),
         );
     }
-    // Shelf.
-    mesh.rect(0.0, 140.0, DESIGN_WIDTH, 160.0, rgba([104, 75, 50], 1.0));
-    mesh.rect(0.0, 140.0, DESIGN_WIDTH, 145.0, rgba([157, 118, 81], 0.9));
-    mesh.rect(0.0, 156.0, DESIGN_WIDTH, 160.0, rgba([57, 40, 27], 0.8));
-    // Bench surface.
+    mesh.rect(0.0, 252.0, DESIGN_WIDTH, 296.0, rgba([32, 45, 58], 1.0));
+    mesh.rect(0.0, 252.0, DESIGN_WIDTH, 256.0, rgba([54, 72, 90], 0.55));
+    mesh.rect(0.0, 296.0, DESIGN_WIDTH, 306.0, rgba([15, 22, 30], 1.0));
     mesh.rect(
         0.0,
-        160.0,
+        300.0,
         DESIGN_WIDTH,
         DESIGN_HEIGHT,
-        rgba([38, 47, 58], 1.0),
+        rgba([27, 35, 44], 1.0),
     );
-    mesh.rect(
-        18.0,
-        172.0,
-        DESIGN_WIDTH - 18.0,
-        DESIGN_HEIGHT - 12.0,
-        rgba([31, 39, 49], 1.0),
-    );
-    mesh.rect(
-        220.0,
-        330.0,
-        720.0,
-        DESIGN_HEIGHT - 24.0,
-        rgba([48, 58, 69], 1.0),
-    );
-    mesh.rect(
-        224.0,
-        334.0,
-        716.0,
-        DESIGN_HEIGHT - 28.0,
-        rgba([35, 44, 54], 1.0),
-    );
+    mesh.rect(0.0, 300.0, DESIGN_WIDTH, 312.0, rgba([39, 51, 65], 0.55));
+    mesh.rect(34.0, 326.0, 966.0, 704.0, rgba([23, 30, 38], 0.55));
     for index in 0..8 {
-        let x = 244.0 + index as f32 * 58.0;
+        let x = 62.0 + index as f32 * 125.0;
         mesh.line(
-            DPoint::new(x, 344.0),
-            DPoint::new(x, DESIGN_HEIGHT - 38.0),
-            2.0,
-            rgba([45, 56, 68], 0.55),
+            DPoint::new(x, 326.0),
+            DPoint::new(x, 704.0),
+            1.5,
+            rgba([32, 42, 53], 0.40),
         );
     }
 }
@@ -1058,45 +1034,16 @@ fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
     }
 }
 
-fn draw_meter(mesh: &mut Mesh) {
-    let (x0, y0, x1, y1) = METER_RECT;
-    mesh.rect(
-        x0 - 4.0,
-        y0 - 4.0,
-        x1 + 4.0,
-        y1 + 4.0,
-        rgba([11, 15, 20], 0.55),
-    );
-    mesh.rect(x0, y0, x1, y1, rgba([45, 55, 67], 1.0));
-    mesh.rect(
-        x0 + 14.0,
-        y0 + 26.0,
-        x1 - 14.0,
-        y1 - 10.0,
-        rgba([17, 42, 37], 1.0),
-    );
-    mesh.rect(
-        x0 + 22.0,
-        y0 + 12.0,
-        x0 + 58.0,
-        y0 + 18.0,
-        rgba([106, 198, 223], 0.70),
-    );
-    mesh.circle(
-        DPoint::new(x1 - 24.0, y0 + 16.0),
-        4.5,
-        rgba([104, 215, 138], 0.9),
-        12,
-    );
-}
-
 fn draw_probe(mesh: &mut Mesh, probe: &ProbePose, time_s: f32) {
+    if !probe.visible {
+        return;
+    }
     if probe.wire {
-        let port = DPoint::new(860.0, METER_RECT.3);
+        let port = DPoint::new(probe.handle.x - 54.0, probe.handle.y - 26.0);
         let handle = probe.handle;
         let control = DPoint::new(
-            (port.x + handle.x) * 0.5 + 26.0 + (time_s * 1.7).sin() * 2.0,
-            (port.y + handle.y) * 0.5 + 30.0,
+            (port.x + handle.x) * 0.5 + 18.0 + (time_s * 1.7).sin() * 2.0,
+            (port.y + handle.y) * 0.5 + 26.0,
         );
         let mut previous = port;
         for index in 1..=14 {
@@ -1129,16 +1076,53 @@ fn draw_probe(mesh: &mut Mesh, probe: &ProbePose, time_s: f32) {
     mesh.circle(probe.tip, 7.0, rgba(tip_colour, 0.98), 14);
 }
 
+fn draw_glassware_holder(mesh: &mut Mesh) {
+    // Low stainless tray/rack on the clean bench; vessels rest on top of it.
+    mesh.rect(122.0, 592.0, 878.0, 602.0, rgba([55, 69, 83], 1.0));
+    mesh.rect(124.0, 589.0, 876.0, 595.0, rgba([156, 180, 197], 0.86));
+    mesh.rect(130.0, 602.0, 870.0, 628.0, rgba([38, 48, 60], 1.0));
+    mesh.rect(130.0, 602.0, 870.0, 606.0, rgba([102, 126, 143], 0.88));
+    mesh.rect(130.0, 625.0, 870.0, 629.0, rgba([18, 25, 33], 0.80));
+    mesh.rect(138.0, 610.0, 862.0, 613.0, rgba([65, 84, 100], 0.62));
+    for x in [164.0_f32, 330.0, 670.0, 836.0] {
+        mesh.line(
+            DPoint::new(x, 590.0),
+            DPoint::new(x, 608.0),
+            4.6,
+            rgba([118, 142, 160], 0.92),
+        );
+        mesh.circle(DPoint::new(x, 590.0), 3.8, rgba([200, 221, 235], 0.92), 10);
+    }
+}
+
 fn draw_hotplate(mesh: &mut Mesh, visual: &SceneVisual) {
-    mesh.rect(282.0, 646.0, 678.0, 668.0, rgba([63, 72, 83], 1.0));
-    mesh.rect(294.0, 668.0, 666.0, 704.0, rgba([40, 49, 60], 1.0));
-    mesh.rect(300.0, 672.0, 660.0, 676.0, rgba([70, 82, 96], 0.65));
+    // Heater / hotplate centered on the bench.
+    mesh.rect(350.0, 590.0, 650.0, 606.0, rgba([93, 107, 121], 1.0));
+    mesh.rect(354.0, 590.0, 646.0, 594.0, rgba([166, 187, 203], 0.55));
+    mesh.rect(362.0, 606.0, 638.0, 670.0, rgba([51, 62, 75], 1.0));
+    mesh.rect(366.0, 609.0, 634.0, 613.0, rgba([105, 124, 142], 0.78));
+    mesh.rect(376.0, 658.0, 624.0, 663.0, rgba([30, 39, 50], 0.95));
+    // Heating coil rings on the plate.
+    mesh.ellipse(
+        DPoint::new(500.0, 598.0),
+        106.0,
+        9.0,
+        rgba([126, 96, 74], 0.52),
+        24,
+    );
+    mesh.ellipse(
+        DPoint::new(500.0, 598.0),
+        64.0,
+        5.5,
+        rgba([168, 116, 82], 0.55),
+        20,
+    );
     if visual.heater_glow > 0.01 {
         mesh.ellipse(
-            DPoint::new(480.0, 650.0),
-            176.0,
-            18.0,
-            rgba([255, 120, 48], 0.30 * visual.heater_glow),
+            DPoint::new(500.0, 596.0),
+            128.0,
+            13.0,
+            rgba([255, 120, 48], 0.34 * visual.heater_glow),
             24,
         );
     }
@@ -1170,42 +1154,90 @@ fn draw_hotplate(mesh: &mut Mesh, visual: &SceneVisual) {
 }
 
 fn draw_burette(mesh: &mut Mesh, visual: &SceneVisual) {
-    // Stand.
-    mesh.rect(255.0, 684.0, 340.0, 698.0, rgba([54, 63, 74], 1.0));
-    mesh.rect(286.0, 184.0, 294.0, 690.0, rgba([104, 119, 134], 1.0));
-    mesh.rect(292.0, 286.0, 336.0, 294.0, rgba([84, 96, 110], 1.0));
+    if !visual.burette_visible {
+        return;
+    }
+    let ox = visual.burette_offset.x;
+    let oy = visual.burette_offset.y;
+    let p = |x: f32, y: f32| DPoint::new(x + ox, y + oy);
+    // Deployed stand; movable across the bench.
+    mesh.rect(
+        88.0 + ox,
+        688.0 + oy,
+        182.0 + ox,
+        700.0 + oy,
+        rgba([54, 63, 74], 1.0),
+    );
+    mesh.rect(
+        114.0 + ox,
+        190.0 + oy,
+        122.0 + ox,
+        694.0 + oy,
+        rgba([104, 119, 134], 1.0),
+    );
+    mesh.rect(
+        120.0 + ox,
+        286.0 + oy,
+        160.0 + ox,
+        294.0 + oy,
+        rgba([84, 96, 110], 1.0),
+    );
     // Tube.
-    mesh.rect(335.0, 174.0, 355.0, 312.0, rgba([180, 210, 224], 0.20));
+    mesh.rect(
+        122.0 + ox,
+        174.0 + oy,
+        142.0 + ox,
+        312.0 + oy,
+        rgba([180, 210, 224], 0.20),
+    );
     let fill = visual.burette_fill.clamp(0.0, 1.0);
     if fill > 0.001 {
         let colour = visual.burette_colour.map_or([126, 176, 198], rgb);
         let top = 308.0 - 126.0 * fill;
-        mesh.rect(338.0, top, 352.0, 308.0, rgba(colour, 0.62));
+        mesh.rect(
+            125.0 + ox,
+            top + oy,
+            139.0 + ox,
+            308.0 + oy,
+            rgba(colour, 0.62),
+        );
     }
-    mesh.rect(334.0, 170.0, 356.0, 176.0, rgba([219, 238, 247], 0.82));
+    mesh.rect(
+        121.0 + ox,
+        170.0 + oy,
+        143.0 + ox,
+        176.0 + oy,
+        rgba([219, 238, 247], 0.82),
+    );
     mesh.line(
-        DPoint::new(335.0, 178.0),
-        DPoint::new(335.0, 310.0),
+        p(122.0, 178.0),
+        p(122.0, 310.0),
         2.2,
         rgba([213, 235, 244], 0.75),
     );
     mesh.line(
-        DPoint::new(355.0, 178.0),
-        DPoint::new(355.0, 310.0),
+        p(142.0, 178.0),
+        p(142.0, 310.0),
         2.2,
         rgba([213, 235, 244], 0.75),
     );
     // Stopcock body and tapered tip.
     mesh.polygon(
         &[
-            DPoint::new(335.0, 310.0),
-            DPoint::new(355.0, 310.0),
-            DPoint::new(345.0, 338.0),
+            p(122.0, 310.0),
+            p(142.0, 310.0),
+            p(BURETTE_TIP.x, BURETTE_TIP.y),
         ],
         rgba([187, 214, 226], 0.42),
     );
-    mesh.rect(333.0, 308.0, 367.0, 326.0, rgba([74, 90, 105], 0.98));
-    let pivot = STOPCOCK_PIVOT;
+    mesh.rect(
+        120.0 + ox,
+        308.0 + oy,
+        154.0 + ox,
+        326.0 + oy,
+        rgba([74, 90, 105], 0.98),
+    );
+    let pivot = p(STOPCOCK_PIVOT.x, STOPCOCK_PIVOT.y);
     let radians = visual.burette_angle_deg.to_radians();
     let length = 32.0;
     let end = DPoint::new(
@@ -1221,71 +1253,6 @@ fn draw_burette(mesh: &mut Mesh, visual: &SceneVisual) {
             4.2,
             rgba(rgb(drop.colour), 0.92),
             12,
-        );
-    }
-}
-
-fn draw_solid_station(mesh: &mut Mesh, visual: &SceneVisual) {
-    for (index, colour) in visual.solid_colours.iter().enumerate() {
-        let center = solid_jar_center(index);
-        let half_w = 20.0;
-        let top = center.y - 26.0;
-        mesh.rect(
-            center.x - half_w,
-            top,
-            center.x + half_w,
-            center.y + 26.0,
-            rgba([178, 205, 219], 0.22),
-        );
-        mesh.rect(
-            center.x - half_w + 3.0,
-            center.y - 6.0,
-            center.x + half_w - 3.0,
-            center.y + 22.0,
-            rgba(rgb(*colour), 0.86),
-        );
-        mesh.rect(
-            center.x - half_w - 3.0,
-            top - 8.0,
-            center.x + half_w + 3.0,
-            top + 1.0,
-            rgba([109, 126, 143], 0.98),
-        );
-        mesh.rect(
-            center.x - 13.0,
-            center.y - 2.0,
-            center.x + 13.0,
-            center.y + 12.0,
-            rgba([238, 241, 240], 0.95),
-        );
-        mesh.line(
-            DPoint::new(center.x - half_w, top),
-            DPoint::new(center.x - half_w, center.y + 26.0),
-            2.0,
-            rgba([213, 235, 244], 0.65),
-        );
-        mesh.line(
-            DPoint::new(center.x + half_w, top),
-            DPoint::new(center.x + half_w, center.y + 26.0),
-            2.0,
-            rgba([213, 235, 244], 0.65),
-        );
-    }
-    // Balance.
-    mesh.rect(34.0, 640.0, 240.0, 704.0, rgba([37, 46, 57], 1.0));
-    mesh.rect(66.0, 606.0, 210.0, 620.0, rgba([152, 171, 187], 1.0));
-    mesh.rect(128.0, 620.0, 148.0, 642.0, rgba([88, 102, 118], 1.0));
-    mesh.rect(76.0, 656.0, 198.0, 696.0, rgba([15, 37, 32], 1.0));
-    mesh.rect(80.0, 660.0, 194.0, 692.0, rgba([19, 48, 41], 1.0));
-    if let Some(colour) = visual.carried_heap {
-        mesh.polygon(
-            &[
-                DPoint::new(BALANCE_PAN.x - 20.0, BALANCE_PAN.y - 2.0),
-                DPoint::new(BALANCE_PAN.x + 20.0, BALANCE_PAN.y - 2.0),
-                DPoint::new(BALANCE_PAN.x + 5.0, BALANCE_PAN.y - 18.0),
-                DPoint::new(BALANCE_PAN.x - 9.0, BALANCE_PAN.y - 13.0),
-            ],
-            rgba(rgb(colour), 0.96),
         );
     }
 }
@@ -1313,96 +1280,21 @@ fn draw_pipette(mesh: &mut Mesh, center: DPoint, angle_deg: f32, fill: Option<Rg
     }
 }
 
-fn draw_pipette_rack(mesh: &mut Mesh, visual: &SceneVisual) {
-    mesh.rect(724.0, 620.0, 866.0, 632.0, rgba([65, 78, 92], 1.0));
-    mesh.rect(724.0, 498.0, 866.0, 508.0, rgba([102, 119, 136], 1.0));
-    mesh.line(
-        DPoint::new(732.0, 508.0),
-        DPoint::new(732.0, 620.0),
-        5.0,
-        rgba([82, 96, 111], 1.0),
-    );
-    mesh.line(
-        DPoint::new(858.0, 508.0),
-        DPoint::new(858.0, 620.0),
-        5.0,
-        rgba([82, 96, 111], 1.0),
-    );
-    for (slot, fill) in visual.pipette_fills.iter().enumerate() {
-        draw_pipette(mesh, pipette_center(slot), 0.0, *fill);
-    }
-    if let Some(drag) = &visual.dragged_pipette {
-        draw_pipette(mesh, drag.center, drag.angle_deg, drag.colour);
-    }
-}
-
-fn draw_gas_and_waste(mesh: &mut Mesh, visual: &SceneVisual) {
-    // CO2 canister and hold valve.
-    mesh.rect(892.0, 528.0, 968.0, 626.0, rgba([70, 93, 108], 0.95));
-    mesh.rect(902.0, 512.0, 922.0, 530.0, rgba([126, 148, 164], 0.95));
-    mesh.circle(
-        GAS_VALVE_CENTER,
-        25.0,
-        if visual.gas_valve_active {
-            rgba([113, 222, 204], 0.45)
-        } else {
-            rgba([39, 58, 70], 0.65)
-        },
-        22,
-    );
-    mesh.circle(
-        GAS_VALVE_CENTER,
-        17.0,
-        if visual.gas_valve_active {
-            rgba([162, 241, 225], 1.0)
-        } else {
-            rgba([104, 136, 153], 1.0)
-        },
-        22,
-    );
-    mesh.rect(921.0, 528.0, 935.0, 550.0, rgba([181, 204, 216], 0.85));
-    // Waste bin.
-    let (x0, y0, x1, y1) = WASTE_RECT;
-    mesh.polygon(
-        &[
-            DPoint::new(x0, y0),
-            DPoint::new(x1, y0),
-            DPoint::new(x1 - 10.0, y1),
-            DPoint::new(x0 + 10.0, y1),
-        ],
-        rgba([66, 80, 94], 1.0),
-    );
-    mesh.rect(
-        x0 - 4.0,
-        y0 - 6.0,
-        x1 + 4.0,
-        y0 + 4.0,
-        rgba([108, 124, 140], 1.0),
-    );
-    for offset in [0.0_f32, 1.0] {
-        let y = y0 + 16.0 + offset * 16.0;
-        mesh.line(
-            DPoint::new(x0 + 22.0 + offset * 4.0, y),
-            DPoint::new(x1 - 22.0 - offset * 4.0, y),
-            3.0,
-            rgba([96, 112, 127], 0.90),
-        );
-    }
-}
-
 fn build_mesh(visual: &SceneVisual, vessel_spec: Option<&VesselSpec>) -> Mesh {
     let mut mesh = Mesh::default();
     draw_background(&mut mesh);
+    draw_glassware_holder(&mut mesh);
     draw_hotplate(&mut mesh, visual);
     draw_burette(&mut mesh, visual);
-    draw_solid_station(&mut mesh, visual);
-    draw_pipette_rack(&mut mesh, visual);
-    draw_gas_and_waste(&mut mesh, visual);
-    draw_meter(&mut mesh);
+    if let Some(drag) = &visual.dragged_pipette {
+        draw_pipette(&mut mesh, drag.center, drag.angle_deg, drag.colour);
+    }
     for extra in &visual.extra_vessels {
         draw_extra_vessel(&mut mesh, extra);
     }
-    draw_vessel(&mut mesh, visual, vessel_spec);
+    if visual.vessel_visible {
+        draw_vessel(&mut mesh, visual, vessel_spec);
+    }
     for bottle in &visual.bottles {
         draw_bottle(&mut mesh, bottle);
     }
@@ -1653,9 +1545,14 @@ impl egui_wgpu::CallbackTrait for SceneCallback {
 }
 
 /// Paint the scene into `rect` using the custom wgpu callback.
-pub fn paint_scene(ui: &egui::Ui, rect: Rect, visual: &SceneVisual, spec: Option<&VesselSpec>) {
-    let layout = SceneLayout::new(rect);
-    let vertices = clip_vertices(visual, &layout, spec);
+pub fn paint_scene(
+    ui: &egui::Ui,
+    rect: Rect,
+    layout: &SceneLayout,
+    visual: &SceneVisual,
+    spec: Option<&VesselSpec>,
+) {
+    let vertices = clip_vertices(visual, layout, spec);
     let callback = SceneCallback {
         vertices,
         prepared: Mutex::new(None),
@@ -1696,18 +1593,20 @@ mod tests {
             id: "beaker".to_owned(),
             label: "Beaker".to_owned(),
             capacity_ml: 250.0,
-            width_ratio: 0.34,
+            width_ratio: 0.30,
             height_ratio: 0.42,
             style: VesselStyle::Beaker,
             sealed: false,
         };
         let visual = SceneVisual {
+            vessel_visible: true,
             vessel: VesselGeometry::from_spec(&spec),
             fill_fraction: 0.4,
             ripple: 0.0,
             vessel_highlight: false,
             bottles: vec![BottlePose {
-                center: shelf_bottle_center(0),
+                label: "0.1 M HCl".to_owned(),
+                center: DPoint::new(640.0, 420.0),
                 angle_deg: 0.0,
                 cap: RgbColour {
                     r: 220,
@@ -1718,7 +1617,7 @@ mod tests {
                 locked: false,
                 unavailable: false,
                 wash: false,
-                shadow: true,
+                shadow: false,
             }],
             probe: parked_probe_pose(),
             thermometer: parked_thermometer_pose(),
@@ -1730,7 +1629,7 @@ mod tests {
             liquid_alpha: 0.62,
             glass_tint: None,
             particles: vec![ParticlePose {
-                center: DPoint::new(480.0, 630.0),
+                center: DPoint::new(500.0, 580.0),
                 radius: 3.0,
                 colour: RgbColour {
                     r: 243,
@@ -1739,7 +1638,7 @@ mod tests {
                 },
             }],
             bubbles: vec![BubblePose {
-                center: DPoint::new(460.0, 610.0),
+                center: DPoint::new(480.0, 560.0),
                 radius: 4.0,
             }],
             stir_on: true,
@@ -1752,7 +1651,7 @@ mod tests {
                 b: 232,
             }),
             drops: vec![DropPose {
-                x: 345.0,
+                x: BURETTE_TIP.x,
                 y: 380.0,
                 colour: RgbColour {
                     r: 176,
@@ -1785,7 +1684,7 @@ mod tests {
             stirrer_active: true,
             extra_vessels: vec![ExtraVesselVisual {
                 label: "Flask A".to_owned(),
-                vessel: VesselGeometry::from_spec_at(&spec, 280.0, 652.0),
+                vessel: VesselGeometry::from_spec_at(&spec, 235.0, 600.0),
                 fill_fraction: 0.3,
                 liquid_colour: RgbColour {
                     r: 91,
@@ -1797,6 +1696,8 @@ mod tests {
                 particles: Vec::new(),
                 computed: true,
             }],
+            burette_visible: true,
+            burette_offset: DPoint::new(0.0, 0.0),
             time_s: 0.0,
         };
         let layout = SceneLayout::new(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 720.0)));
@@ -1833,14 +1734,97 @@ mod tests {
     }
 
     #[test]
-    fn bottle_hit_geometry_is_distinct_for_all_shelf_slots() {
-        let points: Vec<_> = (0..8).map(shelf_bottle_center).collect();
-        for (index, point) in points.iter().enumerate() {
-            assert!(point.x > 0.0 && point.x < DESIGN_WIDTH);
-            for other in &points[index + 1..] {
-                assert!((point.x - other.x).abs() > 60.0);
-            }
-        }
-        assert!(wash_bottle_center().x > points[7].x);
+    fn clean_bench_hides_cabinet_inventory_until_dragged_out() {
+        let spec = VesselSpec {
+            id: "beaker".to_owned(),
+            label: "Beaker".to_owned(),
+            capacity_ml: 250.0,
+            width_ratio: 0.30,
+            height_ratio: 0.42,
+            style: VesselStyle::Beaker,
+            sealed: false,
+        };
+        let clean = SceneVisual {
+            vessel_visible: true,
+            vessel: VesselGeometry::from_spec(&spec),
+            fill_fraction: 0.4,
+            ripple: 0.0,
+            vessel_highlight: false,
+            bottles: Vec::new(),
+            probe: parked_probe_pose(),
+            thermometer: parked_thermometer_pose(),
+            liquid_colour: RgbColour {
+                r: 91,
+                g: 166,
+                b: 198,
+            },
+            liquid_alpha: 0.62,
+            glass_tint: None,
+            particles: Vec::new(),
+            bubbles: Vec::new(),
+            stir_on: false,
+            heater_glow: 0.0,
+            burette_angle_deg: 0.0,
+            burette_fill: 0.0,
+            burette_colour: None,
+            drops: Vec::new(),
+            pipette_fills: Vec::new(),
+            dragged_pipette: None,
+            solid_colours: Vec::new(),
+            carried_heap: None,
+            gas_valve_active: false,
+            heater_active: false,
+            stirrer_active: false,
+            extra_vessels: Vec::new(),
+            burette_visible: false,
+            burette_offset: DPoint::new(0.0, 0.0),
+            time_s: 0.0,
+        };
+        let layout = SceneLayout::new(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 720.0)));
+        let clean_vertices = clip_vertices(&clean, &layout, Some(&spec));
+        assert!(
+            clean_vertices.len() > 100,
+            "bench, heater and glassware holder must still be drawn"
+        );
+        assert!(
+            clean_vertices.len()
+                < clip_vertices(
+                    &SceneVisual {
+                        burette_visible: true,
+                        ..clean.clone()
+                    },
+                    &layout,
+                    Some(&spec)
+                )
+                .len(),
+            "burette is only drawn once deployed from Tools"
+        );
+        assert!(
+            clean_vertices.len()
+                < clip_vertices(
+                    &SceneVisual {
+                        bottles: vec![BottlePose {
+                            label: "0.1 M HCl".to_owned(),
+                            center: DPoint::new(500.0, 420.0),
+                            angle_deg: 0.0,
+                            cap: RgbColour {
+                                r: 228,
+                                g: 107,
+                                b: 90,
+                            },
+                            fill_fraction: 0.9,
+                            locked: false,
+                            unavailable: false,
+                            wash: false,
+                            shadow: false,
+                        }],
+                        ..clean.clone()
+                    },
+                    &layout,
+                    Some(&spec)
+                )
+                .len(),
+            "reagent bottles are only drawn while dragged out of Chemicals"
+        );
     }
 }
