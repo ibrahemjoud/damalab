@@ -388,16 +388,17 @@ pub fn point_in_rect(point: DPoint, rect: (f32, f32, f32, f32)) -> bool {
 pub fn attached_probe_pose(vessel: VesselGeometry, fill_fraction: f32) -> ProbePose {
     let fill_fraction = fill_fraction.clamp(0.0, 1.0);
     let inner_height = (vessel.bottom_y - vessel.top_y - 18.0).max(10.0);
-    let surface_y = vessel.bottom_y - 9.0 - inner_height * fill_fraction;
+    let height_fraction = liquid_height_fraction(vessel.style, fill_fraction);
+    let surface_y = vessel.bottom_y - 9.0 - inner_height * height_fraction;
     let handle = DPoint::new(
         vessel.cx + vessel.half_width * 0.28,
         (surface_y - 82.0).max(vessel.top_y - 64.0),
     );
+    let tip_y = (surface_y + 40.0)
+        .min(vessel.bottom_y - 12.0)
+        .max(surface_y + 4.0);
     ProbePose {
-        tip: DPoint::new(
-            handle.x + 12.0,
-            (surface_y + 40.0).min(vessel.bottom_y - 22.0),
-        ),
+        tip: DPoint::new(handle.x + 12.0, tip_y),
         handle,
         in_solution: true,
         wire: true,
@@ -1153,110 +1154,6 @@ fn draw_hotplate(mesh: &mut Mesh, visual: &SceneVisual) {
     );
 }
 
-fn draw_burette(mesh: &mut Mesh, visual: &SceneVisual) {
-    if !visual.burette_visible {
-        return;
-    }
-    let ox = visual.burette_offset.x;
-    let oy = visual.burette_offset.y;
-    let p = |x: f32, y: f32| DPoint::new(x + ox, y + oy);
-    // Deployed stand; movable across the bench.
-    mesh.rect(
-        88.0 + ox,
-        688.0 + oy,
-        182.0 + ox,
-        700.0 + oy,
-        rgba([54, 63, 74], 1.0),
-    );
-    mesh.rect(
-        114.0 + ox,
-        190.0 + oy,
-        122.0 + ox,
-        694.0 + oy,
-        rgba([104, 119, 134], 1.0),
-    );
-    mesh.rect(
-        120.0 + ox,
-        286.0 + oy,
-        160.0 + ox,
-        294.0 + oy,
-        rgba([84, 96, 110], 1.0),
-    );
-    // Tube.
-    mesh.rect(
-        122.0 + ox,
-        174.0 + oy,
-        142.0 + ox,
-        312.0 + oy,
-        rgba([180, 210, 224], 0.20),
-    );
-    let fill = visual.burette_fill.clamp(0.0, 1.0);
-    if fill > 0.001 {
-        let colour = visual.burette_colour.map_or([126, 176, 198], rgb);
-        let top = 308.0 - 126.0 * fill;
-        mesh.rect(
-            125.0 + ox,
-            top + oy,
-            139.0 + ox,
-            308.0 + oy,
-            rgba(colour, 0.62),
-        );
-    }
-    mesh.rect(
-        121.0 + ox,
-        170.0 + oy,
-        143.0 + ox,
-        176.0 + oy,
-        rgba([219, 238, 247], 0.82),
-    );
-    mesh.line(
-        p(122.0, 178.0),
-        p(122.0, 310.0),
-        2.2,
-        rgba([213, 235, 244], 0.75),
-    );
-    mesh.line(
-        p(142.0, 178.0),
-        p(142.0, 310.0),
-        2.2,
-        rgba([213, 235, 244], 0.75),
-    );
-    // Stopcock body and tapered tip.
-    mesh.polygon(
-        &[
-            p(122.0, 310.0),
-            p(142.0, 310.0),
-            p(BURETTE_TIP.x, BURETTE_TIP.y),
-        ],
-        rgba([187, 214, 226], 0.42),
-    );
-    mesh.rect(
-        120.0 + ox,
-        308.0 + oy,
-        154.0 + ox,
-        326.0 + oy,
-        rgba([74, 90, 105], 0.98),
-    );
-    let pivot = p(STOPCOCK_PIVOT.x, STOPCOCK_PIVOT.y);
-    let radians = visual.burette_angle_deg.to_radians();
-    let length = 32.0;
-    let end = DPoint::new(
-        pivot.x + length * radians.sin(),
-        pivot.y - length * radians.cos(),
-    );
-    mesh.line(pivot, end, 9.0, rgba([236, 205, 132], 0.98));
-    mesh.circle(end, 7.0, rgba([255, 228, 160], 1.0), 14);
-    // Falling drops.
-    for drop in &visual.drops {
-        mesh.circle(
-            DPoint::new(drop.x, drop.y),
-            4.2,
-            rgba(rgb(drop.colour), 0.92),
-            12,
-        );
-    }
-}
-
 fn draw_pipette(mesh: &mut Mesh, center: DPoint, angle_deg: f32, fill: Option<RgbColour>) {
     let radians = angle_deg.to_radians();
     let transform =
@@ -1285,7 +1182,6 @@ fn build_mesh(visual: &SceneVisual, vessel_spec: Option<&VesselSpec>) -> Mesh {
     draw_background(&mut mesh);
     draw_glassware_holder(&mut mesh);
     draw_hotplate(&mut mesh, visual);
-    draw_burette(&mut mesh, visual);
     if let Some(drag) = &visual.dragged_pipette {
         draw_pipette(&mut mesh, drag.center, drag.angle_deg, drag.colour);
     }
@@ -1786,18 +1682,18 @@ mod tests {
             clean_vertices.len() > 100,
             "bench, heater and glassware holder must still be drawn"
         );
-        assert!(
-            clean_vertices.len()
-                < clip_vertices(
-                    &SceneVisual {
-                        burette_visible: true,
-                        ..clean.clone()
-                    },
-                    &layout,
-                    Some(&spec)
-                )
-                .len(),
-            "burette is only drawn once deployed from Tools"
+        assert_eq!(
+            clean_vertices.len(),
+            clip_vertices(
+                &SceneVisual {
+                    burette_visible: true,
+                    ..clean.clone()
+                },
+                &layout,
+                Some(&spec)
+            )
+            .len(),
+            "burette is painted as a foreground overlay above the shelf, not in the background mesh"
         );
         assert!(
             clean_vertices.len()

@@ -255,6 +255,7 @@ pub struct BenchScreen {
     shelf_open: bool,
     chemical_filter: String,
     chemical_section: u8,
+    panel_generation: u64,
 }
 
 impl std::fmt::Debug for BenchScreen {
@@ -373,6 +374,7 @@ impl BenchScreen {
             shelf_open: true,
             chemical_filter: String::new(),
             chemical_section: 0,
+            panel_generation: 0,
         };
         match GameData::load_embedded() {
             Ok(data) => {
@@ -2125,44 +2127,149 @@ impl BenchScreen {
                 let Some(point) = design else {
                     return;
                 };
-                let tip = DPoint::new(point.x, point.y + 58.0);
-                let inside = self.tip_inside_liquid(tip);
-                if matches!(item, PanelItem::PhProbe) {
-                    self.probe_attached = inside && self.tool_allowed("ph_probe");
+                let kind = if matches!(item, PanelItem::PhProbe) {
+                    ProbeKind::Ph
                 } else {
-                    self.thermometer_attached = inside && self.tool_allowed("thermometer");
-                }
-                if !inside {
-                    self.message = Some(
-                        "Move the probe tip down into the liquid to take a reading.".to_owned(),
-                    );
+                    ProbeKind::Thermometer
+                };
+                let tip = DPoint::new(point.x, point.y + 58.0);
+                if !self.try_attach_probe(kind, point, tip) {
+                    match kind {
+                        ProbeKind::Ph => self.probe_attached = false,
+                        ProbeKind::Thermometer => self.thermometer_attached = false,
+                    }
                 }
             }
             PanelItem::Bottle(_) | PanelItem::Wash | PanelItem::Gas | PanelItem::Waste => {}
         }
     }
 
-    fn tip_inside_liquid(&self, tip: DPoint) -> bool {
-        if self
-            .active_timeline()
-            .is_none_or(|timeline| timeline.current_input().water_mass_kg <= 0.0)
-        {
-            return false;
-        }
-        let Some(vessel) = self.vessel_geometry(self.active_vessel) else {
+    fn fill_fraction_for(&self, index: usize) -> f32 {
+        let Some(slot) = self.vessels.get(index) else {
+            return 0.0;
+        };
+        let Some(spec) = self.slot_spec(index) else {
+            return 0.0;
+        };
+        let volume = slot
+            .timeline
+            .as_ref()
+            .map_or(slot.setup.water_fill_ml, LabTimeline::dispensed_ml);
+        (volume / spec.capacity_ml).clamp(0.0, 1.0) as f32
+    }
+
+    fn vessel_has_solvent(&self, index: usize) -> bool {
+        self.vessels
+            .get(index)
+            .filter(|slot| !slot.shelved)
+            .and_then(|slot| slot.timeline.as_ref())
+            .is_some_and(|timeline| timeline.current_input().water_mass_kg > 0.0)
+    }
+
+    fn pointer_in_vessel_interior(&self, index: usize, point: DPoint) -> bool {
+        let Some(vessel) = self.vessel_geometry(index) else {
             return false;
         };
-        let fill = self.current_fill_fraction();
+        let inner_top = vessel.top_y - 26.0;
+        let inner_bottom = vessel.bottom_y + 24.0;
+        if point.y < inner_top || point.y > inner_bottom {
+            return false;
+        }
+        let t = ((vessel.bottom_y - 8.0 - point.y) / (vessel.bottom_y - vessel.top_y - 18.0))
+            .clamp(0.0, 1.0);
+        let half = vessel.inner_half_width_at(t).max(vessel.half_width * 0.82) + 22.0;
+        (point.x - vessel.cx).abs() <= half
+    }
+
+    fn tip_inside_liquid_for(&self, index: usize, tip: DPoint) -> bool {
+        if !self.vessel_has_solvent(index) {
+            return false;
+        }
+        let Some(spec) = self.slot_spec(index) else {
+            return false;
+        };
+        let Some(vessel) = self.vessel_geometry(index) else {
+            return false;
+        };
+        let fill = self.fill_fraction_for(index);
         if fill <= 0.01 {
             return false;
         }
-        let inner_height = vessel.bottom_y - vessel.top_y - 18.0;
-        let surface_y = vessel.bottom_y - 9.0 - inner_height * fill;
-        if tip.y < surface_y + 8.0 || tip.y > vessel.bottom_y - 4.0 {
+        let inner_height = (vessel.bottom_y - vessel.top_y - 18.0).max(1.0);
+        let height = super::render::liquid_height_fraction(spec.style, fill);
+        let surface_y = vessel.bottom_y - 9.0 - inner_height * height;
+        if tip.y < surface_y + 4.0 || tip.y > vessel.bottom_y - 3.0 {
             return false;
         }
         let t = ((vessel.bottom_y - 8.0 - tip.y) / inner_height).clamp(0.0, 1.0);
-        (tip.x - vessel.cx).abs() < vessel.inner_half_width_at(t)
+        (tip.x - vessel.cx).abs() < vessel.inner_half_width_at(t) + 6.0
+    }
+
+    fn tip_inside_liquid(&self, tip: DPoint) -> bool {
+        self.tip_inside_liquid_for(self.active_vessel, tip)
+    }
+
+    fn try_attach_probe(&mut self, kind: ProbeKind, pointer: DPoint, tip: DPoint) -> bool {
+        let (tool_key, probe_name) = match kind {
+            ProbeKind::Ph => ("ph_probe", "pH probe"),
+            ProbeKind::Thermometer => ("thermometer", "thermometer"),
+        };
+        if !self.tool_allowed(tool_key) {
+            self.message = Some(format!(
+                "The {probe_name} is not available in this challenge or mystery."
+            ));
+            return false;
+        }
+        let target = self
+            .vessel_at_point(pointer)
+            .or_else(|| self.vessel_drop_at_point(pointer))
+            .unwrap_or(self.active_vessel);
+        if self
+            .vessels
+            .get(target)
+            .is_none_or(|slot| slot.shelved || slot.timeline.is_none())
+        {
+            self.message = Some(format!(
+                "Drag the {probe_name} into a vessel with liquid to attach it."
+            ));
+            return false;
+        }
+        let label = self.vessels[target].label.clone();
+        let has_water = self.vessel_has_solvent(target);
+        let fill = self.fill_fraction_for(target);
+        let inside = self.pointer_in_vessel_interior(target, pointer)
+            || self.tip_inside_liquid_for(target, tip);
+        if !has_water || fill <= 0.01 {
+            self.message = Some(format!(
+                "Add water to {label} before inserting the {probe_name}."
+            ));
+            return false;
+        }
+        if !inside {
+            self.message = Some(format!(
+                "Drop the {probe_name} into {label}'s liquid — anywhere on the vessel works."
+            ));
+            return false;
+        }
+        if target != self.active_vessel && !self.fixed_vessel_mode() {
+            self.select_vessel(target);
+        }
+        if target != self.active_vessel {
+            return false;
+        }
+        match kind {
+            ProbeKind::Ph => {
+                self.probe_attached = true;
+                self.message = Some(format!(
+                    "pH probe attached to {label}. Click the thought bubble to zoom in."
+                ));
+            }
+            ProbeKind::Thermometer => {
+                self.thermometer_attached = true;
+                self.message = Some(format!("Thermometer attached to {label}."));
+            }
+        }
+        true
     }
 
     fn liquid_surface_y(&self) -> f32 {
@@ -2695,30 +2802,32 @@ impl BenchScreen {
             if released || !down {
                 let drag = self.drag_probe.take();
                 if let Some(drag) = drag {
-                    let inside = if drag.moved {
-                        self.tip_inside_liquid(drag.tip)
-                    } else {
-                        drag.was_attached
-                    };
-                    match drag.kind {
-                        ProbeKind::Ph => self.probe_attached = inside,
-                        ProbeKind::Thermometer => self.thermometer_attached = inside,
-                    }
-                    if drag.moved && !inside {
-                        if self
-                            .last_pointer_design
-                            .is_some_and(|point| self.point_on_shelf(point))
-                        {
+                    if drag.moved {
+                        let pointer_design = self.last_pointer_design;
+                        if pointer_design.is_some_and(|point| self.point_on_shelf(point)) {
                             let item = match drag.kind {
                                 ProbeKind::Ph => PanelItem::PhProbe,
                                 ProbeKind::Thermometer => PanelItem::Thermometer,
                             };
+                            match drag.kind {
+                                ProbeKind::Ph => self.probe_attached = false,
+                                ProbeKind::Thermometer => self.thermometer_attached = false,
+                            }
                             self.store_panel_item(item, now_s);
-                        } else {
-                            self.message = Some(
-                                "Move the probe tip down into the liquid to take a reading."
-                                    .to_owned(),
-                            );
+                        } else if let Some(pointer) = pointer_design
+                            && !self.try_attach_probe(drag.kind, pointer, drag.tip)
+                        {
+                            match drag.kind {
+                                ProbeKind::Ph => self.probe_attached = false,
+                                ProbeKind::Thermometer => self.thermometer_attached = false,
+                            }
+                        }
+                    } else {
+                        match drag.kind {
+                            ProbeKind::Ph => self.probe_attached = drag.was_attached,
+                            ProbeKind::Thermometer => {
+                                self.thermometer_attached = drag.was_attached;
+                            }
                         }
                     }
                 }
@@ -3860,6 +3969,7 @@ impl BenchScreen {
         let burette_ml = self.burette_remaining_ml;
         let stirring = self.stirring;
         let pipette_volumes = data.pipette_volumes_ml.clone();
+        let panel_generation = self.panel_generation;
 
         let mut events = Vec::new();
         let mut collapse = false;
@@ -3897,7 +4007,7 @@ impl BenchScreen {
                 ui.add_space(4.0);
                 let scroll_height = (ui.available_height() - 2.0).max(100.0);
                 ScrollArea::vertical()
-                    .id_salt("virtual_lab_tools_scroll")
+                    .id_salt(("virtual_lab_tools_scroll", panel_generation))
                     .max_height(scroll_height)
                     .auto_shrink([false, false])
                     .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
@@ -4150,6 +4260,7 @@ impl BenchScreen {
 
         let mut filter_text = self.chemical_filter.clone();
         let mut section = self.chemical_section.min(3);
+        let panel_generation = self.panel_generation;
         let mut events = Vec::new();
         let mut collapse = false;
         let mut bottle_rects = Vec::with_capacity(bottle_cards.len());
@@ -4250,7 +4361,7 @@ impl BenchScreen {
                     && (needle.is_empty() || "co2 gas co2_gas carbon dioxide".contains(&needle));
                 let scroll_height = (ui.available_height() - 2.0).max(100.0);
                 ScrollArea::vertical()
-                    .id_salt("virtual_lab_chemicals_scroll")
+                    .id_salt(("virtual_lab_chemicals_scroll", panel_generation))
                     .max_height(scroll_height)
                     .auto_shrink([false, false])
                     .scroll_bar_visibility(ScrollBarVisibility::AlwaysVisible)
@@ -4494,10 +4605,19 @@ impl BenchScreen {
 
     fn toast_rect(&self, scene_rect: Rect) -> Option<Rect> {
         let message = self.message.as_ref()?;
-        let width = (scene_rect.width() * 0.72)
-            .clamp(280.0, 640.0)
+        // Keep the toast centered and compact; if the pH thought bubble is
+        // present at top-right, reserve its lane so the toast never covers it.
+        let reserve = if self.thought_bubble_rect(scene_rect).is_some() {
+            196.0
+        } else {
+            0.0
+        };
+        let max_center_width = (scene_rect.width() - 2.0 * (reserve + 10.0)).max(220.0);
+        let ideal = (message.chars().count() as f32 * 6.9 + 84.0).max(240.0);
+        let width = ideal
+            .min(max_center_width)
             .min((scene_rect.width() - 16.0).max(160.0));
-        let chars_per_line = ((width - 58.0) / 6.2).max(16.0);
+        let chars_per_line = ((width - 56.0) / 6.2).max(16.0);
         let lines = (message.chars().count() as f32 / chars_per_line)
             .ceil()
             .max(1.0);
@@ -4524,6 +4644,28 @@ impl BenchScreen {
         ))
     }
 
+    fn close_zoom(&mut self) {
+        self.zoom_open = false;
+        // Force fresh scroll areas and visible cabinets when returning so the
+        // panel layout can never inherit a stale zoom-mode layout pass.
+        self.panel_generation = self.panel_generation.wrapping_add(1);
+        self.tools_open = true;
+        self.chemicals_open = true;
+        self.panel_drag = None;
+        self.drag_tool = None;
+        self.drag_probe = None;
+        self.drag_vessel = None;
+        self.drag_burette = None;
+        self.press_target = None;
+        self.press_pointer = None;
+        self.message = None;
+    }
+
+    fn open_zoom(&mut self) {
+        self.zoom_open = true;
+        self.message = None;
+    }
+
     fn thought_bubble_rect(&self, scene_rect: Rect) -> Option<Rect> {
         if self.zoom_open || !self.probe_attached || self.active_slot().is_none() {
             return None;
@@ -4542,8 +4684,8 @@ impl BenchScreen {
             Sense::click(),
         );
         if response.clicked() {
-            self.zoom_open = true;
-            self.message = None;
+            self.open_zoom();
+            ui.ctx().request_repaint();
             return;
         }
         let painter = ui.painter_at(scene_rect);
@@ -4699,7 +4841,7 @@ impl BenchScreen {
 
     fn zoom_layout(&self, area: Rect) -> SceneLayout {
         let aspect = (area.width() / area.height().max(1.0)).clamp(0.6, 3.0);
-        let (left, right, top, bottom) =
+        let (mut left, mut right, mut top, mut bottom) =
             if let Some(vessel) = self.vessel_geometry(self.active_vessel) {
                 let probe_top = if self.probe_attached {
                     attached_probe_pose(vessel, self.current_fill_fraction())
@@ -4724,6 +4866,13 @@ impl BenchScreen {
             } else {
                 (210.0, 800.0, 390.0, 680.0)
             };
+        if self.burette_deployed {
+            // Keep the deployed burette reachable in zoom mode too.
+            left = left.min(82.0 + self.burette_offset.x);
+            right = right.max(190.0 + self.burette_offset.x);
+            top = top.min(164.0 + self.burette_offset.y);
+            bottom = bottom.max(704.0 + self.burette_offset.y);
+        }
         let bounds_w = (right - left).max(190.0);
         let bounds_h = (bottom - top).max(230.0);
         let mut h = (bounds_h * 1.08).max(250.0);
@@ -4816,7 +4965,8 @@ impl BenchScreen {
                             )
                             .clicked()
                         {
-                            self.zoom_open = false;
+                            self.close_zoom();
+                            ui.ctx().request_repaint();
                         }
                     });
                 });
@@ -4941,6 +5091,7 @@ impl BenchScreen {
         if !self.zoom_open {
             self.paint_shelf_overlay(&painter, layout);
         }
+        self.paint_burette_overlay(&painter, layout, visual);
 
         // Only a dragged bottle/wash bottle exists in the scene; label it.
         for pose in &visual.bottles {
@@ -5180,6 +5331,125 @@ impl BenchScreen {
                 pos2(hud_x, hud_y),
                 "Equilibrium state · Reaction timing: Unknown",
                 Color32::from_rgb(176, 198, 214),
+            );
+        }
+    }
+
+    fn paint_burette_overlay(
+        &self,
+        painter: &egui::Painter,
+        layout: &SceneLayout,
+        visual: &SceneVisual,
+    ) {
+        if !visual.burette_visible {
+            return;
+        }
+        let scale = layout.scale;
+        let ox = visual.burette_offset.x;
+        let oy = visual.burette_offset.y;
+        let point = |x: f32, y: f32| layout.to_screen(DPoint::new(x + ox, y + oy));
+        let rect = |x0: f32, y0: f32, x1: f32, y1: f32, colour: Color32| {
+            painter.rect_filled(
+                Rect::from_min_max(point(x0, y0), point(x1, y1)),
+                CornerRadius::ZERO,
+                colour,
+            );
+        };
+        let line = |x0: f32, y0: f32, x1: f32, y1: f32, width: f32, colour: Color32| {
+            painter.line_segment(
+                [point(x0, y0), point(x1, y1)],
+                Stroke::new((width * scale).max(1.0), colour),
+            );
+        };
+
+        // Stand, clamp and tube. Painted after the shelf so a moved burette is
+        // never hidden behind shelf furniture.
+        rect(88.0, 688.0, 182.0, 700.0, Color32::from_rgb(54, 63, 74));
+        rect(114.0, 190.0, 122.0, 694.0, Color32::from_rgb(104, 119, 134));
+        rect(120.0, 286.0, 160.0, 294.0, Color32::from_rgb(84, 96, 110));
+        rect(
+            122.0,
+            174.0,
+            142.0,
+            312.0,
+            Color32::from_rgba_unmultiplied(180, 210, 224, 62),
+        );
+        let fill = visual.burette_fill.clamp(0.0, 1.0);
+        if fill > 0.001 {
+            let colour = visual
+                .burette_colour
+                .map_or([126, 176, 198], |c| [c.r, c.g, c.b]);
+            let top = 308.0 - 126.0 * fill;
+            rect(
+                125.0,
+                top,
+                139.0,
+                308.0,
+                Color32::from_rgba_unmultiplied(colour[0], colour[1], colour[2], 175),
+            );
+        }
+        rect(
+            121.0,
+            170.0,
+            143.0,
+            176.0,
+            Color32::from_rgba_unmultiplied(219, 238, 247, 220),
+        );
+        line(
+            122.0,
+            178.0,
+            122.0,
+            310.0,
+            2.2,
+            Color32::from_rgba_unmultiplied(213, 235, 244, 195),
+        );
+        line(
+            142.0,
+            178.0,
+            142.0,
+            310.0,
+            2.2,
+            Color32::from_rgba_unmultiplied(213, 235, 244, 195),
+        );
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                point(122.0, 310.0),
+                point(142.0, 310.0),
+                point(BURETTE_TIP.x, BURETTE_TIP.y),
+            ],
+            Color32::from_rgba_unmultiplied(187, 214, 226, 110),
+            Stroke::NONE,
+        ));
+        rect(
+            120.0,
+            308.0,
+            154.0,
+            326.0,
+            Color32::from_rgba_unmultiplied(74, 90, 105, 250),
+        );
+        let radians = visual.burette_angle_deg.to_radians();
+        let length = 32.0;
+        let end = DPoint::new(
+            STOPCOCK_PIVOT.x + length * radians.sin(),
+            STOPCOCK_PIVOT.y - length * radians.cos(),
+        );
+        painter.line_segment(
+            [
+                point(STOPCOCK_PIVOT.x, STOPCOCK_PIVOT.y),
+                point(end.x, end.y),
+            ],
+            Stroke::new((9.0 * scale).max(2.0), Color32::from_rgb(236, 205, 132)),
+        );
+        painter.circle_filled(
+            point(end.x, end.y),
+            (7.0 * scale).max(2.5),
+            Color32::from_rgb(255, 228, 160),
+        );
+        for drop in &visual.drops {
+            painter.circle_filled(
+                layout.to_screen(DPoint::new(drop.x, drop.y)),
+                (4.2 * scale).max(1.5),
+                Color32::from_rgba_unmultiplied(drop.colour.r, drop.colour.g, drop.colour.b, 235),
             );
         }
     }
@@ -7887,5 +8157,65 @@ mod tests {
         assert!(scene.contains(bubble.min) && scene.contains(bubble.max));
         screen.zoom_open = true;
         assert!(screen.thought_bubble_rect(scene).is_none());
+
+        // Deploying the burette includes it in the zoom viewport so it stays
+        // reachable in zoom mode.
+        screen.zoom_open = false;
+        screen.probe_attached = false;
+        screen.handle_panel_click(PanelItem::Burette, 0.0);
+        assert!(screen.burette_deployed);
+        let zoom_with_burette = screen.zoom_layout(gallery);
+        let tip = screen.burette_tip();
+        let handle = screen.burette_stopcock_handle();
+        assert!(gallery.contains(zoom_with_burette.to_screen(tip)));
+        assert!(gallery.contains(zoom_with_burette.to_screen(handle)));
+        // Closing zoom restores both cabinets with fresh panel scroll state.
+        let generation = screen.panel_generation;
+        screen.tools_open = false;
+        screen.chemicals_open = false;
+        screen.zoom_open = true;
+        screen.close_zoom();
+        assert!(!screen.zoom_open);
+        assert!(screen.tools_open && screen.chemicals_open);
+        assert_eq!(screen.panel_generation, generation + 1);
+    }
+
+    #[test]
+    fn probe_attaches_anywhere_inside_a_vessel_with_liquid() {
+        let (mut screen, _) = bootstrap_sandbox();
+        add_glass(&mut screen, 1); // Flask 1, auto-placed on the heater
+        let vessel = screen.vessel_geometry(0).unwrap();
+        // No water yet: probe placement is refused with an actionable message.
+        let point = DPoint::new(vessel.cx, vessel.bottom_y - 30.0);
+        let tip = DPoint::new(vessel.cx, vessel.top_y);
+        assert!(!screen.try_attach_probe(ProbeKind::Ph, point, tip));
+        assert!(!screen.probe_attached);
+        assert!(screen.message.as_deref().unwrap().contains("Add water"));
+
+        // With even a small volume of water, dropping the probe pointer
+        // anywhere on the vessel attaches it (no pixel-hunting for the tip).
+        assert!(screen.append_command(LabCommand::AddWater { volume_ml: 10.0 }, 0.0));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 0, cursor);
+        let vessel = screen.vessel_geometry(0).unwrap();
+        let point = DPoint::new(vessel.cx, vessel.bottom_y - 20.0);
+        let tip = DPoint::new(vessel.cx, vessel.top_y);
+        assert!(screen.try_attach_probe(ProbeKind::Ph, point, tip));
+        assert!(screen.probe_attached);
+        let scene = Rect::from_min_size(pos2(0.0, 0.0), vec2(928.0, 650.0));
+        assert!(screen.thought_bubble_rect(scene).is_some());
+
+        // The attached probe pose tracks the rendered liquid height style.
+        let pose = attached_probe_pose(vessel, screen.current_fill_fraction());
+        let surface = vessel.bottom_y
+            - 9.0
+            - (vessel.bottom_y - vessel.top_y - 18.0)
+                * crate::bench::render::liquid_height_fraction(
+                    VesselStyle::Flask,
+                    screen.current_fill_fraction(),
+                );
+        assert!(pose.handle.y < surface);
+        assert!(pose.tip.y > surface);
+        assert!(pose.tip.y < vessel.bottom_y);
     }
 }

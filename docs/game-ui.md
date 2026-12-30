@@ -92,10 +92,13 @@ rewind.
   drops add solute moles = concentration × delivered volume exactly like a
   pour. Burette fill is 50 mL; refill by dragging a bottle onto it. Drag the
   deployed burette's stand/tube to move it anywhere along the bench (its
-  stopcock and load zone move with it); drop it on the open shelf to store it,
-  or on Waste to remove it and return it to the Tools cabinet. Clicking the
-  Burette card deploys it at the default left position; dragging the card onto
-  the bench deploys it at the drop x position.
+  stopcock and load zone move with it); it is painted in front of the shelf so
+  moving it across that area never hides it, and while probe zoom is open the
+  burette is included in the zoom viewport so its stopcock stays reachable.
+  Drop it on the open shelf to store it, or on Waste to remove it and return it
+  to the Tools cabinet. Clicking the Burette card deploys it at the default
+  left position; dragging the card onto the bench deploys it at the drop x
+  position.
 - **Solid jar + spatula:** drag a solid card from Chemicals directly onto a
   vessel to add one declared heap, or tap the solid card to scoop one heap and
   then tap a vessel (or the Waste beaker). The balance mass is shown in the
@@ -110,18 +113,23 @@ rewind.
   to fill it; drag the filled pipette from Tools to a vessel to deliver its
   fixed volume. Drop a filled pipette on the Waste beaker drop zone (or the
   shelf, which stores the filled pipette state) to discard/store it.
-- **pH probe / thermometer:** drag the card from Tools into the active vessel's
-  liquid. The tip must end below the liquid surface and above the vessel
-  bottom. Attached probes are drawn in the scene, can be grabbed by their round
-  handles to move/remove, or dragged to the open shelf to store them. While
+- **pH probe / thermometer:** drag the card from Tools onto a vessel that
+  contains water. Dropping anywhere over the vessel (or with the tip in the
+  liquid) snaps and attaches the probe to that vessel; if it is not the active
+  vessel it becomes active. Vessels without water refuse attachment with an
+  explicit "Add water..." message. Attached probes are drawn in the scene, can
+  be grabbed by their round handles to move/remove, or dragged to the open
+  shelf to store them. While
   the pH probe is attached on the bench, a **pH probe thought bubble** appears
   at the top-right of the scene showing the live computed pH (and accuracy
   badge) or its explicit unavailable/solving/error state; it is hidden when no
   probe is attached. Clicking the thought bubble opens the **pH probe zoom**:
   Tools and Chemicals cabinets and the centre toolbar hide, the readout box
   takes the left side of the screen (readout buttons, accuracy badges,
-  solver-only pH curve and inspector; `← Bench` returns), and the enlarged
-  active glassware plus attached probe fill the right side. The thermometer
+  solver-only pH curve and inspector; `← Bench` returns and restores both
+  cabinets with fresh scroll areas), and the enlarged active glassware plus
+  attached probe (and the deployed burette, when present) fill the right side.
+  The thermometer
   shows a solver heat-estimate temperature only when the engine provides one;
   otherwise the interface says "Heat unavailable" and shows no temperature
   number. Neither probe is parked on the clean bench.

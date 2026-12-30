@@ -520,10 +520,12 @@ local Android debug keystore; no release keystore is committed.
     bubble** that appears only while the pH probe is attached on the bench;
     clicking it hides Tools and Chemicals and opens a zoom view with a
     scrollable readout box on the left and enlarged glassware + probe on the
-    right (`← Bench` returns). Whole vessels (and pipettes/solids) can be
-    removed by dropping them on the Waste beaker; the deployed burette can be
-    dragged by its stand/tube to reposition it and dropped on the shelf or
-    Waste. The top navigation groups primary lab modes in the bar and
+    right (`← Bench` restores Tools and Chemicals with fresh scroll areas; a
+    deployed burette is included in the zoom viewport and is always painted in
+    front of the shelf). Dropping a probe anywhere on a water-containing vessel
+    attaches it. Whole vessels (and pipettes/solids) can be removed by dropping
+    them on the Waste beaker; the deployed burette can be dragged by its
+    stand/tube to reposition it and dropped on the shelf or Waste. The top navigation groups primary lab modes in the bar and
     secondary/reference views (Notebook, Equilibrium, Decay, Periodic table,
     Data Browser, Add-ons, Settings, 3D later) in a **More** dropdown. Add
     wash-bottle water and reagents/solids to each vessel to prepare custom
