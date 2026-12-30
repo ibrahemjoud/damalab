@@ -21,7 +21,8 @@ This repository currently contains **M0** (workspace, CI, licence, app shell on
 native/web/Android), **M1** (data-licence audit, versioned data schema,
 validator, and typed units), and **M1.5** (scientific data foundation: origin/
 accuracy/derivation provenance, import-record schema, SHA-256 hashing, and
-offline import verification), source-model dataset conversion (schema v11),
+offline import verification), source-model dataset conversion (schema v12;
+legacy v11 accepted),
 **M2** (decay engine and CLI), **M3** (aqueous acid/base equilibrium engine,
 curated data, CLI, and GUI tab), **M4** (precipitation, fixed-volume gases,
 Fe/O2 redox with disabled slow-couple metadata, and reaction heat/heat-loss
@@ -32,7 +33,11 @@ effects, probes, panels, accuracy inspector, guided experiments, periodic
 table/isotopes and menu views), and the **universal chemistry layer**
 (per-source full PHREEQC/NASA CEA/CHNOSZ catalogs, automatic element-driven
 model assembly, Pitzer activity model, ideal-gas/pure-condensed equilibrium,
-coverage reports and tiered molecule pipeline; schema v11). The owner-approved USGS PHREEQC
+coverage reports and tiered molecule pipeline), and the **universal reaction
+foundation** (unified species/reaction representation, sparse stoichiometric
+matrix, exact rational balancing, conservation diagnostics, schema v12
+optional structure/reaction metadata, CLI `network` inspection and Universal
+Lab network diagnostics). The owner-approved USGS PHREEQC
 3.8.6-17100, NASA CEA v3.3.4, IAEA LiveChart `ground_states` snapshot
 (extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
 stored unmodified under `data/imported/` with completed, owner-approved import
@@ -50,7 +55,7 @@ approvals are recorded in `DATA_LICENSES.md`.
 | Crate | Purpose |
 | --- | --- |
 | `sim-core` | Typed SI quantities, `AccuracyLabel`, M2 Bateman decay, aqueous equilibrium solver (Gibbs minimisation/KKT, Davies and Pitzer activity models with composition-aware evaluation, pure solids, fixed-volume ideal gases, closed-system redox, reaction heat estimates), ideal-gas/pure-condensed element-potential equilibrium solver for NASA CEA data, and M5 TR-BDF2 kinetics. No graphics, file, or network dependencies; builds for native and WebAssembly. |
-| `sim-data` | Schema v10 (`DataPack` with Pitzer parameters, NASA-polynomial logK, gas/condensed model and model-selection provenance), separate per-source `ThermoCatalog` schema v1, full mechanical PHREEQC/NASA CEA/CHNOSZ catalog conversion with reconciliation/exclusion reports, automatic element-driven model builder, coverage report, tiered molecule pipeline (database lookup + pure-Rust Joback estimation + optional native xTB adapter), Pitzer/PHREEQC/NASA curation and solver adapters, parsers/validator/schema generator. |
+| `sim-data` | Schema v12 (`DataPack` with optional species structure references and reaction metadata; legacy v11 accepted; Pitzer parameters, NASA-polynomial logK, gas/condensed model and model-selection provenance), separate per-source `ThermoCatalog` schema v1, full mechanical PHREEQC/NASA CEA/CHNOSZ catalog conversion with reconciliation/exclusion reports, automatic element-driven model builder, coverage report, tiered molecule pipeline (database lookup + pure-Rust Joback estimation + optional native xTB adapter), reaction-network adapter, Pitzer/PHREEQC/NASA curation and solver adapters, parsers/validator/schema generator. |
 | `sim-addons` | Placeholder for data packs and later sandboxed Rhai scripts. |
 | `sim-view` | egui UI: **Universal Lab** (catalog/element selection, automatic species list, model assembly, interactive 2D aqueous vessel, interactive 2D NASA gas/condensed chamber, coverage, molecule pipeline), M6 2D Bench, guided Experiments, Periodic table & isotopes, Settings/Add-ons/3D placeholders, M3 Equilibrium Lab, M2 Decay Lab, Data Browser over embedded packs/catalogs. |
 | `sim-app` | eframe application: native binary `damalab`, web entry, Android `cdylib`. |
@@ -89,6 +94,8 @@ cargo run -p sim-app --bin damalab
 
 # Headless data-pack and import-record CLI
 cargo run -p sim-cli -- validate path/to/pack.json
+cargo run -p sim-cli -- network data/generated/damalab-m3-aqueous-davies-25c/pack.json
+cargo run -p sim-cli -- network data/generated/damalab-m3-aqueous-davies-25c/pack.json --json
 cargo run -p sim-cli -- verify-import path/to/import-record.toml --root data/imported/dataset-id
 cargo run -p sim-cli -- convert phreeqc data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml data/imported/usgs-phreeqc-3.8.6-17100 phreeqc.dat data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json
 cargo run -p sim-cli -- convert nasa-thermo data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 thermo.inp data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json
@@ -194,7 +201,7 @@ local Android debug keystore; no release keystore is committed.
   `ground_states` snapshot (`ground_states.csv`, terms and API guide) are
   stored unmodified under `data/imported/` with completed, owner-approved
   import records; `verify-import` passes for all three.
-- **Dataset conversion (schema v11):** `sim-data` parses the approved PHREEQC,
+- **Dataset conversion (schema v12; legacy v11 accepted):** `sim-data` parses the approved PHREEQC,
   NASA CEA, and IAEA ground-state files into validated, source-faithful
   generated packs under `data/generated/`
   (`usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`,
@@ -417,7 +424,10 @@ local Android debug keystore; no release keystore is committed.
     (integer orders 1 or 2), Arrhenius pre-exponential factors with
     order-matched units (`1/s`, `m3/(mol*s)`), activation energies and full
     parameter provenance/uncertainty/temperature ranges. Generated packs are
-    now regenerated at schema v11; M5 added no new data pack.
+    now regenerated at schema v12; M5 added no new data pack. Core kinetics
+    also supports `KineticRateLaw::GeneralMassAction` for positive empirical
+    orders with modified Arrhenius `A T^n exp(-Ea/(R T))` (synthetic analytic
+    tests only; data-pack schema still serializes mass-action records).
   - `sim-core::kinetics` integrates constant-volume isothermal batch networks
     with TR-BDF2 (L-stable second-order), step-doubling Richardson
     extrapolation, Newton iterations with an analytic Jacobian, adaptive step
@@ -501,7 +511,7 @@ local Android debug keystore; no release keystore is committed.
     pack): acid/base, buffers, Ca/K/F chemistry (for example Ca(OH)2, KOH, HF),
     AgCl/calcite/fluorite precipitation, CO2 gas/heat and Fe/O2 redox can
     coexist in the same vessel.
-  - The combined model uses schema v11 `species_components` conservation
+  - The combined model uses schema v12 (legacy v11) `species_components` conservation
     overrides for organic carbon: `CH3COOH`/`CH3COO-` conserve a separate
     `C_org` component while inorganic C(+4) (CO2/HCO3-/CO3-2) uses `C`.
     This preserves the approved disabled carbon-redox policy while allowing
@@ -565,7 +575,13 @@ local Android debug keystore; no release keystore is committed.
     combined-pack reproducibility, and headless egui rendering of Bench plus
     all menu views.
     See [`docs/m6-bench-review.md`](docs/m6-bench-review.md).
-- **Universal chemistry (schema v11, per-source catalogs and automatic model builder):**
+- **Universal reaction foundation (schema v12):** see
+  [`docs/reaction-foundation.md`](docs/reaction-foundation.md) for unified
+  species/reaction/network types, exact balancing, conservation checks, schema
+  v12 optional structure/reaction metadata, compatibility with legacy v11
+  packs, CLI `network` command and UI diagnostics. `docs/licence-alternatives.md`
+  records research candidates only; no new dataset was imported.
+- **Universal chemistry (schema v12; legacy v11 accepted, per-source catalogs and automatic model builder):**
   - Five machine-generated per-source catalogs under `data/generated/catalogs/`:
     full approved `phreeqc.dat` (227 species, 201 reactions, 56 phases),
     `wateq4f.dat` (347 species, 305 reactions, 217 phases), `pitzer.dat`

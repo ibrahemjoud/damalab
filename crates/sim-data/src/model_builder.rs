@@ -513,6 +513,7 @@ fn build_aqueous_model(
             source: reaction.source.clone(),
             properties: BTreeMap::new(),
             note: reaction.note.clone(),
+            metadata: None,
         };
         derived_reactions.push((reaction.id.clone(), terms, log_k, reaction_record));
     }
@@ -703,6 +704,7 @@ fn build_aqueous_model(
             phase: Phase::Aqueous,
             properties: BTreeMap::new(),
             note: species.note.clone(),
+            structure: None,
         });
     }
 

@@ -36,6 +36,7 @@ fn species(id: &str, formula: &str) -> SpeciesRecord {
         phase: Phase::Aqueous,
         properties: BTreeMap::new(),
         note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        structure: None,
     }
 }
 
@@ -90,6 +91,7 @@ fn synthetic_kinetics_pack() -> DataPack {
                 source: "synthetic-kinetics-fixture".to_owned(),
                 properties: BTreeMap::new(),
                 note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+                metadata: None,
             },
             ReactionRecord {
                 id: "r_a_plus_a".to_owned(),
@@ -99,6 +101,7 @@ fn synthetic_kinetics_pack() -> DataPack {
                 source: "synthetic-kinetics-fixture".to_owned(),
                 properties: BTreeMap::new(),
                 note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+                metadata: None,
             },
         ],
         source_models: Vec::new(),
@@ -159,6 +162,7 @@ fn valid_kinetics_pack_prepares_core_model() {
             assert_eq!(*total_order, 1);
             assert_eq!(*temperature_range, (273.15, 373.15));
         }
+        other => panic!("unexpected rate law variant {other:?}"),
     }
     assert_eq!(prepared.model.accuracy, sim_core::AccuracyLabel::Unknown);
     assert_eq!(prepared.sources.len(), 1);

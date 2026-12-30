@@ -9,8 +9,8 @@
                  +---------+--------+
                            |
                  +---------v--------+
-                 |     sim-data     |  schema v11, catalogs, auto model builder, molecule pipeline, coverage, validator, units,
-                 |  (no fs/network) |  parsers/curation, SHA-256, import records, model adapter
+                 |     sim-data     |  schema v12 (legacy v11 accepted), catalogs, auto model builder, molecule pipeline, coverage, validator, units,
+                 |  (no fs/network) |  parsers/curation, SHA-256, import records, reaction-network adapter
                  +----+--------+----+
                       |        |
         +-------------+        +--------------+
@@ -90,11 +90,16 @@ strings fail deserialization; known units with the wrong dimension fail
 validation. `Quantity::to_si()` returns the finite SI value (or `None` if
 conversion overflows).
 
-## Data-pack schema v11 (`sim-data::schema`)
+## Data-pack schema v12 (`sim-data::schema`)
 
-Schema version: `11`. Older packs are rejected with an actionable migration
-message because mandatory provenance/source-model/equilibrium fields cannot be
-invented silently. Schema v5 added the solver-ready `equilibrium` block
+Schema version: `12`. Legacy schema v11 packs are accepted and upgraded in
+memory (new optional metadata defaults to absent); schema v1–v10 packs are
+rejected with an actionable migration message because mandatory
+provenance/source-model/equilibrium fields cannot be invented silently.
+**Schema v12** adds optional `species[].structure` molecular-structure
+references and optional `reactions[].metadata` (reversibility, mechanism,
+catalysts, declared conditions, pressure-dependence reference, note), all
+skipped from serialization when absent. Schema v5 added the solver-ready `equilibrium` block
 (aqueous + pure solids); schema v6 added pure ideal-gas component records;
 schema v7 added redox-couple metadata, optional reaction enthalpies and
 optional solvent molar heat capacity; schema v9 added an optional `kinetics`
@@ -336,7 +341,8 @@ The optional `equilibrium` block is validated with the rest of the pack:
 - The Davies activity record names the approved `water_properties` formulation
   (`iapws`), its declared `temperature_range`, accuracy label, and sourced
   ionic-strength warning threshold in mol/kg; `A(T)` is derived from IAPWS
-  water density/dielectric properties at solve time (schema v11). Values use
+  water density/dielectric properties at solve time (the v11 activity
+  extension is retained in schema v12). Values use
   `EquilibriumValue`, which mirrors `Quantity` but permits
   `accuracy = unknown` for curated data whose upstream source states no
   per-record accuracy.
@@ -434,7 +440,7 @@ completed, owner-approved import records exist under `data/imported/`
   `sha2`; tests use published SHA-256 known-answer vectors.
 - `damalab-cli schema` / `schema import-record` print the JSON Schemas.
 - `damalab-cli validate <pack.toml|pack.json>` parses and validates a data
-  pack (schema v11).
+  pack (schema v12; legacy v11 accepted).
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and
@@ -442,7 +448,7 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states>
   <import-record> <root-dir> <file-name> <output.json>` requires a valid
   owner-approved import record, verifies the imported files and hashes, parses
-  one data file, builds a generated schema v11 pack with transformation
+  one data file, builds a generated schema v12 pack with transformation
   provenance, validates it, and writes pretty JSON.
 - `damalab-cli decay <scenario.toml|scenario.json> --database <pack.json>`
   runs a decay scenario against the IAEA ground-state generated pack and
@@ -500,7 +506,7 @@ completed, owner-approved import records exist under `data/imported/`
     `IAEA-LiveChart-API-guide.html`, `import-record.toml`.
   - `data/imported/chnosz-v2.3.0-obigt-organic-aq/`: `organic_aq.csv`,
     `LICENSE` (GPL-3), `DESCRIPTION`, `import-record.toml`.
-- Currently generated (validated schema v11 packs):
+- Currently generated (validated schema v12 packs; legacy v11 accepted):
   - `data/generated/usgs-phreeqc-3.8.6-17100-{phreeqc,wateq4f,pitzer}-dat/pack.json`
   - `data/generated/nasa-cea-v3.3.4-{thermo,trans}-inp/pack.json`
   - `data/generated/iaea-livechart-ground-states-2023-10-18/pack.json`
@@ -528,7 +534,35 @@ completed, owner-approved import records exist under `data/imported/`
   curation, not direct solver inputs. CHNOSZ raw data is parsed
   directly by M3 curation and retained under `data/imported/`.
 
-## Universal chemistry layer (schema v11)
+## Universal reaction foundation (schema v12)
+
+`sim-core::species`, `sim-core::reaction`, `sim-core::stoichiometry` and
+`sim-core::network` provide a solver-facing universal representation:
+
+- `Species` carries id/name/formula/composition/charge/phase/class/optional
+  structure reference/optional sourced molar mass/provenance reference.
+- `Reaction` carries canonical signed terms (products positive, reactants
+  negative), reversibility metadata, mechanism/rate-law/equilibrium/pressure
+  references, catalyst indices, declared conditions and provenance reference.
+  Missing metadata remains `Unspecified`/`None` and is never inferred.
+- `StoichiometricMatrix` is a sparse column-major matrix `S ∈ R^(N×M)` with
+  `dn/dt = S r`; `check_conservation` validates element/component and charge
+  residuals within the documented tolerance.
+- `balance_reaction` performs exact rational nullspace balancing for
+  integer-composition species and rejects ambiguous, infeasible, unknown,
+  duplicate or overflow cases.
+- `ReactionNetwork::new` validates species/reactions and conservation before
+  use.
+- `sim-data::reaction_network_from_pack` adapts schema v11/v12 packs into the
+  core network, applies `equilibrium.species_components` overrides, maps
+  optional structure/reaction metadata, and links reactions to existing logK
+  and kinetic records without modifying solver behavior.
+- CLI `damalab-cli network <pack> [--json]` reports network dimensions,
+  reaction equations, conservation checks, links, sources and warnings; the
+  Universal Lab UI shows the same diagnostics for its automatically built
+  model.
+
+## Universal chemistry layer (schema v12; earlier v10/v11 features retained)
 
 ### Per-source catalogs (`sim-data::catalog`)
 
@@ -776,7 +810,7 @@ derived, never hand-written.
   `A(T)`, explicit range checking, zero for neutral species, and a
   data-supplied ionic-strength warning threshold. `solve_equilibrium` uses the
   ideal mole-fraction water activity model explicitly; Pitzer is available in
-  the extended activity layer (schema v11). See
+  the extended activity layer (schema v12, legacy v11 accepted). See
   [`activity-temperature-review.md`](activity-temperature-review.md).
 - For an input (`T`, 1 bar, water mass, neutral element additions) the solver
   computes solvent and element totals, removes species whose element total is
@@ -915,7 +949,7 @@ derived, never hand-written.
   stiffness-limit error, conservation-check rejection, stable/zero time, mode
   mapping).
 - `sim-data`: formula parser, unit conversion/percent handling, SHA-256 known
-  answers/format, schema v11 pack validation (provenance, origin separation,
+  answers/format, schema v12 pack validation (provenance, origin separation,
   accuracy/derivation, units/reference temperatures, uncertainty, calendar
   dates, duplicates, property restrictions, reaction balance overflow and
   duplicate terms, source-model records and transformations), import-record
@@ -955,7 +989,7 @@ derived, never hand-written.
   the Bateman solution, charged-species conservation, invalid inputs and
   conservation failure detection. `sim-cli/tests/m5_reference.rs` repeats
   first-order, second-order, Arrhenius and stiff analytic checks through the
-  scenario layer; `sim-data/tests/kinetics.rs` covers schema v11 validation
+  scenario layer; `sim-data/tests/kinetics.rs` covers schema v12 validation
   and preparation (units, orders, sources, references, imports); `cli.rs`
   checks the `kinetics` command report and missing-model error.
 - `sim-view`: all eleven embedded packs load/validate; embedded IAEA Decay Lab
@@ -1032,7 +1066,7 @@ derived, never hand-written.
   crystallographic records/units; source data anomalies noted above need
   scientific review before use (not silently corrected). See
   [`activity-temperature-review.md`](activity-temperature-review.md) for the
-  schema v11 IAPWS/Pitzer temperature implementation and verification.
+  schema v12 IAPWS/Pitzer temperature implementation and verification.
 - PHREEQC non-UTF-8 comment bytes and NASA fixed-width parsing quirks are
   handled in the parsers, but the generated model records are an intermediate
   source-faithful layer, not a validated thermodynamic model.

@@ -693,6 +693,7 @@ mod tests {
             phase: Phase::Aqueous,
             properties: BTreeMap::new(),
             note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+            structure: None,
         };
         let term = |id: &str, coefficient: f64| StoichiometricTerm {
             species: id.to_owned(),
@@ -707,6 +708,7 @@ mod tests {
                 source: "fixture".to_owned(),
                 properties: BTreeMap::new(),
                 note: None,
+                metadata: None,
             },
             ReactionRecord {
                 id: "weak_acid_dissociation".to_owned(),
@@ -716,6 +718,7 @@ mod tests {
                 source: "fixture".to_owned(),
                 properties: BTreeMap::new(),
                 note: None,
+                metadata: None,
             },
         ];
         let log_k = |reaction: &str, value: f64| EquilibriumLogKRecord {

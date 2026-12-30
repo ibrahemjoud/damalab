@@ -590,6 +590,7 @@ pub fn curate_m6_lab_pack(
             phase: Phase::Aqueous,
             properties: BTreeMap::new(),
             note: Some(note),
+            structure: None,
         };
         species_by_id.insert(id.to_owned(), record.clone());
         species.push(record);
@@ -692,6 +693,7 @@ pub fn curate_m6_lab_pack(
                     "PHREEQC phreeqc.dat line {source_line}: {}; source reaction `{source_reaction}`.",
                     selected.note
                 )),
+                metadata: None,
             };
             reaction_by_id.insert(id.to_owned(), reaction.clone());
             reactions.push(reaction);

@@ -22,6 +22,7 @@ pub mod models;
 pub mod molecule;
 pub mod nasa;
 pub mod phreeqc;
+pub mod reaction_network;
 pub mod schema;
 pub mod units;
 pub mod validate;
@@ -70,15 +71,18 @@ pub use molecule::{
 };
 pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
 pub use phreeqc::parse_phreeqc;
+pub use reaction_network::{ReactionLink, ResolvedReactionNetwork, reaction_network_from_pack};
 pub use schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, Derivation, DerivationInput, ElementRecord,
     EquilibriumGasRecord, EquilibriumLogKRecord, EquilibriumModel, EquilibriumPhaseRecord,
     EquilibriumRedoxCoupleRecord, EquilibriumValue, KineticOrderTerm, KineticRateLawRecord,
-    KineticReactionRecord, KineticValue, KineticsModel, Log10KModelRecord, Origin, OriginalValue,
-    PackMetadata, Phase, PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K,
-    ReactionRecord, RedoxCoupleStatus, ReferenceState, SUPPORTED_SCHEMA_VERSION, Source,
-    SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, WaterActivityModelRecord,
-    WaterPropertyModelRecord,
+    KineticReactionRecord, KineticValue, KineticsModel, LEGACY_SUPPORTED_SCHEMA_VERSIONS,
+    Log10KModelRecord, Origin, OriginalValue, PackMetadata, Phase, PropertyKind, Quantity,
+    REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionConditionsRecord,
+    ReactionMetadataRecord, ReactionRecord, ReactionReversibilityRecord, RedoxCoupleStatus,
+    ReferenceState, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, SpeciesStructureRecord,
+    StoichiometricTerm, StructureKindRecord, TemperatureRange, Uncertainty,
+    WaterActivityModelRecord, WaterPropertyModelRecord,
 };
 pub use units::{Dimension, Unit};
 pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};

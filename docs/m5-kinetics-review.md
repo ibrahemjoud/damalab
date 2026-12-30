@@ -33,7 +33,7 @@ The time-dependent species amounts are not assumed to remain in equilibrium.
 Equilibrium-only data packs still report timing `Unknown`; only scenarios
 using a kinetics model simulate time.
 
-## Data model (added in schema v8; current packs use schema v11)
+## Data model (added in schema v8; current packs use schema v12, legacy v11 accepted)
 
 The optional top-level `kinetics` block contains:
 
@@ -121,6 +121,18 @@ Synthetic analytic tests cover:
 
 All tests run offline without reference binaries; exact commands and results
 are reported in the milestone report.
+
+## Network extensions (synthetic analytic verification)
+
+The M5 core also exposes `KineticRateLaw::GeneralMassAction` for positive
+empirical orders with modified Arrhenius
+`k(T) = A T^n exp(-Ea/(R T))`; tests in
+`crates/sim-core/tests/kinetics_networks.rs` verify reversible first-order
+relaxation, parallel competing pathways, catalytic rate-law order without
+catalyst consumption, and fractional-order general mass action against
+analytic solutions. All are synthetic fixtures; no production kinetic dataset
+was imported, and the data-pack schema currently serializes the original
+mass-action rate-law record.
 
 ## Known gaps and questions for owner review
 

@@ -5,10 +5,11 @@ use std::process::ExitCode;
 
 use sim_cli::{
     ConversionKind, convert_imported_file, format_decay_report, format_equilibrium_report,
-    format_iaea_decay_audit_report, format_kinetics_report, pack_to_json,
-    parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, parse_kinetics_scenario_json,
-    parse_kinetics_scenario_toml, parse_scenario_json, parse_scenario_toml, run_decay_scenario,
-    run_equilibrium_scenario, run_kinetics_scenario, verify_import_files,
+    format_iaea_decay_audit_report, format_kinetics_report, format_network_report,
+    network_report_json, pack_to_json, parse_equilibrium_scenario_json,
+    parse_equilibrium_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
+    parse_scenario_json, parse_scenario_toml, run_decay_scenario, run_equilibrium_scenario,
+    run_kinetics_scenario, verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -18,6 +19,7 @@ DamaLab CLI
 Usage:
   damalab-cli --version
   damalab-cli validate <data-pack.toml|data-pack.json>
+  damalab-cli network <data-pack.toml|data-pack.json> [--json]
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
@@ -110,6 +112,8 @@ fn main() -> ExitCode {
             }
         },
         ["validate", path] => validate_file(path),
+        ["network", path] => inspect_network_file(path, false),
+        ["network", path, "--json"] => inspect_network_file(path, true),
         ["verify-import", path, "--root", root] => verify_import_file(path, root),
         ["convert", kind, record_path, root, file_name, output] => {
             convert_file(kind, record_path, root, file_name, output)
@@ -798,6 +802,52 @@ fn validate_file(path: &str) -> ExitCode {
         eprintln!("{report}");
         ExitCode::FAILURE
     }
+}
+
+fn inspect_network_file(path: &str, json: bool) -> ExitCode {
+    let input = match std::fs::read_to_string(path) {
+        Ok(input) => input,
+        Err(error) => {
+            eprintln!("cannot read `{path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = if path.ends_with(".json") {
+        match sim_data::load_json(&input) {
+            Ok(pack) => pack,
+            Err(error) => {
+                eprintln!("validation failed: {path}\n{error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        match sim_data::load_toml(&input) {
+            Ok(pack) => pack,
+            Err(error) => {
+                eprintln!("validation failed: {path}\n{error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    };
+    let resolved = match sim_data::reaction_network_from_pack(&pack) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            eprintln!("network validation failed: {path}\n{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if json {
+        match serde_json::to_string_pretty(&network_report_json(&pack, &resolved)) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("cannot serialize network report: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        print!("{}", format_network_report(path, &pack, &resolved));
+    }
+    ExitCode::SUCCESS
 }
 
 fn verify_import_file(record_path: &str, root: &str) -> ExitCode {

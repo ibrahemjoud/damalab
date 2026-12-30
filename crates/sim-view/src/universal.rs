@@ -8,8 +8,9 @@ use std::sync::Arc;
 use egui::{Color32, RichText, ScrollArea, TextEdit, Ui};
 use sim_core::gas_equilibrium::GasEquilibriumSolution;
 use sim_data::{
-    DataPack, ModelBuildOptions, MoleculeAnalysis, ThermoCatalog, analyze_molecule,
-    build_model_from_catalog, generate_coverage_report, solve_gas_pack,
+    DataPack, ModelBuildOptions, MoleculeAnalysis, ResolvedReactionNetwork, ThermoCatalog,
+    analyze_molecule, build_model_from_catalog, generate_coverage_report,
+    reaction_network_from_pack, solve_gas_pack,
 };
 
 use crate::legacy_bench::BenchState;
@@ -34,6 +35,7 @@ pub struct UniversalLabState {
     coverage_summary: Option<String>,
     last_pack: Option<DataPack>,
     build_status: Option<Result<String, String>>,
+    network_result: Option<Result<ResolvedReactionNetwork, String>>,
     gas_temperature_text: String,
     gas_pressure_text: String,
     gas_elements_text: String,
@@ -71,6 +73,7 @@ impl UniversalLabState {
             coverage_summary: None,
             last_pack: None,
             build_status: None,
+            network_result: None,
             gas_temperature_text: "1000".to_owned(),
             gas_pressure_text: "100000".to_owned(),
             gas_elements_text: "C=0.1,H=0.4,O=0.2".to_owned(),
@@ -132,6 +135,7 @@ impl UniversalLabState {
                 );
                 let pack = built.pack;
                 self.build_status = Some(Ok(status));
+                self.network_result = Some(reaction_network_from_pack(&pack));
                 self.last_pack = Some(pack.clone());
                 self.gas_result = None;
                 self.gas_solution = None;
@@ -148,6 +152,7 @@ impl UniversalLabState {
             Err(error) => {
                 self.build_status = Some(Err(error));
                 self.last_pack = None;
+                self.network_result = None;
                 self.embedded_bench = None;
                 self.gas_solution = None;
                 self.gas_error = None;
@@ -194,6 +199,7 @@ impl UniversalLabState {
                         {
                             self.last_pack = None;
                             self.build_status = None;
+                            self.network_result = None;
                             self.coverage_summary = None;
                             self.gas_result = None;
                             self.gas_solution = None;
@@ -397,6 +403,73 @@ impl UniversalLabState {
             }
             if let Some(summary) = &self.coverage_summary {
                 wrapped_small(ui, summary);
+            }
+            if let Some(network) = &self.network_result {
+                match network {
+                    Ok(resolved) => {
+                        wrapped_colored(
+                            ui,
+                            Color32::from_rgb(40, 120, 70),
+                            &format!(
+                                "Reaction network: {} species, {} reactions · stoichiometric matrix {}x{} (species × reactions, products positive) · all reactions conserve elements/components and charge",
+                                resolved.network.species.len(),
+                                resolved.network.reactions.len(),
+                                resolved.network.stoichiometry.dimensions().0,
+                                resolved.network.stoichiometry.dimensions().1
+                            ),
+                        );
+                        ScrollArea::vertical()
+                            .id_salt("universal_network")
+                            .max_height(150.0)
+                            .show(ui, |ui| {
+                                for reaction in &resolved.network.reactions {
+                                    let mut lhs = Vec::new();
+                                    let mut rhs = Vec::new();
+                                    for term in &reaction.terms {
+                                        let species = &resolved.network.species[term.species_index];
+                                        let coefficient = term.coefficient.abs();
+                                        let factor = if (coefficient - 1.0).abs() <= 1.0e-12 {
+                                            String::new()
+                                        } else {
+                                            format!("{coefficient:.4} ")
+                                        };
+                                        if term.coefficient < 0.0 {
+                                            lhs.push(format!("{factor}{}", species.id));
+                                        } else {
+                                            rhs.push(format!("{factor}{}", species.id));
+                                        }
+                                    }
+                                    wrapped_small(
+                                        ui,
+                                        &format!(
+                                            "{}: {} = {} · conserved · reversibility {} · source {} · eq_ref {} · rate_ref {}",
+                                            reaction.id,
+                                            lhs.join(" + "),
+                                            rhs.join(" + "),
+                                            reaction.reversibility,
+                                            reaction.provenance_ref.as_deref().unwrap_or("none"),
+                                            reaction
+                                                .equilibrium_constant_ref
+                                                .as_deref()
+                                                .unwrap_or("none"),
+                                            reaction.rate_law_ref.as_deref().unwrap_or("none")
+                                        ),
+                                    );
+                                }
+                                for warning in &resolved.warnings {
+                                    wrapped_small(
+                                        ui,
+                                        &format!("network note: {warning}"),
+                                    );
+                                }
+                            });
+                    }
+                    Err(error) => wrapped_colored(
+                        ui,
+                        Color32::from_rgb(220, 80, 80),
+                        &format!("Reaction network unavailable: {error}"),
+                    ),
+                }
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -951,6 +1024,15 @@ mod tests {
             assert!(snapshot.ph().is_some());
         }
         assert!(state.build_status.as_ref().unwrap().is_ok());
+        let network = state.network_result.as_ref().unwrap().as_ref().unwrap();
+        assert!(!network.network.reactions.is_empty());
+        assert!(
+            network
+                .network
+                .conservation_checks()
+                .iter()
+                .all(|check| check.balanced)
+        );
         // The same embedded state can be driven interactively and re-rendered.
         state.embedded_bench.as_mut().unwrap().run_current();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {

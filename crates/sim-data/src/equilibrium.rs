@@ -1645,6 +1645,7 @@ pub fn curate_m3_equilibrium_pack(
             source: phreeqc_source_id.clone(),
             properties: BTreeMap::new(),
             note: Some(water_reaction_note),
+            metadata: None,
         },
         ReactionRecord {
             id: "hcl_association".to_owned(),
@@ -1654,6 +1655,7 @@ pub fn curate_m3_equilibrium_pack(
             source: phreeqc_source_id.clone(),
             properties: BTreeMap::new(),
             note: Some(hcl_reaction_note),
+            metadata: None,
         },
         ReactionRecord {
             id: "acetic_acid_dissociation".to_owned(),
@@ -1663,6 +1665,7 @@ pub fn curate_m3_equilibrium_pack(
             source: chnosz_source_id.clone(),
             properties: BTreeMap::new(),
             note: Some(acetic_reaction_note),
+            metadata: None,
         },
     ];
 
@@ -2160,6 +2163,7 @@ pub fn curate_m4_agcl_pack(source_pack: &DataPack) -> Result<DataPack, String> {
             source: phreeqc_source_id.clone(),
             properties: BTreeMap::new(),
             note: Some(note),
+            metadata: None,
         });
         log_k_models.push(EquilibriumLogKRecord {
             reaction: id.to_owned(),
@@ -2531,6 +2535,7 @@ pub fn curate_m4_co2_gas_pack(
             source: phreeqc_source_id.clone(),
             properties: BTreeMap::new(),
             note: Some(note),
+            metadata: None,
         });
         log_k_models.push(EquilibriumLogKRecord {
             reaction: id.to_owned(),
@@ -3095,6 +3100,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
                 "PHREEQC phreeqc.dat line {source_line}: {}; source reaction `H2O = OH- + H+`.",
                 selected.note
             )),
+            metadata: None,
         });
         log_k_models.push(EquilibriumLogKRecord {
             reaction: "water_autoprotolysis".to_owned(),
@@ -3180,6 +3186,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
         note: Some(format!(
             "Derived balanced reaction combining 4 x PHREEQC phreeqc.dat line {fe_line} `Fe+2 = Fe+3 + e-` (log_k {fe_log_k}) with the reverse of line {o2_line} `2 H2O = O2 + 4 H+ + 4 e-` (log_k {o2_log_k}); logK = 4*({fe_log_k}) - ({o2_log_k}) = {redox_log_k}. Electron is not a tracked species; element and charge balances close the system."
         )),
+        metadata: None,
     });
     log_k_models.push(EquilibriumLogKRecord {
         reaction: "fe_redox_oxygen".to_owned(),
@@ -3228,6 +3235,7 @@ pub fn curate_m4_fe_o2_redox_pack(source_pack: &DataPack) -> Result<DataPack, St
                 "PHREEQC phreeqc.dat line {line}: {}; source reaction `{source_reaction}`.",
                 selected.note
             )),
+            metadata: None,
         });
         log_k_models.push(EquilibriumLogKRecord {
             reaction: id.to_owned(),
@@ -3468,6 +3476,7 @@ fn aqueous_species(id: &str, name: &str, formula: &str, charge: i32, note: &str)
         phase: Phase::Aqueous,
         properties: BTreeMap::new(),
         note: Some(note.to_owned()),
+        structure: None,
     }
 }
 

@@ -20,7 +20,9 @@ separately under `data/generated/` with transformation records. No other
 third-party scientific data is bundled. COD
 is deferred; other IAEA datasets remain on hold pending dataset-specific
 review; not-approved sources are not present. Any additional dataset requires
-a completed dataset check approved by the owner before import.
+a completed dataset check approved by the owner before import. Research-only
+alternatives reviewed on 2026-12-30 (no import approval and no new data
+bundled) are recorded in `docs/licence-alternatives.md`.
 
 The audit is based on each source's own published terms; secondary summaries
 were not used as the basis for a decision.
@@ -213,7 +215,8 @@ under `data/imported/`; all pass `verify-import`.
 
 ### Generated source-model packs (derived, 2026-12-28)
 
-These are DamaLab-generated schema v10 packs under `data/generated/`. They
+These are DamaLab-generated packs under `data/generated/` (currently schema
+v12; legacy v11 accepted). They
 carry `origin = generated`, a `Source` with `origin = imported` preserving the
 original licence/attribution, and a `transformations` record containing the
 input file name, SHA-256, parser method, reason, and `original_retained =
@@ -327,8 +330,8 @@ curated packs:
 
 The universal-chemistry layer adds five generated per-source catalogs under
 `data/generated/catalogs/` (full approved `phreeqc.dat`, `wateq4f.dat`,
-`pitzer.dat`, NASA CEA `thermo.inp`, and CHNOSZ OBIGT) plus schema v10
-generated model slices. These are mechanical conversions of the already
+`pitzer.dat`, NASA CEA `thermo.inp`, and CHNOSZ OBIGT) plus schema v12
+generated model slices (legacy v11 accepted). These are mechanical conversions of the already
 approved imported datasets and retain all original sources, licences,
 attribution, line numbers and transformation records; no new third-party
 scientific dataset was added beyond the MIT Joback table documented above.
@@ -587,7 +590,9 @@ relabelled as GPL-licensed DamaLab-generated data.
    ground-state pack is used by the M2 decay engine/CLI. Before broader
    solver use, full mechanical catalogs now convert approved PHREEQC/NASA/
    CHNOSZ records into normalized solver records with explicit provenance,
-   and schema v10 supports NASA polynomial/Gibbs models and Pitzer parameters.
+   and schema v12 supports NASA polynomial/Gibbs models, Pitzer parameters,
+   optional species structure references and optional reaction metadata
+   (legacy v11 accepted).
    Unsupported records (pseudo-elements, unsupported hydrate formulas,
    exchange/surface/RATES, charged CEA gas species in the neutral gas slice)
    are documented in catalog exclusion reports. Any additional dataset

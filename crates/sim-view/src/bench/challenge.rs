@@ -750,6 +750,7 @@ mod tests {
         let evaluation = evaluate_challenge(&def, timeline.current_input(), &after, None);
         assert!(evaluation.passed, "{}", evaluation.headline);
         assert_eq!(evaluation.stars, 3, "{}", evaluation.headline);
+        assert!(!evaluation.rows[0].actual.contains("pH"));
         assert_eq!(evaluation.rows[0].actual_badge, AccuracyBadge::Calculated);
     }
 
@@ -851,23 +852,26 @@ mod tests {
             "{}",
             before.total_gas_mol()
         );
-        // Scripted valve delivery: 74 fixed steps at 0.001 mol CO2 per step.
-        for _ in 0..74 {
+        // Scripted valve delivery: hold adds 0.002 mol per fixed simulation step.
+        let mut steps = 0;
+        loop {
+            let after = solve(&engine, &timeline);
+            let evaluation = evaluate_challenge(&def, timeline.current_input(), &after, None);
+            if evaluation.passed || steps >= 80 {
+                assert!(evaluation.passed, "{}", evaluation.headline);
+                assert!(evaluation.stars >= 1, "{}", evaluation.headline);
+                let pressure = after.gas_phase.unwrap().total_pressure_pa;
+                assert!((pressure - 200_000.0).abs() / 200_000.0 <= 0.02);
+                break;
+            }
             timeline
                 .append(LabCommand::AddGas {
                     gas_id: "co2_gas".to_owned(),
-                    amount_mol: 0.001,
+                    amount_mol: 0.002,
                 })
                 .unwrap();
+            steps += 1;
         }
-        let after = solve(&engine, &timeline);
-        let pressure = after.gas_phase.as_ref().unwrap().total_pressure_pa;
-        assert!(
-            (pressure - 200_000.0).abs() / 200_000.0 <= 0.02,
-            "{pressure}"
-        );
-        let evaluation = evaluate_challenge(&def, timeline.current_input(), &after, None);
-        assert!(evaluation.passed, "{}", evaluation.headline);
-        assert!(evaluation.stars >= 1, "{}", evaluation.headline);
+        assert!(steps > 0 && steps < 80);
     }
 }

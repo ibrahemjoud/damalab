@@ -63,19 +63,57 @@ pub enum KineticRateLaw {
         /// Inclusive valid temperature range in kelvin.
         temperature_range: (f64, f64),
     },
+    /// General-order mass-action rate law with positive empirical orders and
+    /// modified Arrhenius temperature dependence
+    /// `k(T) = A * T^temperature_exponent * exp(-Ea / (R T))`.
+    GeneralMassAction {
+        /// `(species_index, order)` pairs with finite positive orders.
+        orders: Vec<(usize, f64)>,
+        /// Pre-exponential factor in SI units consistent with the total order.
+        pre_exponential_si: f64,
+        /// Activation energy in J/mol.
+        activation_energy_j_per_mol: f64,
+        /// Dimensionless power of absolute temperature (0 for standard Arrhenius).
+        temperature_exponent: f64,
+        /// Inclusive valid temperature range in kelvin.
+        temperature_range: (f64, f64),
+    },
 }
 
 impl KineticRateLaw {
-    /// Evaluate the Arrhenius rate constant `k(T)` in SI units for this rate
-    /// law's total order.
+    /// Evaluate the rate constant `k(T)` in SI units for this rate law.
     pub fn rate_constant(&self, temperature_k: f64) -> Result<f64, KineticsError> {
-        let Self::MassAction {
+        let (
             pre_exponential_si,
             activation_energy_j_per_mol,
+            temperature_exponent,
             temperature_range,
-            ..
-        } = self;
-        let (min_k, max_k) = *temperature_range;
+        ) = match self {
+            Self::MassAction {
+                pre_exponential_si,
+                activation_energy_j_per_mol,
+                temperature_range,
+                ..
+            } => (
+                *pre_exponential_si,
+                *activation_energy_j_per_mol,
+                0.0,
+                *temperature_range,
+            ),
+            Self::GeneralMassAction {
+                pre_exponential_si,
+                activation_energy_j_per_mol,
+                temperature_exponent,
+                temperature_range,
+                ..
+            } => (
+                *pre_exponential_si,
+                *activation_energy_j_per_mol,
+                *temperature_exponent,
+                *temperature_range,
+            ),
+        };
+        let (min_k, max_k) = temperature_range;
         if !temperature_in_range(temperature_k, min_k, max_k) {
             return Err(KineticsError::TemperatureOutOfRange {
                 component: "mass-action rate law".to_owned(),
@@ -85,21 +123,27 @@ impl KineticRateLaw {
             });
         }
         if !pre_exponential_si.is_finite()
-            || *pre_exponential_si <= 0.0
+            || pre_exponential_si <= 0.0
             || !activation_energy_j_per_mol.is_finite()
-            || *activation_energy_j_per_mol < 0.0
+            || activation_energy_j_per_mol < 0.0
+            || !temperature_exponent.is_finite()
         {
             return Err(KineticsError::InvalidModel(
-                "Arrhenius parameters must have positive A and non-negative finite Ea".to_owned(),
+                "rate-law parameters require positive A, non-negative finite Ea and finite temperature exponent".to_owned(),
             ));
         }
+        if !temperature_k.is_finite() || temperature_k <= 0.0 {
+            return Err(KineticsError::InvalidInput(format!(
+                "temperature must be finite and positive, got {temperature_k} K"
+            )));
+        }
         let exponent = -activation_energy_j_per_mol / (GAS_CONSTANT_J_PER_MOL_K * temperature_k);
-        let value = pre_exponential_si * exponent.exp();
+        let value = pre_exponential_si * temperature_k.powf(temperature_exponent) * exponent.exp();
         if value.is_finite() && value > 0.0 {
             Ok(value)
         } else {
             Err(KineticsError::Numerical(
-                "Arrhenius rate constant evaluation was non-finite or non-positive".to_owned(),
+                "rate-constant evaluation was non-finite or non-positive".to_owned(),
             ))
         }
     }
@@ -403,7 +447,7 @@ fn validate_model(model: &KineticsModel) -> Result<(), KineticsError> {
                         || !((order - 1.0).abs() <= 1.0e-9 || (order - 2.0).abs() <= 1.0e-9)
                     {
                         return Err(KineticsError::InvalidModel(format!(
-                            "rate law for `{}` has unsupported order {order}; M5 supports integer orders 1 or 2",
+                            "rate law for `{}` has unsupported order {order}; mass-action supports integer orders 1 or 2",
                             reaction.id
                         )));
                     }
@@ -428,6 +472,66 @@ fn validate_model(model: &KineticsModel) -> Result<(), KineticsError> {
                 if !activation_energy_j_per_mol.is_finite() || *activation_energy_j_per_mol < 0.0 {
                     return Err(KineticsError::InvalidModel(format!(
                         "rate law for `{}` requires non-negative finite activation energy",
+                        reaction.id
+                    )));
+                }
+                let (min_k, max_k) = *temperature_range;
+                if !min_k.is_finite() || !max_k.is_finite() || min_k <= 0.0 || max_k < min_k {
+                    return Err(KineticsError::InvalidModel(format!(
+                        "rate law for `{}` has an invalid temperature range [{min_k}, {max_k}] K",
+                        reaction.id
+                    )));
+                }
+            }
+            KineticRateLaw::GeneralMassAction {
+                orders,
+                pre_exponential_si,
+                activation_energy_j_per_mol,
+                temperature_exponent,
+                temperature_range,
+            } => {
+                if orders.is_empty() {
+                    return Err(KineticsError::InvalidModel(format!(
+                        "kinetic reaction `{}` has an empty general mass-action rate law",
+                        reaction.id
+                    )));
+                }
+                let mut seen = BTreeSet::new();
+                for &(index, order) in orders {
+                    if index >= model.species.len() {
+                        return Err(KineticsError::InvalidModel(format!(
+                            "rate law for `{}` references species index {index} out of range",
+                            reaction.id
+                        )));
+                    }
+                    if !seen.insert(index) {
+                        return Err(KineticsError::InvalidModel(format!(
+                            "rate law for `{}` repeats species index {index}",
+                            reaction.id
+                        )));
+                    }
+                    if !order.is_finite() || order <= 0.0 {
+                        return Err(KineticsError::InvalidModel(format!(
+                            "general mass-action rate law for `{}` requires finite positive orders, got {order}",
+                            reaction.id
+                        )));
+                    }
+                }
+                if !pre_exponential_si.is_finite() || *pre_exponential_si <= 0.0 {
+                    return Err(KineticsError::InvalidModel(format!(
+                        "rate law for `{}` requires positive finite pre-exponential factor",
+                        reaction.id
+                    )));
+                }
+                if !activation_energy_j_per_mol.is_finite() || *activation_energy_j_per_mol < 0.0 {
+                    return Err(KineticsError::InvalidModel(format!(
+                        "rate law for `{}` requires non-negative finite activation energy",
+                        reaction.id
+                    )));
+                }
+                if !temperature_exponent.is_finite() {
+                    return Err(KineticsError::InvalidModel(format!(
+                        "rate law for `{}` requires a finite temperature exponent",
                         reaction.id
                     )));
                 }
@@ -467,7 +571,8 @@ fn evaluate_rates(
     for (reaction_index, reaction) in model.reactions.iter().enumerate() {
         let k = rate_constants[reaction_index];
         match &reaction.rate_law {
-            KineticRateLaw::MassAction { orders, .. } => {
+            KineticRateLaw::MassAction { orders, .. }
+            | KineticRateLaw::GeneralMassAction { orders, .. } => {
                 let mut product = 1.0_f64;
                 for &(index, order) in orders {
                     let value = amounts[index];

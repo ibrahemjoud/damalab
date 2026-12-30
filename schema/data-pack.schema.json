@@ -69,7 +69,7 @@
       }
     },
     "schema_version": {
-      "description": "Schema version; must equal [`SUPPORTED_SCHEMA_VERSION`].",
+      "description": "Schema version; current is [`SUPPORTED_SCHEMA_VERSION`]; legacy v11 is\naccepted and upgraded in memory.",
       "type": "integer",
       "format": "uint32",
       "minimum": 0
@@ -1855,6 +1855,102 @@
         "accuracy"
       ]
     },
+    "ReactionConditionsRecord": {
+      "description": "Optional temperature/pressure conditions for a reaction (schema v12).",
+      "type": "object",
+      "properties": {
+        "pressure_max_pa": {
+          "description": "Upper inclusive pressure bound in pascal.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "pressure_min_pa": {
+          "description": "Lower inclusive pressure bound in pascal.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "temperature_max_k": {
+          "description": "Upper inclusive temperature bound in kelvin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "temperature_min_k": {
+          "description": "Lower inclusive temperature bound in kelvin.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReactionMetadataRecord": {
+      "description": "Optional reaction metadata (schema v12).\n\nThese fields are descriptive/provenance metadata. They are never inferred\nfrom stoichiometry and do not change solver equations by themselves.",
+      "type": "object",
+      "properties": {
+        "catalysts": {
+          "description": "Species identifiers acting as catalysts (metadata only).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "conditions": {
+          "description": "Optional declared reaction conditions.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionConditionsRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mechanism_id": {
+          "description": "Optional mechanism identifier.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pressure_dependence_ref": {
+          "description": "Optional pressure-dependence model reference.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reversibility": {
+          "description": "Explicit reversibility classification.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionReversibilityRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "ReactionRecord": {
       "description": "Balanced reaction record with optional sourced properties.",
       "type": "object",
@@ -1869,6 +1965,17 @@
           "items": {
             "$ref": "#/$defs/StoichiometricTerm"
           }
+        },
+        "metadata": {
+          "description": "Optional reaction metadata (schema v12).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReactionMetadataRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "name": {
           "description": "Optional human-readable reaction name.",
@@ -1912,6 +2019,26 @@
         "lhs",
         "rhs",
         "source"
+      ]
+    },
+    "ReactionReversibilityRecord": {
+      "description": "Reaction reversibility class in optional reaction metadata (schema v12).",
+      "oneOf": [
+        {
+          "description": "Source does not classify reversibility.",
+          "type": "string",
+          "const": "unspecified"
+        },
+        {
+          "description": "Explicitly reversible reaction.",
+          "type": "string",
+          "const": "reversible"
+        },
+        {
+          "description": "Explicitly irreversible in the forward direction.",
+          "type": "string",
+          "const": "irreversible_forward"
+        }
       ]
     },
     "RedoxCoupleStatus": {
@@ -2882,6 +3009,17 @@
             "$ref": "#/$defs/Quantity"
           },
           "default": {}
+        },
+        "structure": {
+          "description": "Optional molecular structure reference (schema v12).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeciesStructureRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -2891,6 +3029,39 @@
         "formula",
         "charge",
         "phase"
+      ]
+    },
+    "SpeciesStructureRecord": {
+      "description": "Optional molecular structure reference on a species record (schema v12).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "Structure representation kind.",
+          "$ref": "#/$defs/StructureKindRecord"
+        },
+        "note": {
+          "description": "Optional note.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "Optional declared source identifier for the structure reference.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "Non-empty structure string or reference.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "value"
       ]
     },
     "StoichiometricTerm": {
@@ -2911,6 +3082,31 @@
       "required": [
         "species",
         "coefficient"
+      ]
+    },
+    "StructureKindRecord": {
+      "description": "Kind of molecular structure reference stored on a species (schema v12).",
+      "oneOf": [
+        {
+          "description": "SMILES string.",
+          "type": "string",
+          "const": "smiles"
+        },
+        {
+          "description": "InChI string.",
+          "type": "string",
+          "const": "inchi"
+        },
+        {
+          "description": "XYZ geometry reference.",
+          "type": "string",
+          "const": "xyz_reference"
+        },
+        {
+          "description": "External molecular-identifier reference.",
+          "type": "string",
+          "const": "external_reference"
+        }
       ]
     },
     "TemperatureRange": {

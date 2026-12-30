@@ -3,6 +3,7 @@
 pub mod decay_scenario;
 pub mod equilibrium_scenario;
 pub mod kinetics_scenario;
+pub mod network;
 
 use std::fmt;
 use std::path::{Component, Path};
@@ -28,6 +29,7 @@ pub use kinetics_scenario::{
     format_kinetics_report, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
     run_kinetics_scenario,
 };
+pub use network::{format_network_report, network_report_json};
 
 /// Supported raw dataset conversion kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

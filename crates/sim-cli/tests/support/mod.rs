@@ -42,6 +42,7 @@ fn species(id: &str, formula: &str) -> SpeciesRecord {
         phase: Phase::Aqueous,
         properties: BTreeMap::new(),
         note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        structure: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn reaction(
         source: "synthetic-kinetics-fixture".to_owned(),
         properties: BTreeMap::new(),
         note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        metadata: None,
     }
 }
 

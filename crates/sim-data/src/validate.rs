@@ -9,10 +9,10 @@ use crate::import::{FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportRecord, Modifi
 use crate::models::{NasaTransportProperty, SourceModelRecord, phreeqc_option_problem};
 use crate::schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, ElementRecord, EquilibriumModel,
-    EquilibriumValue, KineticRateLawRecord, KineticValue, Origin, PropertyKind, Quantity,
-    REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord, RedoxCoupleStatus,
-    SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm, TemperatureRange,
-    Uncertainty,
+    EquilibriumValue, KineticRateLawRecord, KineticValue, LEGACY_SUPPORTED_SCHEMA_VERSIONS, Origin,
+    PropertyKind, Quantity, REFERENCE_PRESSURE_PA, REFERENCE_TEMPERATURE_K, ReactionRecord,
+    RedoxCoupleStatus, SUPPORTED_SCHEMA_VERSION, Source, SpeciesRecord, StoichiometricTerm,
+    TemperatureRange, Uncertainty,
 };
 use crate::units::{Dimension, Unit};
 
@@ -281,11 +281,13 @@ struct SpeciesInfo {
 
 impl Validator {
     fn validate(&mut self, pack: &DataPack) {
-        if pack.schema_version != SUPPORTED_SCHEMA_VERSION {
+        if pack.schema_version != SUPPORTED_SCHEMA_VERSION
+            && !LEGACY_SUPPORTED_SCHEMA_VERSIONS.contains(&pack.schema_version)
+        {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {}; schema v1/v2/v3/v4/v5/v6/v7/v8/v9 packs are not accepted",
+                    "unsupported schema version {}; expected {} (legacy schema v11 is accepted and upgraded in memory); schema v1-v10 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -2712,6 +2714,26 @@ impl Validator {
                 }
                 self.validate_quantity(property_path, Some(*kind), quantity, sources);
             }
+            if let Some(structure) = &record.structure {
+                let structure_path = format!("{path}.structure");
+                if structure.value.trim().is_empty() {
+                    self.report.push(
+                        format!("{structure_path}.value"),
+                        "structure value must not be empty",
+                    );
+                }
+                if let Some(source) = &structure.source {
+                    self.check_source(format!("{structure_path}.source"), source, sources);
+                }
+                if let Some(note) = &structure.note
+                    && note.trim().is_empty()
+                {
+                    self.report.push(
+                        format!("{structure_path}.note"),
+                        "note must not be empty when present",
+                    );
+                }
+            }
             if let Some(note) = &record.note
                 && note.trim().is_empty()
             {
@@ -2809,6 +2831,88 @@ impl Validator {
                     );
                 }
                 self.validate_quantity(property_path, Some(*kind), quantity, sources);
+            }
+            if let Some(metadata) = &reaction.metadata {
+                let metadata_path = format!("{path}.metadata");
+                if let Some(mechanism_id) = &metadata.mechanism_id {
+                    require_non_empty(
+                        &mut self.report,
+                        format!("{metadata_path}.mechanism_id"),
+                        mechanism_id,
+                    );
+                }
+                let mut seen_catalysts = BTreeSet::new();
+                for (catalyst_index, catalyst) in metadata.catalysts.iter().enumerate() {
+                    let catalyst_path = format!("{metadata_path}.catalysts[{catalyst_index}]");
+                    require_non_empty(&mut self.report, catalyst_path.clone(), catalyst);
+                    if catalyst.trim().is_empty() {
+                        continue;
+                    }
+                    if !species.contains_key(catalyst) {
+                        self.report.push(
+                            catalyst_path.clone(),
+                            format!("unknown catalyst species `{catalyst}`"),
+                        );
+                    }
+                    if !seen_catalysts.insert(catalyst.as_str()) {
+                        self.report.push(
+                            catalyst_path,
+                            format!("duplicate catalyst species `{catalyst}`"),
+                        );
+                    }
+                }
+                if let Some(conditions) = &metadata.conditions {
+                    let conditions_path = format!("{metadata_path}.conditions");
+                    for (field, min, max, positive) in [
+                        (
+                            "temperature",
+                            conditions.temperature_min_k,
+                            conditions.temperature_max_k,
+                            true,
+                        ),
+                        (
+                            "pressure",
+                            conditions.pressure_min_pa,
+                            conditions.pressure_max_pa,
+                            true,
+                        ),
+                    ] {
+                        match (min, max) {
+                            (None, None) => {}
+                            (Some(min), Some(max)) => {
+                                if !min.is_finite()
+                                    || !max.is_finite()
+                                    || max < min
+                                    || (positive && min <= 0.0)
+                                {
+                                    self.report.push(
+                                        format!("{conditions_path}.{field}"),
+                                        format!("invalid {field} bounds: min={min}, max={max}"),
+                                    );
+                                }
+                            }
+                            _ => self.report.push(
+                                format!("{conditions_path}.{field}"),
+                                format!("{field} min and max bounds must be provided together"),
+                            ),
+                        }
+                    }
+                }
+                if let Some(reference) = &metadata.pressure_dependence_ref {
+                    require_non_empty(
+                        &mut self.report,
+                        format!("{metadata_path}.pressure_dependence_ref"),
+                        reference,
+                    );
+                }
+                if let Some(note) = &metadata.note
+                    && note.trim().is_empty()
+                {
+                    self.report.push(
+                        format!("{metadata_path}.note"),
+                        "note must not be empty when present",
+                    );
+                }
             }
             if let Some(note) = &reaction.note
                 && note.trim().is_empty()
@@ -3443,6 +3547,7 @@ mod tests {
             phase: Phase::Aqueous,
             properties: BTreeMap::new(),
             note: None,
+            structure: None,
         }
     }
 
@@ -3464,7 +3569,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 11"));
+        assert!(has_issue(&report, "schema_version", "expected 12"));
     }
 
     #[test]
@@ -3577,6 +3682,7 @@ accuracy = "unknown"
             source: "test-source".to_owned(),
             properties: BTreeMap::new(),
             note: None,
+            metadata: None,
         });
         let report = validate_pack(&pack);
         assert!(!report.is_ok());
@@ -3610,6 +3716,7 @@ accuracy = "unknown"
             source: "test-source".to_owned(),
             properties: BTreeMap::new(),
             note: None,
+            metadata: None,
         });
         let report = validate_pack(&pack);
         assert!(report.is_ok(), "{report}");
@@ -3796,6 +3903,7 @@ accuracy = "unknown"
             source: "test-source".to_owned(),
             properties: BTreeMap::new(),
             note: None,
+            metadata: None,
         });
         let report = validate_pack(&pack);
         assert!(has_issue(&report, "species[1].id", "duplicate species id"));
@@ -4123,6 +4231,7 @@ accuracy = "unknown"
                 quantity(18.0, Unit::GramPerMole),
             )]),
             note: None,
+            metadata: None,
         });
         let report = validate_pack(&pack);
         assert!(has_issue(
@@ -4156,6 +4265,7 @@ accuracy = "unknown"
             source: "test-source".to_owned(),
             properties: BTreeMap::new(),
             note: None,
+            metadata: None,
         });
         pack.species.push(species("h2", "H2", 0));
         pack.reactions.push(ReactionRecord {
@@ -4178,6 +4288,7 @@ accuracy = "unknown"
             source: "test-source".to_owned(),
             properties: BTreeMap::new(),
             note: None,
+            metadata: None,
         });
         let report = validate_pack(&pack);
         assert!(has_issue(&report, "reactions[0]", "not finite"));

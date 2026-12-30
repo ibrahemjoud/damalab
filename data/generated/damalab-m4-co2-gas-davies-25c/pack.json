@@ -1,5 +1,5 @@
 {
-  "schema_version": 11,
+  "schema_version": 12,
   "pack": {
     "id": "damalab-m4-co2-gas-davies-25c",
     "name": "DamaLab M4 CO2 gas/aqueous model (25 C)",

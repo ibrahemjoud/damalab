@@ -20,8 +20,11 @@ use serde::{Deserialize, Serialize};
 use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
-/// Schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 11;
+/// Current data-pack schema version understood by this crate.
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 12;
+
+/// Older data-pack schema versions still accepted and upgraded in memory.
+pub const LEGACY_SUPPORTED_SCHEMA_VERSIONS: &[u32] = &[11];
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -33,7 +36,8 @@ pub const REFERENCE_PRESSURE_PA: f64 = sim_core::units::STANDARD_PRESSURE_PA;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DataPack {
-    /// Schema version; must equal [`SUPPORTED_SCHEMA_VERSION`].
+    /// Schema version; current is [`SUPPORTED_SCHEMA_VERSION`]; legacy v11 is
+    /// accepted and upgraded in memory.
     pub schema_version: u32,
     /// Pack identity, version, licence, origin, and reference state.
     pub pack: PackMetadata,
@@ -508,6 +512,36 @@ pub enum Phase {
     Solid,
 }
 
+/// Kind of molecular structure reference stored on a species (schema v12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StructureKindRecord {
+    /// SMILES string.
+    Smiles,
+    /// InChI string.
+    Inchi,
+    /// XYZ geometry reference.
+    XyzReference,
+    /// External molecular-identifier reference.
+    ExternalReference,
+}
+
+/// Optional molecular structure reference on a species record (schema v12).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SpeciesStructureRecord {
+    /// Structure representation kind.
+    pub kind: StructureKindRecord,
+    /// Non-empty structure string or reference.
+    pub value: String,
+    /// Optional declared source identifier for the structure reference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// Optional note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// Chemical species record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -525,6 +559,9 @@ pub struct SpeciesRecord {
     /// Sourced properties keyed by property kind.
     #[serde(default)]
     pub properties: BTreeMap<PropertyKind, Quantity>,
+    /// Optional molecular structure reference (schema v12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<SpeciesStructureRecord>,
     /// Optional note.
     #[serde(default)]
     pub note: Option<String>,
@@ -1233,6 +1270,63 @@ pub struct StoichiometricTerm {
     pub coefficient: f64,
 }
 
+/// Reaction reversibility class in optional reaction metadata (schema v12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReactionReversibilityRecord {
+    /// Source does not classify reversibility.
+    Unspecified,
+    /// Explicitly reversible reaction.
+    Reversible,
+    /// Explicitly irreversible in the forward direction.
+    IrreversibleForward,
+}
+
+/// Optional temperature/pressure conditions for a reaction (schema v12).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReactionConditionsRecord {
+    /// Lower inclusive temperature bound in kelvin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature_min_k: Option<f64>,
+    /// Upper inclusive temperature bound in kelvin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature_max_k: Option<f64>,
+    /// Lower inclusive pressure bound in pascal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressure_min_pa: Option<f64>,
+    /// Upper inclusive pressure bound in pascal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressure_max_pa: Option<f64>,
+}
+
+/// Optional reaction metadata (schema v12).
+///
+/// These fields are descriptive/provenance metadata. They are never inferred
+/// from stoichiometry and do not change solver equations by themselves.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReactionMetadataRecord {
+    /// Explicit reversibility classification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reversibility: Option<ReactionReversibilityRecord>,
+    /// Optional mechanism identifier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mechanism_id: Option<String>,
+    /// Species identifiers acting as catalysts (metadata only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub catalysts: Vec<String>,
+    /// Optional declared reaction conditions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conditions: Option<ReactionConditionsRecord>,
+    /// Optional pressure-dependence model reference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressure_dependence_ref: Option<String>,
+    /// Optional note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
 /// Balanced reaction record with optional sourced properties.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1251,6 +1345,9 @@ pub struct ReactionRecord {
     /// Sourced properties (for example `log10_equilibrium_constant`).
     #[serde(default)]
     pub properties: BTreeMap<PropertyKind, Quantity>,
+    /// Optional reaction metadata (schema v12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<ReactionMetadataRecord>,
     /// Optional note.
     #[serde(default)]
     pub note: Option<String>,

@@ -5,7 +5,7 @@
 use sim_data::{load_toml, validate_pack};
 
 const VALID_TOML: &str = r#"
-schema_version = 11
+schema_version = 12
 
 [pack]
 id = "synthetic-fixture"
@@ -92,7 +92,7 @@ accuracy = "unknown"
 #[test]
 fn valid_toml_loads_and_validates() {
     let pack = load_toml(VALID_TOML).unwrap();
-    assert_eq!(pack.schema_version, 11);
+    assert_eq!(pack.schema_version, 12);
     assert_eq!(pack.species.len(), 3);
     assert_eq!(pack.reactions.len(), 1);
     assert!(validate_pack(&pack).is_ok());
@@ -116,14 +116,22 @@ fn validation_failure_is_reported_by_loader() {
 
 #[test]
 fn schema_v1_is_rejected_with_migration_message() {
-    let legacy = VALID_TOML.replace("schema_version = 11", "schema_version = 1");
+    let legacy = VALID_TOML.replace("schema_version = 12", "schema_version = 1");
     let error = load_toml(&legacy).unwrap_err();
     let text = error.to_string();
-    assert!(text.contains("expected 11"), "{text}");
+    assert!(text.contains("expected 12"), "{text}");
     assert!(
-        text.contains("schema v1/v2/v3/v4/v5/v6/v7/v8/v9 packs are not accepted"),
+        text.contains("schema v1-v10 packs are not accepted"),
         "{text}"
     );
+}
+
+#[test]
+fn schema_v11_is_accepted_as_legacy() {
+    let legacy = VALID_TOML.replace("schema_version = 12", "schema_version = 11");
+    let pack = load_toml(&legacy).unwrap();
+    assert_eq!(pack.schema_version, 11);
+    assert!(validate_pack(&pack).is_ok());
 }
 
 #[test]

@@ -1,5 +1,5 @@
 {
-  "schema_version": 11,
+  "schema_version": 12,
   "pack": {
     "id": "damalab-m6-lab-aqueous-davies-25c",
     "name": "DamaLab M6 full virtual lab model (Davies, ideal gas, 25 C)",
