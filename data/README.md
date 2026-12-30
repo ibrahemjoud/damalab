@@ -1,6 +1,6 @@
 # DamaLab data areas
 
-Currently imported (owner-approved 2026-12-28, unmodified raw files):
+Currently imported (owner-approved 2026-12-28; additional owner-directed imports 2026-12-30, unmodified raw files):
 
 - `data/imported/usgs-phreeqc-3.8.6-17100/` — USGS PHREEQC `phreeqc.dat`,
   `wateq4f.dat`, `pitzer.dat`, `NOTICE`, and `import-record.toml`.
@@ -103,6 +103,27 @@ with transformation records):
   note used only for explicitly estimated structure-based predictions; the 41
   group parameters are mechanically embedded in
   `crates/sim-data/src/joback_data.rs` with attribution.
+- `data/imported/cod-crystal-structures-2026-12-30/` — three unmodified COD
+  CIFs (calcite `9007689`, chlorargyrite `9008597`, fluorite `9009005`),
+  CC0-1.0 legal text, COD attribution/citation source note and owner-approved
+  import record. Generated catalog:
+  `data/generated/cod-crystal-structures-2026-12-30/catalog.json` (structure
+  references matched to solid phases; not thermodynamic data).
+- `data/imported/open-reaction-database-2026-12-30/` — one unmodified ORD
+  Parquet shard (90 reactions) from `ord-data` commit
+  `5274485bd65df23794517aef6a3f6e0ac982a8ce`, CC-BY-SA-4.0 `LICENSE`,
+  `CITATION.cff`, source note and owner-approved import record. Generated
+  lookup catalog: `data/generated/open-reaction-database-2026-12-30/catalog.json`
+  (literature-reported reaction records only; not solver-rate data).
+- `data/imported/nasa-jpl-evaluation-19-2020/` — unmodified JPL Publication
+  19-5 PDF (`CL20-2849.pdf`), dataset metadata, CC0 legal text, notice
+  preserving the PDF copyright statement, source note and owner-approved
+  import record. Generated catalog:
+  `data/generated/nasa-jpl-evaluation-19-2020/catalog.json` (13 clean Table 1B
+  HOx rows with raw printed values/page references).
+  `scripts/extract_jpl_hox.py` reproduces the catalog using `pdftotext`; the
+  ORD catalog is reproduced by `scripts/extract_ord_catalog.py` using optional
+  `ord_schema`. COD is reproduced by `damalab-cli curate cod`.
 
 - `data/generated/<pack-id>/` holds DamaLab-generated or calculated data,
   labelled with its method, accuracy, inputs, and transformation record. It is
@@ -120,8 +141,10 @@ with transformation records):
   `damalab-cli curate m4-fe-o2-redox`.
 
 Schema v8 adds an optional kinetics block; M5 kinetics verification uses
-synthetic fixtures in tests only. No kinetic dataset has been imported and no
-PHREEQC `RATES` Basic script was converted into kinetic parameters.
+synthetic fixtures in tests only. A gas-phase NASA/JPL atmospheric reference
+catalog (Table 1B HOx only) is imported for evaluation/reference and is not
+auto-inserted into aqueous kinetics; no PHREEQC `RATES` Basic script was
+converted into kinetic parameters.
 
 Schema v12 adds optional species structure references and optional reaction
 metadata (reversibility, mechanism, catalysts, declared conditions and

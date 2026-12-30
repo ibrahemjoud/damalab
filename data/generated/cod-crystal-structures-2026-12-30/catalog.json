@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "dataset_id": "cod-crystal-structures-2026-12-30",
+  "licence": "CC0-1.0",
+  "source": "Crystallography Open Database (COD) entries extracted from unmodified CIF files; Users of the data should acknowledge the Crystallography Open Database (COD). CIF authors and journal citations are preserved in each CIF. Grazulis et al. (2009), Journal of Applied Crystallography 42, 726-729, doi:10.1107/S0021889809016690.",
+  "entries": [
+    {
+      "cod_id": "9007689",
+      "source_file": "9007689.cif",
+      "source_sha256": "fc065badfb43203c8f126f0871578736f2020027a3a6f71d5ea936bf32c97285",
+      "chemical_formula_sum": "C Ca O3",
+      "composition": {
+        "C": 1,
+        "Ca": 1,
+        "O": 3
+      },
+      "chemical_formula_structural": null,
+      "mineral_name": "Calcite",
+      "chemical_name": null,
+      "space_group": "R -3 c :H",
+      "space_group_it_number": 167,
+      "cell": {
+        "a": {
+          "raw": "4.988",
+          "central": 4.988
+        },
+        "b": {
+          "raw": "4.988",
+          "central": 4.988
+        },
+        "c": {
+          "raw": "17.068",
+          "central": 17.068
+        },
+        "alpha": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "beta": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "gamma": {
+          "raw": "120",
+          "central": 120.0
+        },
+        "volume": {
+          "raw": "367.761",
+          "central": 367.761
+        }
+      },
+      "authors": [
+        "Maslen, E. N.",
+        "Streltsov, V. A.",
+        "Streltsova, N. R.",
+        "Ishizawa, N."
+      ],
+      "title": "Electron density and optical anisotropy in rhombohedral carbonates.\n III. Synchrotron X-ray studies of CaCO3, MgCO3 and MnCO3",
+      "journal": "Acta Crystallographica, Section B",
+      "year": 1995,
+      "doi": "10.1107/S0108768195006434",
+      "cod_date": "2024-05-02 13:48:35 +0300 (Thu, 02 May 2024)",
+      "cod_revision": "291455",
+      "note": "Crystal-structure reference parsed from the unmodified COD CIF; coordinates/symmetry operations remain in the raw CIF and are not converted into thermodynamic properties."
+    },
+    {
+      "cod_id": "9008597",
+      "source_file": "9008597.cif",
+      "source_sha256": "248b355757bd66fb898bfc3a4d05a79b1c07dc54c9425af75c67fea592171b80",
+      "chemical_formula_sum": "Ag Cl",
+      "composition": {
+        "Ag": 1,
+        "Cl": 1
+      },
+      "chemical_formula_structural": null,
+      "mineral_name": "Chlorargyrite",
+      "chemical_name": "Chlorargyrite",
+      "space_group": "F m -3 m",
+      "space_group_it_number": 225,
+      "cell": {
+        "a": {
+          "raw": "5.47",
+          "central": 5.47
+        },
+        "b": {
+          "raw": "5.47",
+          "central": 5.47
+        },
+        "c": {
+          "raw": "5.47",
+          "central": 5.47
+        },
+        "alpha": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "beta": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "gamma": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "volume": {
+          "raw": "163.667",
+          "central": 163.667
+        }
+      },
+      "authors": [
+        "Wyckoff, R. W. G."
+      ],
+      "title": "Second edition. Interscience Publishers, New York, New York\n rocksalt structure",
+      "journal": "Crystal Structures",
+      "year": 1963,
+      "doi": null,
+      "cod_date": "2025-11-01 14:29:51 +0200 (Sat, 01 Nov 2025)",
+      "cod_revision": "303136",
+      "note": "Crystal-structure reference parsed from the unmodified COD CIF; coordinates/symmetry operations remain in the raw CIF and are not converted into thermodynamic properties."
+    },
+    {
+      "cod_id": "9009005",
+      "source_file": "9009005.cif",
+      "source_sha256": "00abeb9ba24985abbcc81c5c048a9ba2ea6d19875d8f2f437027eee78a5b2bf6",
+      "chemical_formula_sum": "Ca F2",
+      "composition": {
+        "Ca": 1,
+        "F": 2
+      },
+      "chemical_formula_structural": null,
+      "mineral_name": "Fluorite",
+      "chemical_name": null,
+      "space_group": "F m -3 m",
+      "space_group_it_number": 225,
+      "cell": {
+        "a": {
+          "raw": "5.46295",
+          "central": 5.46295
+        },
+        "b": {
+          "raw": "5.46295",
+          "central": 5.46295
+        },
+        "c": {
+          "raw": "5.46295",
+          "central": 5.46295
+        },
+        "alpha": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "beta": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "gamma": {
+          "raw": "90",
+          "central": 90.0
+        },
+        "volume": {
+          "raw": "163.035",
+          "central": 163.035
+        }
+      },
+      "authors": [
+        "Wyckoff, R. W. G."
+      ],
+      "title": "Second edition. Interscience Publishers, New York, New York\n Fluorite structure",
+      "journal": "Crystal Structures",
+      "year": 1963,
+      "doi": null,
+      "cod_date": "2024-05-06 10:39:41 +0300 (Mon, 06 May 2024)",
+      "cod_revision": "291735",
+      "note": "Crystal-structure reference parsed from the unmodified COD CIF; coordinates/symmetry operations remain in the raw CIF and are not converted into thermodynamic properties."
+    }
+  ]
+}

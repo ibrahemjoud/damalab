@@ -42,7 +42,11 @@ Lab network diagnostics). The owner-approved USGS PHREEQC
 (extraction_date 2023-10-18), and CHNOSZ v2.3.0 OBIGT `organic_aq.csv` are
 stored unmodified under `data/imported/` with completed, owner-approved import
 records, and converted or curated into validated generated packs under
-`data/generated/`.
+`data/generated/`. On 2026-12-30 the owner additionally directed importing and
+using COD crystal structures (3 selected CIFs), one 90-reaction Open Reaction
+Database shard, and NASA/JPL Chemical Kinetics Evaluation 19 (JPL Publication
+19-5, 13 Table 1B HOx rows extracted; full PDF archived); see
+[`docs/reference-datasets.md`](docs/reference-datasets.md).
 
 All four specification table checks now pass: M2 decay after one half-life,
 pure water pH 7.00 ± 0.02, 0.001 mol/kg HCl pH ≈ 3.02 ± 0.05, and 0.1 mol/kg
@@ -97,6 +101,10 @@ cargo run -p sim-cli -- validate path/to/pack.json
 cargo run -p sim-cli -- network data/generated/damalab-m3-aqueous-davies-25c/pack.json
 cargo run -p sim-cli -- network data/generated/damalab-m3-aqueous-davies-25c/pack.json --json
 cargo run -p sim-cli -- balance --species 'H2=H2:0' --species 'O2=O2:0' --species 'H2O=H2O:0' --reactants H2,O2 --products H2O
+cargo run -p sim-cli -- crystal data/generated/cod-crystal-structures-2026-12-30/catalog.json --pack data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json
+cargo run -p sim-cli -- jpl data/generated/nasa-jpl-evaluation-19-2020/catalog.json --reaction 'OH + O3' --temperature 298.15
+cargo run -p sim-cli -- ord data/generated/open-reaction-database-2026-12-30/catalog.json --query 'C1CCNCC1'
+cargo run -p sim-cli -- curate cod data/imported/cod-crystal-structures-2026-12-30/import-record.toml data/imported/cod-crystal-structures-2026-12-30 data/generated/cod-crystal-structures-2026-12-30/catalog.json
 cargo run -p sim-cli -- verify-import path/to/import-record.toml --root data/imported/dataset-id
 cargo run -p sim-cli -- convert phreeqc data/imported/usgs-phreeqc-3.8.6-17100/import-record.toml data/imported/usgs-phreeqc-3.8.6-17100 phreeqc.dat data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json
 cargo run -p sim-cli -- convert nasa-thermo data/imported/nasa-cea-v3.3.4/import-record.toml data/imported/nasa-cea-v3.3.4 thermo.inp data/generated/nasa-cea-v3.3.4-thermo-inp/pack.json
@@ -577,6 +585,13 @@ local Android debug keystore; no release keystore is committed.
     combined-pack reproducibility, and headless egui rendering of Bench plus
     all menu views.
     See [`docs/m6-bench-review.md`](docs/m6-bench-review.md).
+- **Imported reference datasets (owner-directed 2026-12-30):** COD crystal
+  structure catalog (three solids matched to M6 phases), ORD 90-reaction lookup
+  catalog, and NASA/JPL Evaluation 19 Table 1B HOx kinetics reference catalog.
+  See [`docs/reference-datasets.md`](docs/reference-datasets.md). They are
+  available as explicit reference/CLI/UI catalogs and are not silently
+  injected into solver parameters; JPL's repository CC0 metadata and PDF
+  copyright notice conflict is recorded.
 - **Universal reaction foundation (schema v13):** see
   [`docs/reaction-foundation.md`](docs/reaction-foundation.md) for unified
   species/reaction/network types, exact balancing, conservation checks, schema

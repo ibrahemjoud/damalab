@@ -14,15 +14,20 @@ species (`organic_aq.csv`, `LICENSE`, `DESCRIPTION`), and the owner-directed
 MIT-licensed CalebBell/thermo Joback parameter table (`joback.py`,
 `LICENSE.txt`, `SOURCE.md`, used only for explicitly estimated structure-based
 predictions) under `data/imported/`, each with a completed, owner-approved
-`import-record.toml`. DamaLab-generated source-model/curated packs and
-per-source thermodynamic catalogs derived from those files are stored
-separately under `data/generated/` with transformation records. No other
-third-party scientific data is bundled. COD
-is deferred; other IAEA datasets remain on hold pending dataset-specific
-review; not-approved sources are not present. Any additional dataset requires
-a completed dataset check approved by the owner before import. Research-only
-alternatives reviewed on 2026-12-30 (no import approval and no new data
-bundled) are recorded in `docs/licence-alternatives.md`.
+`import-record.toml`. On 2026-12-30 the owner additionally directed pulling
+and using three sources, now imported with their own owner-approved import
+records: COD selected crystal-structure CIFs (CC0-1.0), one ORD Parquet shard
+(CC-BY-SA-4.0), and NASA/JPL Evaluation 19 / JPL Publication 19-5 PDF (JPL
+Open Repository metadata declares CC0-1.0; the PDF copyright notice is
+preserved in NOTICE.txt). DamaLab-generated source-model/curated packs,
+reference catalogs and per-source thermodynamic catalogs derived from those
+files are stored separately under `data/generated/` with transformation
+records. No other third-party scientific data is bundled. Other IAEA datasets
+remain on hold pending dataset-specific review; not-approved sources are not
+present. Any additional dataset requires a completed dataset check approved
+by the owner before import. Licence-alternative research notes are recorded in
+`docs/licence-alternatives.md`, and implementation limits are in
+`docs/reference-datasets.md`.
 
 The audit is based on each source's own published terms; secondary summaries
 were not used as the basis for a decision.
@@ -52,6 +57,28 @@ were not used as the basis for a decision.
 - ENSDF / NNDC
 - NIST Chemistry WebBook
 - CODATA datasets without explicit redistribution permission
+
+### Owner-directed additional imports (2026-12-30)
+
+Owner instruction: "COD (crystal structures), Open Reaction Database,NASA/JPL
+atmospheric kinetics (JPL Publication 19-5) Pull it and use this data".
+
+- `cod-crystal-structures-2026-12-30` — three unmodified COD CIFs
+  (`9007689` calcite, `9009005` fluorite, `9008597` chlorargyrite) retrieved
+  2026-12-30; COD licence CC0-1.0 with required COD acknowledgement and
+  author/journal citations preserved in each CIF and `SOURCE.md`.
+- `open-reaction-database-2026-12-30` — one 90-reaction Parquet shard from
+  `open-reaction-database/ord-data` commit
+  `5274485bd65df23794517aef6a3f6e0ac982a8ce`; data licence CC-BY-SA-4.0;
+  generated lookup catalog retains the licence/attribution and is not used as
+  validated thermodynamic/kinetic solver parameters.
+- `nasa-jpl-evaluation-19-2020` — unmodified JPL Publication 19-5 PDF
+  (CL20-2849.pdf) from JPL Open Repository `hdl:2014/49199` version 2.1.
+  Repository metadata declares CC0 1.0; the PDF title page also carries
+  "Copyright 2019, California Institute of Technology ... All rights
+  reserved." Both notices are preserved in NOTICE.txt for owner review.
+  Only 13 clean Table 1B HOx rows were extracted; all retain raw printed
+  values and PDF page numbers.
 
 ### IAEA update (2026-12-28)
 
@@ -115,9 +142,11 @@ and reviewed:
 
 Dataset checks for `usgs-phreeqc-3.8.6-17100`, `nasa-cea-v3.3.4`,
 `iaea-livechart-ground-states-2023-10-18`, and `chnosz-v2.3.0-obigt-organic-aq`
-are complete and owner-approved (2026-12-28); see **Imported datasets** below.
-COD has not been checked or imported (deferred). Any future import requires a
-completed `ImportRecord` approved by the owner.
+are complete and owner-approved (2026-12-28). On 2026-12-30 the owner directed
+COD crystal structures, the Open Reaction Database, and NASA/JPL Evaluation 19
+(JPL Publication 19-5) to be pulled and used; their completed import records
+are under `data/imported/` and verified by `damalab-cli verify-import`. Any
+future import requires a completed `ImportRecord` approved by the owner.
 
 M1.5 implements the machine-readable form of this template as
 `sim_data::ImportRecord` (schema version 1, JSON Schema at
@@ -354,7 +383,7 @@ is `unknown` because the source files do not state per-record accuracy labels.
 
 | Source | Owner decision | Current status |
 | --- | --- | --- |
-| Crystallography Open Database (COD) | Approved in principle | Not checked or imported; dataset check deferred for v1 |
+| Crystallography Open Database (COD) | Approved in principle; owner-directed import 2026-12-30 | Imported selected CIFs as `cod-crystal-structures-2026-12-30` (CC0-1.0; acknowledgement and citations preserved) |
 | NASA CEA datasets | Approved in principle | Imported 2026-12-28 as `nasa-cea-v3.3.4` (Apache-2.0; `LICENSE.txt`/`NOTICE.txt` retained; hashes and references in import record) |
 | USGS PHREEQC: `phreeqc.dat`, `wateq4f.dat`, `pitzer.dat` | Approved in principle | Imported 2026-12-28 as `usgs-phreeqc-3.8.6-17100` (USGS User Rights Notice retained; hashes and references in import record) |
 | CHNOSZ v2.3.0 OBIGT (`organic_aq.csv`) | Owner approved 2026-12-28 | Imported as `chnosz-v2.3.0-obigt-organic-aq` under GPL-3.0-only with `LICENSE`/`DESCRIPTION` retained, Shock (1995) attribution, and hashes in the import record |
@@ -554,9 +583,12 @@ The rest of the PHREEQC `database/` collection is not approved:
   dedicated to the public domain and licensed under the CC0 License. Users
   of the data should acknowledge the COD." The site links to
   <https://creativecommons.org/publicdomain/zero/1.0/>.
-- Decision: **approved in principle** under CC0-1.0. Preserve COD and
-  author acknowledgement, record upstream versions and SHA-256 hashes, and
-  complete the dataset check before import.
+- Decision: **approved in principle** under CC0-1.0. On 2026-12-30 the owner
+  directed pulling and using COD; three selected CIFs (9007689, 9008597,
+  9009005) were imported with completed owner-approved record
+  `data/imported/cod-crystal-structures-2026-12-30/import-record.toml`.
+  COD acknowledgement and author/journal citations are preserved; exact hashes
+  are in the import record.
 
 ### 8. NIST Chemistry WebBook / NIST SRD — not approved
 
@@ -595,16 +627,18 @@ relabelled as GPL-licensed DamaLab-generated data.
    (legacy v11/v12 accepted).
    Unsupported records (pseudo-elements, unsupported hydrate formulas,
    exchange/surface/RATES, charged CEA gas species in the neutral gas slice)
-   are documented in catalog exclusion reports. Any additional dataset
-   (including COD, other IAEA endpoints, or other PHREEQC/NASA files) requires
-   a completed `ImportRecord` approved by the owner before import.
+   are documented in catalog exclusion reports. Additional datasets
+   (including other IAEA endpoints or other PHREEQC/NASA files) require a
+   completed `ImportRecord` approved by the owner before import.
 2. Confirm the final attribution text shown in the app's About/Data browser
-   screens for USGS PHREEQC, NASA CEA, IAEA LiveChart, and (if used) COD;
-   attribution wording in the current import records is provisional.
-3. Crystallography Open Database: approved in principle (CC0-1.0), but not
-   needed for v1 water-chemistry/decay acceptance tests; defer its dataset
-   check until crystallographic data is required, unless the owner directs
-   otherwise.
+   screens for USGS PHREEQC, NASA CEA, IAEA LiveChart, COD, ORD and NASA/JPL;
+   attribution wording in the current import records is preserved but final UI
+   display wording remains subject to owner review. The JPL PDF copyright
+   notice conflicts with the repository CC0 metadata and is explicitly flagged
+   for owner review.
+3. Crystallography Open Database: selected solid-phase CIFs imported
+   2026-12-30 under owner direction; used only as crystal-structure references
+   matched to existing solid phases, not as thermodynamic data.
 4. The IAEA LiveChart `ground_states` snapshot is imported and used by M2;
    it contains ground states only (no isomers/excited levels), and other IAEA
    endpoints (levels, gammas, decay_rads, beta spectra, fission yields) remain

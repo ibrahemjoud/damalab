@@ -4,9 +4,11 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use sim_cli::{
-    ConversionKind, convert_imported_file, format_decay_report, format_equilibrium_report,
-    format_iaea_decay_audit_report, format_kinetics_report, format_network_report,
-    network_report_json, pack_to_json, parse_equilibrium_scenario_json,
+    ConversionKind, cod_report_json, convert_imported_file, curate_cod_catalog, format_cod_report,
+    format_decay_report, format_equilibrium_report, format_iaea_decay_audit_report,
+    format_jpl_report, format_kinetics_report, format_network_report, format_ord_report,
+    jpl_report_json, load_cod_catalog, load_jpl_catalog, load_ord_catalog, network_report_json,
+    ord_report_json, pack_to_json, parse_equilibrium_scenario_json,
     parse_equilibrium_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
     parse_scenario_json, parse_scenario_toml, run_balance, run_decay_scenario,
     run_equilibrium_scenario, run_kinetics_scenario, verify_import_files,
@@ -21,6 +23,10 @@ Usage:
   damalab-cli validate <data-pack.toml|data-pack.json>
   damalab-cli network <data-pack.toml|data-pack.json> [--json]
   damalab-cli balance --species ID=FORMULA:CHARGE [--species ...] --reactants ID,... --products ID,...
+  damalab-cli crystal <cod-catalog.json> [--pack <pack.json>] [--json]
+  damalab-cli jpl <jpl-catalog.json> [--reaction <text>] [--temperature <K>] [--json]
+  damalab-cli ord <ord-catalog.json> [--query <text>] [--json]
+  damalab-cli curate cod <import-record.toml> <root-dir> <output.json>
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
@@ -116,6 +122,12 @@ fn main() -> ExitCode {
         ["network", path] => inspect_network_file(path, false),
         ["network", path, "--json"] => inspect_network_file(path, true),
         ["balance", rest @ ..] => balance_command(rest),
+        ["crystal", catalog_path, rest @ ..] => crystal_command(catalog_path, rest),
+        ["jpl", catalog_path, rest @ ..] => jpl_command(catalog_path, rest),
+        ["ord", catalog_path, rest @ ..] => ord_command(catalog_path, rest),
+        ["curate", "cod", record_path, root, output_path] => {
+            curate_cod_command(record_path, root, output_path)
+        }
         ["verify-import", path, "--root", root] => verify_import_file(path, root),
         ["convert", kind, record_path, root, file_name, output] => {
             convert_file(kind, record_path, root, file_name, output)
@@ -826,6 +838,175 @@ fn balance_command(args: &[&str]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn curate_cod_command(record_path: &str, root: &str, output_path: &str) -> ExitCode {
+    match curate_cod_catalog(record_path, root, output_path) {
+        Ok(count) => {
+            println!("curated {count} COD crystal entries -> {output_path}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn crystal_command(catalog_path: &str, args: &[&str]) -> ExitCode {
+    let catalog = match load_cod_catalog(catalog_path) {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut pack_path: Option<&str> = None;
+    let mut json = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index] {
+            "--pack" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--pack requires a path");
+                    return ExitCode::from(2);
+                };
+                pack_path = Some(value);
+            }
+            "--json" => json = true,
+            other => {
+                eprintln!("unknown crystal option `{other}`");
+                return ExitCode::from(2);
+            }
+        }
+        index += 1;
+    }
+    if json {
+        match serde_json::to_string_pretty(&cod_report_json(&catalog, pack_path)) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("cannot serialize crystal report: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        print!("{}", format_cod_report(&catalog, pack_path));
+    }
+    ExitCode::SUCCESS
+}
+
+fn jpl_command(catalog_path: &str, args: &[&str]) -> ExitCode {
+    let catalog = match load_jpl_catalog(catalog_path) {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut reaction: Option<&str> = None;
+    let mut temperature: Option<f64> = None;
+    let mut json = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index] {
+            "--reaction" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--reaction requires text");
+                    return ExitCode::from(2);
+                };
+                reaction = Some(value);
+            }
+            "--temperature" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--temperature requires a value in K");
+                    return ExitCode::from(2);
+                };
+                match value.parse::<f64>() {
+                    Ok(parsed) if parsed.is_finite() && parsed > 0.0 => temperature = Some(parsed),
+                    _ => {
+                        eprintln!("invalid temperature `{value}`");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            "--json" => json = true,
+            other => {
+                eprintln!("unknown jpl option `{other}`");
+                return ExitCode::from(2);
+            }
+        }
+        index += 1;
+    }
+    if json {
+        match jpl_report_json(&catalog, reaction, temperature) {
+            Ok(value) => match serde_json::to_string_pretty(&value) {
+                Ok(text) => println!("{text}"),
+                Err(error) => {
+                    eprintln!("cannot serialize JPL report: {error}");
+                    return ExitCode::FAILURE;
+                }
+            },
+            Err(error) => {
+                eprintln!("{error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        match format_jpl_report(&catalog, reaction, temperature) {
+            Ok(text) => print!("{text}"),
+            Err(error) => {
+                eprintln!("{error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn ord_command(catalog_path: &str, args: &[&str]) -> ExitCode {
+    let catalog = match load_ord_catalog(catalog_path) {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut query: Option<&str> = None;
+    let mut json = false;
+    let mut index = 0usize;
+    while index < args.len() {
+        match args[index] {
+            "--query" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--query requires text");
+                    return ExitCode::from(2);
+                };
+                query = Some(value);
+            }
+            "--json" => json = true,
+            other => {
+                eprintln!("unknown ord option `{other}`");
+                return ExitCode::from(2);
+            }
+        }
+        index += 1;
+    }
+    if json {
+        match serde_json::to_string_pretty(&ord_report_json(&catalog, query)) {
+            Ok(text) => println!("{text}"),
+            Err(error) => {
+                eprintln!("cannot serialize ORD report: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        print!("{}", format_ord_report(&catalog, query));
+    }
+    ExitCode::SUCCESS
 }
 
 fn inspect_network_file(path: &str, json: bool) -> ExitCode {

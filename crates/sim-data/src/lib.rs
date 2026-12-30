@@ -7,6 +7,7 @@
 
 pub mod catalog;
 pub mod chnosz;
+pub mod cod;
 pub mod coverage;
 pub mod digest;
 pub mod equilibrium;
@@ -15,12 +16,14 @@ pub mod gas;
 pub mod iaea;
 pub mod import;
 pub mod joback_data;
+pub mod jpl;
 pub mod kinetics;
 pub mod lab;
 pub mod model_builder;
 pub mod models;
 pub mod molecule;
 pub mod nasa;
+pub mod ord;
 pub mod phreeqc;
 pub mod reaction_network;
 pub mod schema;
@@ -33,6 +36,10 @@ pub use catalog::{
     build_chnosz_catalog, build_nasa_catalog, build_phreeqc_catalog, parse_species_token,
 };
 pub use chnosz::{ChnoszAqueousSpecies, parse_chnosz_organic_aq};
+pub use cod::{
+    COD_CATALOG_SCHEMA_VERSION, CodCell, CodCrystalEntry, CodCrystalStructureCatalog, CodError,
+    CodValue, build_cod_catalog, parse_cod_cif,
+};
 pub use coverage::{
     COVERAGE_REPORT_SCHEMA_VERSION, CatalogCoverageSummary, CoverageReport, ElementCoverage,
     TierCoverage, generate_coverage_report,
@@ -56,6 +63,10 @@ pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
 };
+pub use jpl::{
+    AVOGADRO_MOL_INV, JPL_CATALOG_SCHEMA_VERSION, JplError, JplEvaluation, JplKineticCatalog,
+    JplNumber, JplReactionEntry, JplUnits,
+};
 pub use kinetics::{KineticsSourceSummary, PreparedKinetics, prepare_kinetics_pack};
 pub use lab::{curate_m6_lab_pack, prepare_m6_lab_pack};
 pub use model_builder::{BuiltModel, ModelBuildOptions, RedoxPolicy, build_model_from_catalog};
@@ -70,6 +81,10 @@ pub use molecule::{
     estimate_from_smiles, lookup_database, run_native_xtb,
 };
 pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
+pub use ord::{
+    ORD_CATALOG_SCHEMA_VERSION, OrdError, OrdInputComponent, OrdProduct, OrdReactionCatalog,
+    OrdReactionEntry, OrdValueUnit,
+};
 pub use phreeqc::parse_phreeqc;
 pub use reaction_network::{
     ReactionLink, ReactionOrigin, ResolvedReactionNetwork, ResolvedRedoxCouple,

@@ -1,0 +1,48 @@
+schema_version = 1
+dataset_id = "cod-crystal-structures-2026-12-30"
+maintainer = "Crystallography Open Database (COD) project"
+upstream_location = "https://www.crystallography.net/cod/"
+upstream_version = "COD live entries 9007689, 9009005, 9008597 retrieved 2026-12-30 (CIF header revision/date preserved per entry)"
+accessed = "2026-12-30"
+licence = "CC0-1.0"
+origin = "imported"
+attribution = "Users of the data should acknowledge the Crystallography Open Database (COD). CIF authors and journal citations are preserved in each CIF. Grazulis et al. (2009), Journal of Applied Crystallography 42, 726-729, doi:10.1107/S0021889809016690."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "Grazulis, S., Chateigner, D., Downs, R. T., Yokochi, A. T., Quiros, M., Lutterotti, L., Manakova, E., Butkus, J., Moeck, P., & Le Bail, A. (2009). Crystallography Open Database - an open-access collection of crystal structures. Journal of Applied Crystallography, 42, 726-729."
+doi = "10.1107/S0021889809016690"
+url = "https://www.crystallography.net/cod/"
+
+[[files]]
+path = "9007689.cif"
+sha256 = "fc065badfb43203c8f126f0871578736f2020027a3a6f71d5ea936bf32c97285"
+role = "data"
+
+[[files]]
+path = "9009005.cif"
+sha256 = "00abeb9ba24985abbcc81c5c048a9ba2ea6d19875d8f2f437027eee78a5b2bf6"
+role = "data"
+
+[[files]]
+path = "9008597.cif"
+sha256 = "248b355757bd66fb898bfc3a4d05a79b1c07dc54c9425af75c67fea592171b80"
+role = "data"
+
+[[files]]
+path = "LICENSE-CC0.txt"
+sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+role = "licence"
+
+[[files]]
+path = "SOURCE.md"
+sha256 = "8819141713b6a6f540f33ff30fc8dbb6e2560a72242f83785c03fde8027c8725"
+role = "reference"
+
+[check]
+completed_by = "DamaLab dataset check for owner-directed COD import"
+completed_date = "2026-12-30"
+owner_approved = true
+owner_approval_date = "2026-12-30"
+owner_approval_reference = "Owner message: 'COD (crystal structures), Open Reaction Database,NASA/JPL atmospheric kinetics (JPL Publication 19-5) Pull it and use this data' (2026-12-30)"
+notes = "Three unmodified COD CIFs selected for solid phases present in DamaLab curated packs; generated catalog uses parsed structure-reference metadata only. Raw CIF files retain their entry revision/date headers and citations."

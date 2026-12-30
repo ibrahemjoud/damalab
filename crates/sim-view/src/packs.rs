@@ -142,6 +142,18 @@ pub fn load_embedded_catalog(catalog: &EmbeddedCatalog) -> Result<sim_data::Ther
     serde_json::from_str(catalog.json).map_err(|error| format!("{error}"))
 }
 
+/// Embedded generated COD crystal-structure catalog.
+pub const COD_CATALOG_JSON: &str =
+    include_str!("../../../data/generated/cod-crystal-structures-2026-12-30/catalog.json");
+
+/// Embedded generated NASA/JPL Evaluation 19 HOx kinetics catalog.
+pub const JPL_CATALOG_JSON: &str =
+    include_str!("../../../data/generated/nasa-jpl-evaluation-19-2020/catalog.json");
+
+/// Embedded generated Open Reaction Database lookup catalog.
+pub const ORD_CATALOG_JSON: &str =
+    include_str!("../../../data/generated/open-reaction-database-2026-12-30/catalog.json");
+
 /// Find an embedded pack by key.
 #[must_use]
 pub fn embedded_pack(key: &str) -> Option<&'static EmbeddedPack> {

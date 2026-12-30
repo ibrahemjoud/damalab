@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "dataset_id": "nasa-jpl-evaluation-19-2020",
+  "licence": "CC0-1.0",
+  "licence_note": "JPL Open Repository dataset metadata records CC0 1.0; the archived PDF title page also carries 'Copyright 2019, California Institute of Technology... All rights reserved.' Both are preserved; owner instructed use of this dataset on 2026-12-30.",
+  "citation": "Burkholder, J. B., Sander, S. P., Abbatt, J. P. D., Barker, J. R., Cappa, C., Crounse, J. D., Dibble, T. S., Huie, R. E., Kolb, C. E., Kurylo, M. J., Orkin, V. L., Percival, C. J., Wilmouth, D. M., & Wine, P. H. (2020). Chemical Kinetics and Photochemical Data for Use in Atmospheric Studies, Evaluation No. 19 (JPL Publication 19-5). Jet Propulsion Laboratory.",
+  "evaluation_number": 19,
+  "publication": "JPL Publication 19-5 (May 2020), Evaluation Number 19",
+  "table": "Table 1B: HOx Reactions",
+  "units": {
+    "rate_constant": "cm3 molecule-1 s-1",
+    "e_over_r": "K",
+    "temperature": "K",
+    "uncertainty_factor": "1",
+    "g": "K (used in the publication's f(T) expression)"
+  },
+  "entries": [
+    {
+      "id": "JPL19-1B-B1",
+      "reaction": "O + OH → O2 + H",
+      "temperature_min_k": 136.0,
+      "temperature_max_k": 515.0,
+      "a_factor": {
+        "raw": "1.8×10–11",
+        "value": 1.8e-11
+      },
+      "e_over_r_k": -180.0,
+      "k_298": {
+        "raw": "3.3×10–11",
+        "value": 3.3e-11
+      },
+      "f_298": 1.15,
+      "g_k": 50.0,
+      "note": "B1",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "O + OH → O2 + H                     136–515         1.8×10–11      –180    3.3×10–11        1.15      50    B1"
+    },
+    {
+      "id": "JPL19-1B-B10",
+      "reaction": "OH + HO2 → H2O + O2",
+      "temperature_min_k": 252.0,
+      "temperature_max_k": 420.0,
+      "a_factor": {
+        "raw": "4.8×10–11",
+        "value": 4.8e-11
+      },
+      "e_over_r_k": -250.0,
+      "k_298": {
+        "raw": "1.1×10–10",
+        "value": 1.1e-10
+      },
+      "f_298": 1.15,
+      "g_k": 50.0,
+      "note": "B10",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "OH + HO2 → H2O + O2                 252–420         4.8×10–11      –250    1.1×10–10        1.15      50    B10"
+    },
+    {
+      "id": "JPL19-1B-B12",
+      "reaction": "HO2 + O3 → OH + 2O2",
+      "temperature_min_k": 197.0,
+      "temperature_max_k": 413.0,
+      "a_factor": {
+        "raw": "1.0×10–14",
+        "value": 1e-14
+      },
+      "e_over_r_k": 490.0,
+      "k_298": {
+        "raw": "1.9×10–15",
+        "value": 1.9e-15
+      },
+      "f_298": 1.15,
+      "g_k": 80.0,
+      "note": "B12",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "HO2 + O3 → OH + 2O2                 197–413         1.0×10–14      490     1.9×10–15        1.15      80    B12"
+    },
+    {
+      "id": "JPL19-1B-B13",
+      "reaction": "HO2 + HO2 → H2O2 + O2",
+      "temperature_min_k": 222.0,
+      "temperature_max_k": 1120.0,
+      "a_factor": {
+        "raw": "3.0×10–13",
+        "value": 3e-13
+      },
+      "e_over_r_k": -460.0,
+      "k_298": {
+        "raw": "1.4×10–12",
+        "value": 1.4e-12
+      },
+      "f_298": 1.15,
+      "g_k": 100.0,
+      "note": "B13",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "HO2 + HO2 → H2O2 + O2              222–1120         3.0×10–13      –460    1.4×10–12        1.15      100   B13"
+    },
+    {
+      "id": "JPL19-1B-B14",
+      "reaction": "HO2 + HO2 • H2O → products",
+      "temperature_min_k": 298.0,
+      "temperature_max_k": 350.0,
+      "a_factor": {
+        "raw": "5.4×10–11",
+        "value": 5.4e-11
+      },
+      "e_over_r_k": 410.0,
+      "k_298": {
+        "raw": "1.4×10–11",
+        "value": 1.4e-11
+      },
+      "f_298": 2.0,
+      "g_k": 100.0,
+      "note": "B14",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "HO2 + HO2 • H2O → products          298–350         5.4×10–11      410     1.4×10–11          2       100   B14"
+    },
+    {
+      "id": "JPL19-1B-B2",
+      "reaction": "O + HO2 → OH + O2",
+      "temperature_min_k": 229.0,
+      "temperature_max_k": 391.0,
+      "a_factor": {
+        "raw": "3.0×10–11",
+        "value": 3e-11
+      },
+      "e_over_r_k": -200.0,
+      "k_298": {
+        "raw": "5.9×10–11",
+        "value": 5.9e-11
+      },
+      "f_298": 1.05,
+      "g_k": 50.0,
+      "note": "B2",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "O + HO2 → OH + O2                   229–391         3.0×10–11      –200    5.9×10–11        1.05      50    B2"
+    },
+    {
+      "id": "JPL19-1B-B3",
+      "reaction": "O + H2O2 → OH + HO2",
+      "temperature_min_k": 283.0,
+      "temperature_max_k": 386.0,
+      "a_factor": {
+        "raw": "1.4×10–12",
+        "value": 1.4e-12
+      },
+      "e_over_r_k": 2000.0,
+      "k_298": {
+        "raw": "1.7×10–15",
+        "value": 1.7e-15
+      },
+      "f_298": 1.2,
+      "g_k": 100.0,
+      "note": "B3",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "O + H2O2 → OH + HO2                 283–386         1.4×10–12      2000    1.7×10–15        1.2       100   B3"
+    },
+    {
+      "id": "JPL19-1B-B4",
+      "reaction": "H + O3 → OH + O2",
+      "temperature_min_k": 196.0,
+      "temperature_max_k": 424.0,
+      "a_factor": {
+        "raw": "1.4×10–10",
+        "value": 1.4e-10
+      },
+      "e_over_r_k": 470.0,
+      "k_298": {
+        "raw": "2.9×10–11",
+        "value": 2.9e-11
+      },
+      "f_298": 1.1,
+      "g_k": 40.0,
+      "note": "B4",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "H + O3 → OH + O2                    196–424         1.4×10–10      470     2.9×10–11        1.1       40    B4"
+    },
+    {
+      "id": "JPL19-1B-B5",
+      "reaction": "H + HO2 → 2 OH",
+      "temperature_min_k": 245.0,
+      "temperature_max_k": 300.0,
+      "a_factor": {
+        "raw": "7.2×10–11",
+        "value": 7.2e-11
+      },
+      "e_over_r_k": 0.0,
+      "k_298": {
+        "raw": "7.2×10–11",
+        "value": 7.2e-11
+      },
+      "f_298": 1.2,
+      "g_k": 100.0,
+      "note": "B5",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "H + HO2 → 2 OH                      245–300         7.2×10–11       0      7.2×10–11        1.2       100   B5"
+    },
+    {
+      "id": "JPL19-1B-B6",
+      "reaction": "OH + O3 → HO2 + O2",
+      "temperature_min_k": 190.0,
+      "temperature_max_k": 357.0,
+      "a_factor": {
+        "raw": "1.7×10–12",
+        "value": 1.7e-12
+      },
+      "e_over_r_k": 940.0,
+      "k_298": {
+        "raw": "7.3×10–14",
+        "value": 7.3e-14
+      },
+      "f_298": 1.15,
+      "g_k": 50.0,
+      "note": "B6",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "OH + O3 → HO2 + O2                  190–357         1.7×10–12      940     7.3×10–14        1.15      50    B6"
+    },
+    {
+      "id": "JPL19-1B-B7",
+      "reaction": "OH + H2 → H2O + H",
+      "temperature_min_k": 200.0,
+      "temperature_max_k": 1050.0,
+      "a_factor": {
+        "raw": "2.8×10–12",
+        "value": 2.8e-12
+      },
+      "e_over_r_k": 1800.0,
+      "k_298": {
+        "raw": "6.7×10–15",
+        "value": 6.7e-15
+      },
+      "f_298": 1.05,
+      "g_k": 100.0,
+      "note": "B7",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "OH + H2 → H2O+ H                   200–1050         2.8×10–12      1800    6.7×10–15        1.05      100   B7"
+    },
+    {
+      "id": "JPL19-1B-B8",
+      "reaction": "OH + HD → products",
+      "temperature_min_k": 248.0,
+      "temperature_max_k": 418.0,
+      "a_factor": {
+        "raw": "5.0×10–12",
+        "value": 5e-12
+      },
+      "e_over_r_k": 2130.0,
+      "k_298": {
+        "raw": "4.0×10–15",
+        "value": 4e-15
+      },
+      "f_298": 1.15,
+      "g_k": 50.0,
+      "note": "B8",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "OH + HD → products                  248–418         5.0×10–12      2130    4.0×10–15        1.15      50    B8"
+    },
+    {
+      "id": "JPL19-1B-B9",
+      "reaction": "OH + OH → H2O + O",
+      "temperature_min_k": 233.0,
+      "temperature_max_k": 580.0,
+      "a_factor": {
+        "raw": "1.8×10–12",
+        "value": 1.8e-12
+      },
+      "e_over_r_k": 0.0,
+      "k_298": {
+        "raw": "1.8×10–12",
+        "value": 1.8e-12
+      },
+      "f_298": 1.25,
+      "g_k": 50.0,
+      "note": "B9",
+      "source_table": "Table 1B: HOx Reactions",
+      "source_page_pdf": 67,
+      "source_text": "OH + OH → H2O + O                   233–580         1.8×10–12       0      1.8×10–12        1.25      50    B9"
+    }
+  ]
+}

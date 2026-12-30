@@ -1,0 +1,18 @@
+NASA/JPL Evaluation 19 licence/notice record (preserved for audit)
+
+JPL Open Repository dataset metadata record hdl:2014/49199 (dataset version
+2.1, released 2024-05-09; stored as dataset-metadata.json) declares:
+  License: CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0)
+The CC0 1.0 legal text is reproduced in LICENSE-CC0.txt.
+
+The archived PDF CL20-2849.pdf title page also carries the following notice:
+  "Reference herein to any specific commercial product, process, or service
+  by trade name, trademark, manufacturer, or otherwise, does not constitute
+  or imply its endorsement by the United States Government or the Jet
+  Propulsion Laboratory, California Institute of Technology. Copyright 2019,
+  California Institute of Technology. U.S. Government sponsorship
+  acknowledged. All rights reserved."
+
+Both the repository metadata licence declaration and the PDF copyright notice
+are preserved verbatim for owner review. Owner instructed use of the dataset
+on 2026-12-30.

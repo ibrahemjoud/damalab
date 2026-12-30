@@ -5,6 +5,7 @@ pub mod decay_scenario;
 pub mod equilibrium_scenario;
 pub mod kinetics_scenario;
 pub mod network;
+pub mod reference;
 
 use std::fmt;
 use std::path::{Component, Path};
@@ -32,6 +33,11 @@ pub use kinetics_scenario::{
     run_kinetics_scenario,
 };
 pub use network::{format_network_report, network_report_json};
+pub use reference::{
+    cod_formula_matches, cod_report_json, curate_cod_catalog, format_cod_report, format_jpl_report,
+    format_ord_report, jpl_report_json, load_cod_catalog, load_jpl_catalog, load_ord_catalog,
+    load_pack_for_matching, ord_report_json,
+};
 
 /// Supported raw dataset conversion kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

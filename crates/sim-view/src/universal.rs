@@ -8,9 +8,9 @@ use std::sync::Arc;
 use egui::{Color32, RichText, ScrollArea, TextEdit, Ui};
 use sim_core::gas_equilibrium::GasEquilibriumSolution;
 use sim_data::{
-    DataPack, ModelBuildOptions, MoleculeAnalysis, ResolvedReactionNetwork, ThermoCatalog,
-    analyze_molecule, build_model_from_catalog, generate_coverage_report,
-    reaction_network_from_pack, solve_gas_pack,
+    CodCrystalStructureCatalog, DataPack, JplKineticCatalog, ModelBuildOptions, MoleculeAnalysis,
+    OrdReactionCatalog, ResolvedReactionNetwork, ThermoCatalog, analyze_molecule,
+    build_model_from_catalog, generate_coverage_report, reaction_network_from_pack, solve_gas_pack,
 };
 
 use crate::legacy_bench::BenchState;
@@ -36,6 +36,9 @@ pub struct UniversalLabState {
     last_pack: Option<DataPack>,
     build_status: Option<Result<String, String>>,
     network_result: Option<Result<ResolvedReactionNetwork, String>>,
+    cod_catalog: Option<CodCrystalStructureCatalog>,
+    jpl_catalog: Option<JplKineticCatalog>,
+    ord_catalog: Option<OrdReactionCatalog>,
     gas_temperature_text: String,
     gas_pressure_text: String,
     gas_elements_text: String,
@@ -58,6 +61,33 @@ impl UniversalLabState {
                 Err(error) => errors.push(format!("{}: {error}", descriptor.label)),
             }
         }
+        let cod_catalog: Option<CodCrystalStructureCatalog> =
+            serde_json::from_str(crate::packs::COD_CATALOG_JSON)
+                .map_err(|error| format!("COD catalog: {error}"))
+                .ok();
+        if let Some(catalog) = &cod_catalog
+            && let Err(error) = catalog.validate()
+        {
+            errors.push(format!("COD catalog: {error}"));
+        }
+        let jpl_catalog: Option<JplKineticCatalog> =
+            serde_json::from_str(crate::packs::JPL_CATALOG_JSON)
+                .map_err(|error| format!("JPL catalog: {error}"))
+                .ok();
+        if let Some(catalog) = &jpl_catalog
+            && let Err(error) = catalog.validate()
+        {
+            errors.push(format!("JPL catalog: {error}"));
+        }
+        let ord_catalog: Option<OrdReactionCatalog> =
+            serde_json::from_str(crate::packs::ORD_CATALOG_JSON)
+                .map_err(|error| format!("ORD catalog: {error}"))
+                .ok();
+        if let Some(catalog) = &ord_catalog
+            && let Err(error) = catalog.validate()
+        {
+            errors.push(format!("ORD catalog: {error}"));
+        }
         let mut selected_elements = BTreeSet::new();
         for element in ["H", "O", "Na", "Cl"] {
             selected_elements.insert(element.to_owned());
@@ -74,6 +104,9 @@ impl UniversalLabState {
             last_pack: None,
             build_status: None,
             network_result: None,
+            cod_catalog,
+            jpl_catalog,
+            ord_catalog,
             gas_temperature_text: "1000".to_owned(),
             gas_pressure_text: "100000".to_owned(),
             gas_elements_text: "C=0.1,H=0.4,O=0.2".to_owned(),
@@ -943,6 +976,98 @@ impl UniversalLabState {
                     }
                 });
         });
+        // 6. Imported reference datasets (structure, atmospheric kinetics, reactions).
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("6 · Imported reference datasets")
+                .strong()
+                .size(16.0),
+        );
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            if let Some(catalog) = &self.cod_catalog {
+                wrapped_small(
+                    ui,
+                    &format!(
+                        "COD crystal structures: {} entries ({}) — structure references only, not thermodynamic properties.",
+                        catalog.entries.len(),
+                        catalog.licence
+                    ),
+                );
+                for entry in &catalog.entries {
+                    wrapped_small(
+                        ui,
+                        &format!(
+                            "COD {} · {} · {} · space group {} · a={} c={} Å",
+                            entry.cod_id,
+                            entry.chemical_formula_sum.as_deref().unwrap_or("?"),
+                            entry.mineral_name.as_deref().unwrap_or("?"),
+                            entry.space_group.as_deref().unwrap_or("?"),
+                            entry.cell.a.as_ref().map(|value| value.raw.as_str()).unwrap_or("?"),
+                            entry.cell.c.as_ref().map(|value| value.raw.as_str()).unwrap_or("?")
+                        ),
+                    );
+                }
+                if let Some(Ok(resolved)) = &self.network_result {
+                    for species in &resolved.network.species {
+                        if species.phase != sim_core::species::SpeciesPhase::Solid {
+                            continue;
+                        }
+                        for entry in catalog.matches_composition(&species.composition) {
+                            wrapped_colored(
+                                ui,
+                                Color32::from_rgb(40, 120, 70),
+                                &format!(
+                                    "solid phase {} ({}) matched COD {} ({}, {})",
+                                    species.id,
+                                    species.formula.as_deref().unwrap_or("?"),
+                                    entry.cod_id,
+                                    entry.mineral_name.as_deref().unwrap_or("?"),
+                                    entry.space_group.as_deref().unwrap_or("?")
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            if let Some(catalog) = &self.jpl_catalog {
+                wrapped_small(
+                    ui,
+                    &format!(
+                        "NASA/JPL Evaluation 19 (JPL Publication 19-5): {} Table 1B HOx rows — {} source rate recommendations; reference/evaluation only, not auto-inserted into aqueous kinetics.",
+                        catalog.entries.len(),
+                        catalog.licence
+                    ),
+                );
+                if let Some(first) = catalog.entries.first() {
+                    wrapped_small(
+                        ui,
+                        &format!(
+                            "example: {} · T_exp {:.0}–{:.0} K · k(298) = {} {}",
+                            first.reaction,
+                            first.temperature_min_k,
+                            first.temperature_max_k,
+                            first.k_298.raw,
+                            catalog.units.rate_constant
+                        ),
+                    );
+                }
+                if let Some(note) = &catalog.licence_note {
+                    wrapped_small(ui, &format!("licence/notice: {note}"));
+                }
+            }
+            if let Some(catalog) = &self.ord_catalog {
+                wrapped_small(
+                    ui,
+                    &format!(
+                        "Open Reaction Database: {} reactions · {} · {} (lookup/reference only; not validated thermodynamic/kinetic solver parameters).",
+                        catalog.entries.len(),
+                        catalog.name,
+                        catalog.licence
+                    ),
+                );
+                wrapped_small(ui, &format!("citation: {}", catalog.citation));
+            }
+        });
         wrapped_small(
             ui,
             "Offline only · no runtime network access · coverage is finite: approved catalog data plus documented estimation/quantum adapter status only.",
@@ -1078,6 +1203,9 @@ mod tests {
             state.catalog_errors
         );
         assert_eq!(state.catalogs.len(), 5);
+        assert_eq!(state.cod_catalog.as_ref().unwrap().entries.len(), 3);
+        assert_eq!(state.jpl_catalog.as_ref().unwrap().entries.len(), 13);
+        assert_eq!(state.ord_catalog.as_ref().unwrap().entries.len(), 90);
         let pack = state.default_auto_pack().unwrap();
         assert!(pack.model_selection.is_some());
         assert!(pack.equilibrium.is_some());

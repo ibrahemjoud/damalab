@@ -453,6 +453,12 @@ completed, owner-approved import records exist under `data/imported/`
 - `damalab-cli balance --species ID=FORMULA:CHARGE [--species ...]
   --reactants ID,... --products ID,...` exactly balances an explicitly
   declared species list; ambiguous/underdetermined redox systems are refused.
+- `damalab-cli crystal`, `jpl`, `ord` and `curate cod` expose the imported
+  reference catalogs (COD crystal structures with solid-phase formula matches,
+  JPL Evaluation 19 Table 1B HOx kinetics with sourced Arrhenius/uncertainty
+  evaluation, ORD literature-reaction lookup). See
+  `docs/reference-datasets.md`; these reference catalogs do not silently alter
+  equilibrium/kinetics solver parameters.
 - `damalab-cli verify-import <record.toml|record.json> --root <dir>` parses
   and validates an import record, then reads each listed file under `--root`,
   checks path containment (including canonicalized symlink escape), and

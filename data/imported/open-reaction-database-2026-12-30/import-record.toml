@@ -1,0 +1,48 @@
+schema_version = 1
+dataset_id = "open-reaction-database-2026-12-30"
+maintainer = "Open Reaction Database Project"
+upstream_location = "https://github.com/open-reaction-database/ord-data"
+upstream_version = "git commit 5274485bd65df23794517aef6a3f6e0ac982a8ce; selected shard data/4d/ord_dataset-4d431564f3ef4e9c91d8da5836f4eae6.parquet retrieved 2026-12-30"
+accessed = "2026-12-30"
+licence = "CC-BY-SA-4.0"
+origin = "imported"
+attribution = "Open Reaction Database Project; Kearnes et al. (2021), The Open Reaction Database, Journal of the American Chemical Society 143(45), 18820-18826, doi:10.1021/jacs.1c09820; dataset DOI 10.5281/zenodo.4321713. Data licensed CC-BY-SA-4.0; derived data must preserve attribution and share-alike terms."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "Kearnes, S. M., Maser, M. R., Wleklinski, M., Kast, A., Doyle, A. G., Dreher, S. D., Hawkins, J. M., Jensen, K. F., & Coley, C. W. (2021). The Open Reaction Database. Journal of the American Chemical Society, 143(45), 18820-18826."
+doi = "10.1021/jacs.1c09820"
+url = "https://open-reaction-database.org"
+
+[[references]]
+citation = "Open Reaction Database dataset ord_dataset-4d431564f3ef4e9c91d8da5836f4eae6: Figure 4 from Chemistry informer libraries: Reactions from Kutchukian et al. Chem. Sci., 2016, 7, 2604-2613."
+doi = "10.1039/C5SC04751J"
+url = "https://doi.org/10.1039/C5SC04751J"
+
+[[files]]
+path = "ord_dataset-4d431564f3ef4e9c91d8da5836f4eae6.parquet"
+sha256 = "7795ec36ff17faee8a8664401eaf317a67f2912db30cedc629ef3b77f7aa77ff"
+role = "data"
+
+[[files]]
+path = "LICENSE"
+sha256 = "5e436ff8ffbb77d8607220e9bce20c8915d860010feeb6c1ebef5a85688e9b39"
+role = "licence"
+
+[[files]]
+path = "CITATION.cff"
+sha256 = "4625b9c4c2b6727066ce0723c6db8110f84aa756582316e67f1cd423f7a5f54d"
+role = "reference"
+
+[[files]]
+path = "SOURCE.md"
+sha256 = "bb41c73d8bc886737e9287a2337750b116a427549b16f7cb58f6a200f09de15f"
+role = "reference"
+
+[check]
+completed_by = "DamaLab dataset check for owner-directed ORD import"
+completed_date = "2026-12-30"
+owner_approved = true
+owner_approval_date = "2026-12-30"
+owner_approval_reference = "Owner message: 'COD (crystal structures), Open Reaction Database,NASA/JPL atmospheric kinetics (JPL Publication 19-5) Pull it and use this data' (2026-12-30)"
+notes = "One small ORD Parquet shard (90 reactions) imported unmodified. Derived catalog is a limited lookup for literature-reported reaction records only; not used as validated thermodynamic/kinetic solver parameters. CC-BY-SA-4.0 attribution/share-alike retained in LICENSE and generated catalog."
