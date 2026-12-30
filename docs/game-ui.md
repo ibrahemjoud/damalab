@@ -250,7 +250,7 @@ Commands actually run on the final working tree:
 - `cargo fmt --all -- --check` — passed.
 - `cargo clippy --workspace --all-targets -- -D warnings` — passed.
 - `cargo test --workspace` — 260 passed, 0 failed, 0 ignored (30 suites),
-  re-run on a clean detached worktree at commit `57f708c`.
+  re-run on a clean detached worktree of the M-B–M-F code.
 - `scripts/build-web.sh --release` — succeeded (worker wasm + wasm-bindgen
   no-modules + Trunk release).
 - Native debug app run on Linux/X11 with real wgpu; web release served locally
