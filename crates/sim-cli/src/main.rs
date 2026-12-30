@@ -500,6 +500,10 @@ fn run_gas_equilibrium(database_path: &str, args: &[&str]) -> ExitCode {
     match sim_data::solve_gas_pack(&pack, temperature_k, pressure_pa, &elements) {
         Ok(solution) => {
             println!("method: {}", solution.method);
+            println!(
+                "status: {}",
+                sim_core::status::SimulationOutcome::simulation_status(&solution)
+            );
             println!("standard state: {}", solution.standard_state_note);
             println!(
                 "T = {} K | P = {} Pa | iterations = {} | active-set changes = {}",

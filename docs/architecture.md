@@ -552,6 +552,28 @@ completed, owner-approved import records exist under `data/imported/`
   curation, not direct solver inputs. CHNOSZ raw data is parsed
   directly by M3 curation and retained under `data/imported/`.
 
+## Phase 2 network validation and status interface
+
+- `sim-core::status` defines `SimulationStatus` (`success`,
+  `success_with_warnings`, `unsupported_model`, `missing_data`,
+  `out_of_validity_range`, `non_convergence`, `numerical_failure`,
+  `invalid_chemical_system`) and the `SimulationOutcome` trait implemented by
+  equilibrium, kinetics and gas/condensed solutions. Solver error enums map to
+  the same statuses, and CLI reports print `status:`.
+- `ResolvedReactionNetwork::solver_compatibility()` summarizes declared
+  reactions, generated phase/gas dissolution reactions, equilibrium logK and
+  kinetic rate-law links, redox couples and reversible-forward-only kinetic
+  warnings; `damalab-cli network` prints the summary in text and JSON.
+- `prepare_equilibrium_pack` and `prepare_kinetics_pack` call the reaction
+  network validator before constructing solver models; this is a validation
+  gate only and does not rewrite solver equations. NASA CEA gas/condensed
+  packs remain on their element-potential adapter without a fabricated
+  reaction network.
+- Reversible reaction metadata linked to a forward-only kinetic rate law emits
+  an explicit warning; explicit reverse reactions with their own sourced rate
+  laws are supported as multi-reaction networks (synthetic fixture tested).
+- Details and limitations: `docs/phase2-general-networks.md`.
+
 ## Universal reaction foundation (schema v13)
 
 `sim-core::species`, `sim-core::reaction`, `sim-core::stoichiometry` and

@@ -14,6 +14,7 @@ pub mod network;
 pub mod oxidation;
 pub mod reaction;
 pub mod species;
+pub mod status;
 pub mod stoichiometry;
 pub mod units;
 pub mod water;

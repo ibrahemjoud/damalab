@@ -44,6 +44,10 @@ fn network_command_reports_real_curated_pack_conservation() {
     assert!(stdout.contains("redox couples:"), "{stdout}");
     assert!(stdout.contains("fe_oxygen"), "{stdout}");
     assert!(stdout.contains("status=disabled"), "{stdout}");
+    assert!(
+        stdout.contains("solver compatibility: status=success_with_warnings | declared=33 phase_dissolution=3 gas_dissolution=2 | equilibrium_log_k_links=38 kinetic_rate_law_links=0 | redox_couples=4 enabled_redox_couples=1 | reversible_forward_only_rate_laws=0"),
+        "{stdout}"
+    );
     assert!(stdout.contains("conserved=true"), "{stdout}");
     assert!(stdout.contains("reversibility=unspecified"), "{stdout}");
 }
@@ -87,6 +91,10 @@ fn network_command_json_is_machine_readable() {
         .unwrap();
     assert_eq!(first_reaction["origin"], "declared_reaction");
     assert_eq!(value["redox_couples"], serde_json::json!([]));
+    assert_eq!(value["compatibility"]["status"], "success");
+    assert_eq!(value["compatibility"]["declared_reactions"], 3);
+    assert_eq!(value["compatibility"]["equilibrium_log_k_links"], 3);
+    assert_eq!(value["compatibility"]["kinetics_rate_law_links"], 0);
 }
 
 #[test]
@@ -130,6 +138,16 @@ fn network_command_json_includes_solid_gas_redox_and_matrix_entries() {
         .find(|reaction| reaction["id"] == "gas_dissolution:co2_gas")
         .unwrap();
     assert_eq!(gas_reaction["origin"], "gas_dissolution");
+    let compatibility = &value["compatibility"];
+    assert_eq!(compatibility["status"], "success_with_warnings");
+    assert_eq!(compatibility["declared_reactions"], 33);
+    assert_eq!(compatibility["phase_dissolution_reactions"], 3);
+    assert_eq!(compatibility["gas_dissolution_reactions"], 2);
+    assert_eq!(compatibility["equilibrium_log_k_links"], 38);
+    assert_eq!(compatibility["kinetics_rate_law_links"], 0);
+    assert_eq!(compatibility["redox_couples"], 4);
+    assert_eq!(compatibility["enabled_redox_couples"], 1);
+    assert_eq!(compatibility["reversible_forward_only_rate_laws"], 0);
     let redox = value["redox_couples"].as_array().unwrap();
     assert_eq!(redox.len(), 4);
     assert!(

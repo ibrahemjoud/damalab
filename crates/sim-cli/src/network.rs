@@ -74,6 +74,20 @@ pub fn format_network_report(
         .map(|(phase, count)| format!("{phase}={count}"))
         .collect::<Vec<_>>()
         .join(", ");
+    let compatibility = resolved.solver_compatibility();
+    let _ = writeln!(
+        out,
+        "solver compatibility: status={} | declared={} phase_dissolution={} gas_dissolution={} | equilibrium_log_k_links={} kinetic_rate_law_links={} | redox_couples={} enabled_redox_couples={} | reversible_forward_only_rate_laws={}",
+        compatibility.status,
+        compatibility.declared_reactions,
+        compatibility.phase_dissolution_reactions,
+        compatibility.gas_dissolution_reactions,
+        compatibility.equilibrium_log_k_links,
+        compatibility.kinetics_rate_law_links,
+        compatibility.redox_couples,
+        compatibility.enabled_redox_couples,
+        compatibility.reversible_forward_only_rate_laws
+    );
     let _ = writeln!(out, "species phases: {phase_summary}");
     let _ = writeln!(out, "species:");
     for species in &resolved.network.species {
@@ -243,6 +257,7 @@ pub fn network_report_json(
             }));
         }
     }
+    let compatibility = resolved.solver_compatibility();
     let redox_couples: Vec<serde_json::Value> = resolved
         .redox_couples
         .iter()
@@ -274,6 +289,17 @@ pub fn network_report_json(
             "species_order": resolved.network.species.iter().map(|species| species.id.as_str()).collect::<Vec<_>>(),
             "reaction_order": resolved.network.reactions.iter().map(|reaction| reaction.id.as_str()).collect::<Vec<_>>(),
             "entries": matrix_entries,
+        },
+        "compatibility": {
+            "status": compatibility.status.as_str(),
+            "declared_reactions": compatibility.declared_reactions,
+            "phase_dissolution_reactions": compatibility.phase_dissolution_reactions,
+            "gas_dissolution_reactions": compatibility.gas_dissolution_reactions,
+            "equilibrium_log_k_links": compatibility.equilibrium_log_k_links,
+            "kinetics_rate_law_links": compatibility.kinetics_rate_law_links,
+            "redox_couples": compatibility.redox_couples,
+            "enabled_redox_couples": compatibility.enabled_redox_couples,
+            "reversible_forward_only_rate_laws": compatibility.reversible_forward_only_rate_laws,
         },
         "species": species,
         "reactions": reactions,

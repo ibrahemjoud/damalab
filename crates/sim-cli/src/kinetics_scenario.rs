@@ -216,6 +216,11 @@ pub fn format_kinetics_report(
         let _ = writeln!(out, "    attribution: {}", source.attribution);
     }
     let _ = writeln!(out, "accuracy label: {}", solution.accuracy.as_str());
+    let _ = writeln!(
+        out,
+        "status: {}",
+        sim_core::status::SimulationOutcome::simulation_status(solution)
+    );
     let _ = writeln!(out, "method: {}", solution.method);
     let _ = writeln!(
         out,

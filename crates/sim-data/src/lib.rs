@@ -87,8 +87,8 @@ pub use ord::{
 };
 pub use phreeqc::parse_phreeqc;
 pub use reaction_network::{
-    ReactionLink, ReactionOrigin, ResolvedReactionNetwork, ResolvedRedoxCouple,
-    reaction_network_from_pack,
+    NetworkSolverCompatibility, ReactionLink, ReactionOrigin, ResolvedReactionNetwork,
+    ResolvedRedoxCouple, reaction_network_from_pack,
 };
 pub use schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, Derivation, DerivationInput, ElementRecord,

@@ -818,6 +818,7 @@ pub fn prepare_equilibrium_pack(pack: &DataPack) -> Result<PreparedEquilibrium, 
     if !report.is_ok() {
         return Err(format!("data pack is invalid:\n{report}"));
     }
+    let _ = crate::reaction_network::reaction_network_from_pack(pack)?;
     let equilibrium = pack
         .equilibrium
         .as_ref()

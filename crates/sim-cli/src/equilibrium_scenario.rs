@@ -277,6 +277,11 @@ pub fn format_equilibrium_report(
         let _ = writeln!(out, "    attribution: {}", source.attribution);
     }
     let _ = writeln!(out, "accuracy label: {}", solution.accuracy.as_str());
+    let _ = writeln!(
+        out,
+        "status: {}",
+        sim_core::status::SimulationOutcome::simulation_status(solution)
+    );
     let _ = writeln!(out, "method: {}", solution.method);
     let _ = writeln!(out, "activity model: {}", solution.activity_model);
     if let Some(equilibrium) = &pack.equilibrium {

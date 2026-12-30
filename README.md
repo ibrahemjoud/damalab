@@ -585,6 +585,13 @@ local Android debug keystore; no release keystore is committed.
     combined-pack reproducibility, and headless egui rendering of Bench plus
     all menu views.
     See [`docs/m6-bench-review.md`](docs/m6-bench-review.md).
+- **Phase 2 general reaction networks (implemented for owner review):** see
+  [`docs/phase2-general-networks.md`](docs/phase2-general-networks.md) for the
+  common `SimulationStatus`/`SimulationOutcome` interface, solver-error status
+  mapping, network/solver compatibility summary, reversible forward-only
+  warning, multi-reaction reversible fixtures, and the adapter validation gate
+  in equilibrium/kinetics preparation. No new datasets were imported and no
+  solver equations/tolerances were changed.
 - **Imported reference datasets (owner-directed 2026-12-30):** COD crystal
   structure catalog (three solids matched to M6 phases), ORD 90-reaction lookup
   catalog, and NASA/JPL Evaluation 19 Table 1B HOx kinetics reference catalog.

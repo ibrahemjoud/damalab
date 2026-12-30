@@ -73,6 +73,7 @@ pub fn prepare_kinetics_pack(pack: &DataPack) -> Result<PreparedKinetics, String
     if !report.is_ok() {
         return Err(format!("data pack is invalid:\n{report}"));
     }
+    let _ = crate::reaction_network::reaction_network_from_pack(pack)?;
     let kinetics = pack
         .kinetics
         .as_ref()

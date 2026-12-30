@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -118,6 +119,148 @@ fn resolves_all_curated_equilibrium_packs_and_links_models() {
     assert!(m6.redox_couples.iter().any(|couple| {
         couple.id == "carbon" && !couple.enabled && couple.reaction_ids.is_empty()
     }));
+    let compatibility = m6.solver_compatibility();
+    assert_eq!(compatibility.declared_reactions, 33);
+    assert_eq!(compatibility.phase_dissolution_reactions, 3);
+    assert_eq!(compatibility.gas_dissolution_reactions, 2);
+    assert_eq!(compatibility.equilibrium_log_k_links, 38);
+    assert_eq!(compatibility.kinetics_rate_law_links, 0);
+    assert_eq!(compatibility.redox_couples, 4);
+    assert_eq!(compatibility.enabled_redox_couples, 1);
+    assert_eq!(
+        compatibility.status,
+        sim_core::status::SimulationStatus::SuccessWithWarnings
+    );
+}
+
+#[test]
+fn multi_reaction_reversible_network_prepares_both_directions() {
+    use sim_data::{
+        AccuracyLabel, KineticOrderTerm, KineticRateLawRecord, KineticReactionRecord, KineticValue,
+        KineticsModel, Origin, PackMetadata, Phase, ReactionRecord, ReferenceState, Source,
+        SpeciesRecord, StoichiometricTerm, TemperatureRange, Uncertainty, Unit,
+    };
+    let source_id = "synthetic-reversible-network-fixture".to_owned();
+    let value = |value: f64, unit: Unit| KineticValue {
+        value,
+        unit,
+        uncertainty: Uncertainty::NotStated,
+        temperature_range: TemperatureRange::Valid {
+            min_k: 298.15,
+            max_k: 298.15,
+        },
+        source: source_id.clone(),
+        accuracy: AccuracyLabel::Unknown,
+        note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+    };
+    let species = |id: &str| SpeciesRecord {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        formula: "C2H6O".to_owned(),
+        charge: 0,
+        phase: Phase::Aqueous,
+        properties: BTreeMap::new(),
+        structure: None,
+        note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+    };
+    let term = |id: &str, coefficient: f64| StoichiometricTerm {
+        species: id.to_owned(),
+        coefficient,
+    };
+    let reaction = |id: &str, lhs: &str, rhs: &str| ReactionRecord {
+        id: id.to_owned(),
+        name: None,
+        lhs: vec![term(lhs, 1.0)],
+        rhs: vec![term(rhs, 1.0)],
+        source: source_id.clone(),
+        properties: BTreeMap::new(),
+        metadata: Some(sim_data::ReactionMetadataRecord {
+            reversibility: Some(sim_data::ReactionReversibilityRecord::Reversible),
+            mechanism_id: None,
+            catalysts: Vec::new(),
+            conditions: None,
+            pressure_dependence_ref: None,
+            note: Some("Synthetic metadata; not scientific data.".to_owned()),
+        }),
+        note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+    };
+    let kinetic_reaction =
+        |id: &str, reaction_id: &str, order_species: &str| KineticReactionRecord {
+            id: id.to_owned(),
+            reaction: reaction_id.to_owned(),
+            rate_law: KineticRateLawRecord::MassAction {
+                orders: vec![KineticOrderTerm {
+                    species: order_species.to_owned(),
+                    order: 1.0,
+                }],
+                pre_exponential: value(1.0, Unit::PerSecond),
+                activation_energy: value(0.0, Unit::JoulePerMole),
+            },
+            source: source_id.clone(),
+            accuracy: AccuracyLabel::Unknown,
+            note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        };
+    let pack = DataPack {
+        schema_version: sim_data::SUPPORTED_SCHEMA_VERSION,
+        pack: PackMetadata {
+            id: "synthetic-reversible-network-fixture".to_owned(),
+            name: "Synthetic reversible network fixture".to_owned(),
+            version: "0".to_owned(),
+            licence: "CC0-1.0".to_owned(),
+            description: Some("Synthetic test fixture; not scientific data.".to_owned()),
+            reference_state: ReferenceState {
+                temperature_k: sim_data::REFERENCE_TEMPERATURE_K,
+                pressure_pa: sim_data::REFERENCE_PRESSURE_PA,
+            },
+            origin: Origin::SyntheticFixture,
+        },
+        sources: vec![Source {
+            id: source_id.clone(),
+            title: "Synthetic reversible network fixture".to_owned(),
+            version: "0".to_owned(),
+            licence: "CC0-1.0".to_owned(),
+            accessed: "2026-12-30".to_owned(),
+            origin: Origin::SyntheticFixture,
+            reference: "Synthetic test fixture; not scientific data.".to_owned(),
+            attribution: "None required (synthetic test fixture).".to_owned(),
+            upstream_version: None,
+            dataset_id: None,
+            url: None,
+            notes: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        }],
+        elements: Vec::new(),
+        species: vec![species("A"), species("B")],
+        reactions: vec![reaction("forward", "A", "B"), reaction("reverse", "B", "A")],
+        source_models: Vec::new(),
+        transformations: Vec::new(),
+        equilibrium: None,
+        kinetics: Some(KineticsModel {
+            id: "synthetic-reversible-kinetics".to_owned(),
+            name: "Synthetic reversible kinetics fixture".to_owned(),
+            species: vec!["A".to_owned(), "B".to_owned()],
+            reactions: vec![
+                kinetic_reaction("k_forward", "forward", "A"),
+                kinetic_reaction("k_reverse", "reverse", "B"),
+            ],
+            note: Some("Synthetic test fixture; not scientific data.".to_owned()),
+        }),
+        gas_equilibrium: None,
+        model_selection: None,
+    };
+    assert!(validate_pack(&pack).is_ok(), "{}", validate_pack(&pack));
+    let resolved = reaction_network_from_pack(&pack).unwrap();
+    assert_eq!(resolved.network.reactions.len(), 2);
+    assert_eq!(resolved.network.stoichiometry.dimensions(), (2, 2));
+    assert_eq!(resolved.network.stoichiometry.coefficient(0, 0), -1.0);
+    assert_eq!(resolved.network.stoichiometry.coefficient(1, 0), 1.0);
+    assert_eq!(resolved.network.stoichiometry.coefficient(0, 1), 1.0);
+    assert_eq!(resolved.network.stoichiometry.coefficient(1, 1), -1.0);
+    let compatibility = resolved.solver_compatibility();
+    assert_eq!(compatibility.declared_reactions, 2);
+    assert_eq!(compatibility.kinetics_rate_law_links, 2);
+    assert_eq!(compatibility.reversible_forward_only_rate_laws, 2);
+    let prepared = sim_data::prepare_kinetics_pack(&pack).unwrap();
+    assert_eq!(prepared.model.reactions.len(), 2);
 }
 
 fn synthetic_pack() -> DataPack {
@@ -278,6 +421,24 @@ fn resolves_kinetic_links_from_synthetic_pack() {
     );
     assert_eq!(resolved.network.stoichiometry.coefficient(0, 0), -1.0);
     assert_eq!(resolved.network.stoichiometry.coefficient(1, 0), 1.0);
+    assert!(
+        resolved
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("supplies only a forward rate law")),
+        "{:?}",
+        resolved.warnings
+    );
+    let compatibility = resolved.solver_compatibility();
+    assert_eq!(compatibility.declared_reactions, 1);
+    assert_eq!(compatibility.kinetics_rate_law_links, 1);
+    assert_eq!(compatibility.reversible_forward_only_rate_laws, 1);
+    assert_eq!(
+        compatibility.status,
+        sim_core::status::SimulationStatus::SuccessWithWarnings
+    );
+    let prepared = sim_data::prepare_kinetics_pack(&pack).unwrap();
+    assert_eq!(prepared.model.reactions.len(), 1);
     let species_a = resolved
         .network
         .species

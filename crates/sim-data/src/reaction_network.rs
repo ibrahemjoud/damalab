@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sim_core::network::ReactionNetwork;
 use sim_core::reaction::{Reaction, ReactionConditions, Reversibility, SpeciesCoefficient};
 use sim_core::species::{Species, SpeciesClass, SpeciesPhase, StructureKind, StructureRef};
+use sim_core::status::SimulationStatus;
 
 use crate::formula::Formula;
 use crate::schema::{
@@ -79,6 +80,29 @@ pub struct ResolvedRedoxCouple {
     pub note: Option<String>,
 }
 
+/// Summary of how a resolved network maps to existing solver records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetworkSolverCompatibility {
+    /// Declared reaction records linked into the network.
+    pub declared_reactions: usize,
+    /// Generated pure-solid dissolution reactions.
+    pub phase_dissolution_reactions: usize,
+    /// Generated gas dissolution reactions.
+    pub gas_dissolution_reactions: usize,
+    /// Reactions with an equilibrium logK model.
+    pub equilibrium_log_k_links: usize,
+    /// Reactions with a linked kinetic rate law.
+    pub kinetics_rate_law_links: usize,
+    /// Declared redox couples.
+    pub redox_couples: usize,
+    /// Enabled redox couples.
+    pub enabled_redox_couples: usize,
+    /// Reversible-metadata reactions whose linked kinetics provide forward rate only.
+    pub reversible_forward_only_rate_laws: usize,
+    /// Network/solver compatibility status.
+    pub status: SimulationStatus,
+}
+
 /// Resolved reaction network plus pack provenance and legacy links.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvedReactionNetwork {
@@ -100,6 +124,63 @@ pub struct ResolvedReactionNetwork {
     pub source_ids: BTreeSet<String>,
     /// Non-fatal adapter notes.
     pub warnings: Vec<String>,
+}
+
+impl ResolvedReactionNetwork {
+    /// Summarize solver-record linkage and network compatibility.
+    #[must_use]
+    pub fn solver_compatibility(&self) -> NetworkSolverCompatibility {
+        let declared_reactions = self
+            .links
+            .iter()
+            .filter(|link| link.origin == ReactionOrigin::DeclaredReaction)
+            .count();
+        let phase_dissolution_reactions = self
+            .links
+            .iter()
+            .filter(|link| link.origin == ReactionOrigin::PhaseDissolution)
+            .count();
+        let gas_dissolution_reactions = self
+            .links
+            .iter()
+            .filter(|link| link.origin == ReactionOrigin::GasDissolution)
+            .count();
+        let equilibrium_log_k_links = self
+            .links
+            .iter()
+            .filter(|link| link.has_equilibrium_model)
+            .count();
+        let kinetics_rate_law_links = self
+            .links
+            .iter()
+            .filter(|link| link.kinetic_reaction.is_some())
+            .count();
+        let reversible_forward_only_rate_laws = self
+            .network
+            .reactions
+            .iter()
+            .filter(|reaction| {
+                reaction.reversibility == Reversibility::Reversible
+                    && reaction.rate_law_ref.is_some()
+            })
+            .count();
+        let status = if self.warnings.is_empty() {
+            SimulationStatus::Success
+        } else {
+            SimulationStatus::SuccessWithWarnings
+        };
+        NetworkSolverCompatibility {
+            declared_reactions,
+            phase_dissolution_reactions,
+            gas_dissolution_reactions,
+            equilibrium_log_k_links,
+            kinetics_rate_law_links,
+            redox_couples: self.redox_couples.len(),
+            enabled_redox_couples: self.redox_couples.iter().filter(|c| c.enabled).count(),
+            reversible_forward_only_rate_laws,
+            status,
+        }
+    }
 }
 
 fn map_phase(phase: SchemaPhase) -> SpeciesPhase {
@@ -441,6 +522,36 @@ pub fn reaction_network_from_pack(pack: &DataPack) -> Result<ResolvedReactionNet
             temperature_range_k = intersect_ranges(temperature_range_k, kinetic_range);
         }
         let metadata = record.metadata.as_ref();
+        let reversibility = map_reversibility(metadata.and_then(|item| item.reversibility));
+        if reversibility == Reversibility::Reversible
+            && let Some(kinetic) = kinetic_record
+        {
+            warnings.push(format!(
+                "reaction `{}` is marked reversible but linked kinetic record `{}` supplies only a forward rate law; the reverse direction is not inferred (supply a separate sourced reverse reaction/rate law)",
+                record.id, kinetic.id
+            ));
+        }
+        if let Some(kinetic) = kinetic_record {
+            match &kinetic.rate_law {
+                KineticRateLawRecord::MassAction { orders, .. }
+                | KineticRateLawRecord::GeneralMassAction { orders, .. } => {
+                    for order_term in orders {
+                        let Some(index) = species_index.get(order_term.species.as_str()) else {
+                            return Err(format!(
+                                "kinetic reaction `{}` rate-law order species `{}` is not in the network",
+                                kinetic.id, order_term.species
+                            ));
+                        };
+                        if species[*index].phase != SpeciesPhase::Aqueous {
+                            return Err(format!(
+                                "kinetic reaction `{}` rate-law order species `{}` is not aqueous",
+                                kinetic.id, order_term.species
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         let metadata_temperature = metadata_temperature_range(metadata)?;
         temperature_range_k = intersect_required_ranges(
             &format!("reaction `{}` temperature range", record.id),
@@ -474,7 +585,7 @@ pub fn reaction_network_from_pack(pack: &DataPack) -> Result<ResolvedReactionNet
             id: record.id.clone(),
             name: record.name.clone(),
             terms,
-            reversibility: map_reversibility(metadata.and_then(|item| item.reversibility)),
+            reversibility,
             phase,
             mechanism_id: metadata.and_then(|item| item.mechanism_id.clone()),
             rate_law_ref: kinetic_record.map(|record| record.id.clone()),
