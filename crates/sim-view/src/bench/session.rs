@@ -214,6 +214,63 @@ pub struct TimelineEntry {
     pub description: String,
 }
 
+/// Shared bench tool inventory derived from all vessel timelines.
+///
+/// Shelf bottles and the wash bottle are shared across independent vessels:
+/// their remaining volume is the declared fill/capacity minus the sum of all
+/// currently applied commands on every vessel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SharedInventory {
+    bottle_remaining_ml: BTreeMap<String, f64>,
+    water_remaining_ml: f64,
+}
+
+impl SharedInventory {
+    /// Build the inventory from every timeline currently loaded on the bench.
+    #[must_use]
+    pub fn from_timelines<'a>(
+        data: &GameData,
+        timelines: impl IntoIterator<Item = &'a LabTimeline>,
+    ) -> Self {
+        let mut bottle_used = BTreeMap::new();
+        let mut water_used = 0.0;
+        for timeline in timelines {
+            water_used += timeline.water_used_ml();
+            for bottle in &data.bottles {
+                *bottle_used.entry(bottle.id.clone()).or_insert(0.0) +=
+                    timeline.bottle_used_ml(&bottle.id);
+            }
+        }
+        let bottle_remaining_ml = data
+            .bottles
+            .iter()
+            .map(|bottle| {
+                let used = bottle_used.get(&bottle.id).copied().unwrap_or(0.0);
+                (bottle.id.clone(), (bottle.fill_ml - used).max(0.0))
+            })
+            .collect();
+        Self {
+            bottle_remaining_ml,
+            water_remaining_ml: (data.wash_bottle.capacity_ml - water_used).max(0.0),
+        }
+    }
+
+    /// Remaining millilitres in one shelf bottle.
+    #[must_use]
+    pub fn bottle_remaining_ml(&self, bottle_id: &str) -> f64 {
+        self.bottle_remaining_ml
+            .get(bottle_id)
+            .copied()
+            .unwrap_or(0.0)
+    }
+
+    /// Remaining wash-bottle water in millilitres.
+    #[must_use]
+    pub fn water_remaining_ml(&self) -> f64 {
+        self.water_remaining_ml
+    }
+}
+
 /// Game-facing status of one shelf bottle.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BottleStatus {
@@ -453,6 +510,22 @@ impl LabTimeline {
             })
     }
 
+    /// Current volume drawn from one shelf bottle on this vessel timeline.
+    #[must_use]
+    pub fn bottle_used_ml(&self, bottle_id: &str) -> f64 {
+        self.current
+            .bottle_used_ml
+            .get(bottle_id)
+            .copied()
+            .unwrap_or(0.0)
+    }
+
+    /// Current wash-bottle water used on this vessel timeline.
+    #[must_use]
+    pub fn water_used_ml(&self) -> f64 {
+        self.current.water_used_ml
+    }
+
     /// Remaining reagent volume in a bottle, in millilitres.
     #[must_use]
     pub fn remaining_bottle_ml(&self, bottle_id: &str) -> f64 {
@@ -522,12 +595,31 @@ impl LabTimeline {
 
     /// Validate and append one command. Any redoable future is discarded.
     pub fn append(&mut self, command: LabCommand) -> Result<&TimelineEntry, String> {
+        self.append_internal(command, None)
+    }
+
+    /// Append a command while enforcing shared shelf-bottle/wash-bottle
+    /// remaining volumes from all vessels on the bench.
+    pub fn append_with_inventory(
+        &mut self,
+        command: LabCommand,
+        inventory: &SharedInventory,
+    ) -> Result<&TimelineEntry, String> {
+        self.append_internal(command, Some(inventory))
+    }
+
+    fn append_internal(
+        &mut self,
+        command: LabCommand,
+        inventory: Option<&SharedInventory>,
+    ) -> Result<&TimelineEntry, String> {
         let next = apply_command(
             &self.data,
             &self.bottles,
             &self.solids,
             &self.current,
             &command,
+            inventory,
         )?;
         let description = command.description(&self.data);
         self.entries.truncate(self.cursor);
@@ -543,6 +635,52 @@ impl LabTimeline {
         self.entries
             .last()
             .ok_or_else(|| "appended timeline entry is missing".to_owned())
+    }
+
+    /// Check whether the next redoable command still fits the shared
+    /// shelf-bottle/wash-bottle inventory.
+    pub fn can_forward_with_inventory(&self, inventory: &SharedInventory) -> Result<(), String> {
+        let Some(entry) = self.entries.get(self.cursor) else {
+            return Err("no redoable input".to_owned());
+        };
+        match &entry.command {
+            LabCommand::Pour {
+                bottle_id,
+                volume_ml,
+            }
+            | LabCommand::BuretteDrop {
+                bottle_id,
+                volume_ml,
+            }
+            | LabCommand::PipetteDispense {
+                bottle_id,
+                volume_ml,
+            } => {
+                let label = self
+                    .bottles
+                    .iter()
+                    .find(|status| status.bottle.id == *bottle_id)
+                    .map_or(bottle_id.as_str(), |status| status.bottle.label.as_str());
+                if *volume_ml > inventory.bottle_remaining_ml(bottle_id) + 1.0e-9 {
+                    return Err(format!(
+                        "bottle `{label}` does not contain enough liquid to redo this addition"
+                    ));
+                }
+            }
+            LabCommand::AddWater { volume_ml } => {
+                if *volume_ml > inventory.water_remaining_ml + 1.0e-9 {
+                    return Err(
+                        "wash bottle does not contain enough water to redo this addition"
+                            .to_owned(),
+                    );
+                }
+            }
+            LabCommand::AddSolid { .. }
+            | LabCommand::AddGas { .. }
+            | LabCommand::SetTemperature { .. }
+            | LabCommand::SetVessel { .. } => {}
+        }
+        Ok(())
     }
 
     /// Move back one command, if possible.
@@ -585,6 +723,7 @@ impl LabTimeline {
                 &self.solids,
                 &state,
                 &entry.command,
+                None,
             ) {
                 Ok(next) => state = next,
                 Err(_) => break,
@@ -600,6 +739,7 @@ fn apply_command(
     solids: &[SolidStatus],
     state: &AppliedState,
     command: &LabCommand,
+    inventory: Option<&SharedInventory>,
 ) -> Result<AppliedState, String> {
     match command {
         LabCommand::Pour {
@@ -613,12 +753,15 @@ fn apply_command(
         | LabCommand::PipetteDispense {
             bottle_id,
             volume_ml,
-        } => add_solution(data, bottles, state, bottle_id, *volume_ml),
+        } => add_solution(data, bottles, state, bottle_id, *volume_ml, inventory),
         LabCommand::AddWater { volume_ml } => {
             if !volume_ml.is_finite() || *volume_ml <= 0.0 {
                 return Err("water volume must be finite and positive".to_owned());
             }
-            let remaining = data.wash_bottle.capacity_ml - state.water_used_ml;
+            let remaining = inventory.map_or(
+                data.wash_bottle.capacity_ml - state.water_used_ml,
+                SharedInventory::water_remaining_ml,
+            );
             if *volume_ml > remaining + 1.0e-9 {
                 return Err("wash bottle does not contain enough water for this pour".to_owned());
             }
@@ -696,6 +839,7 @@ fn add_solution(
     state: &AppliedState,
     bottle_id: &str,
     volume_ml: f64,
+    inventory: Option<&SharedInventory>,
 ) -> Result<AppliedState, String> {
     if !volume_ml.is_finite() || volume_ml <= 0.0 {
         return Err("pour volume must be finite and positive".to_owned());
@@ -710,8 +854,13 @@ fn add_solution(
             status.bottle.label
         ));
     }
-    let used = state.bottle_used_ml.get(bottle_id).copied().unwrap_or(0.0);
-    let remaining = status.bottle.fill_ml - used;
+    let remaining = inventory.map_or_else(
+        || {
+            let used = state.bottle_used_ml.get(bottle_id).copied().unwrap_or(0.0);
+            status.bottle.fill_ml - used
+        },
+        |inventory| inventory.bottle_remaining_ml(bottle_id),
+    );
     if volume_ml > remaining + 1.0e-9 {
         return Err(format!(
             "bottle `{}` does not contain enough liquid for this addition",
@@ -1084,6 +1233,199 @@ mod tests {
         }
         assert_eq!(first, replayed);
         let _ = data;
+    }
+
+    #[test]
+    fn empty_flask_prepares_independent_custom_solution() {
+        let data = Arc::new(GameData::load_embedded().unwrap());
+        let engine = SolverEngine::load_embedded().unwrap();
+        let (bottle_checks, solid_checks) = checks(&engine, &data);
+        let beaker_setup = LabSetup::sandbox(&data).unwrap();
+        let flask_setup =
+            LabSetup::with_load(&data, "flask_a", 0.0, Vec::new(), Vec::new()).unwrap();
+        let beaker = LabTimeline::with_setup(
+            data.clone(),
+            bottle_checks.clone(),
+            solid_checks.clone(),
+            beaker_setup,
+        )
+        .unwrap();
+        let mut flask =
+            LabTimeline::with_setup(data.clone(), bottle_checks, solid_checks, flask_setup)
+                .unwrap();
+        assert_eq!(flask.dispensed_ml(), 0.0);
+        assert_eq!(flask.current_input().water_mass_kg, 0.0);
+        assert!((beaker.dispensed_ml() - 100.0).abs() < 1.0e-12);
+
+        let inventory = SharedInventory::from_timelines(&data, [&beaker, &flask]);
+        flask
+            .append_with_inventory(LabCommand::AddWater { volume_ml: 100.0 }, &inventory)
+            .unwrap();
+        let expected_water = sim_core::water::liquid_water_density_0_1mpa(data.bench_temperature_k)
+            .unwrap()
+            * 100.0e-6;
+        assert!(
+            (flask.current_input().water_mass_kg - expected_water).abs()
+                <= expected_water * 1.0e-12
+        );
+        assert!(
+            (beaker.current_input().water_mass_kg - expected_water).abs()
+                <= expected_water * 1.0e-12
+        );
+
+        let inventory = SharedInventory::from_timelines(&data, [&beaker, &flask]);
+        flask
+            .append_with_inventory(
+                LabCommand::Pour {
+                    bottle_id: "hcl_0_1".to_owned(),
+                    volume_ml: 5.0,
+                },
+                &inventory,
+            )
+            .unwrap();
+        let hcl = flask
+            .current_input()
+            .additions
+            .iter()
+            .find(|addition| addition.formula == "HCl")
+            .unwrap()
+            .amount_mol;
+        assert!((hcl - 5.0 * 0.1 / 1000.0).abs() < 1.0e-15);
+        assert!((flask.dispensed_ml() - 105.0).abs() < 1.0e-12);
+        assert!(
+            beaker
+                .current_input()
+                .additions
+                .iter()
+                .all(|addition| addition.formula != "HCl")
+        );
+        let science = engine.solve(flask.current_input()).unwrap();
+        assert!(science.ph.is_some());
+        assert!(science.residuals.converged);
+    }
+
+    #[test]
+    fn shared_bottle_and_wash_inventory_across_vessels_and_redo_gate() {
+        let data = Arc::new(GameData::load_embedded().unwrap());
+        let engine = SolverEngine::load_embedded().unwrap();
+        let (bottle_checks, solid_checks) = checks(&engine, &data);
+        let setup_a = LabSetup::with_load(&data, "flask_a", 0.0, Vec::new(), Vec::new()).unwrap();
+        let setup_b = LabSetup::with_load(&data, "flask_b", 0.0, Vec::new(), Vec::new()).unwrap();
+        let setup_beaker = LabSetup::sandbox(&data).unwrap();
+        let mut flask_a = LabTimeline::with_setup(
+            data.clone(),
+            bottle_checks.clone(),
+            solid_checks.clone(),
+            setup_a,
+        )
+        .unwrap();
+        let mut flask_b = LabTimeline::with_setup(
+            data.clone(),
+            bottle_checks.clone(),
+            solid_checks.clone(),
+            setup_b,
+        )
+        .unwrap();
+        let mut beaker =
+            LabTimeline::with_setup(data.clone(), bottle_checks, solid_checks, setup_beaker)
+                .unwrap();
+
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b, &beaker]);
+        assert!((inventory.water_remaining_ml() - 500.0).abs() < 1.0e-12);
+        flask_a
+            .append_with_inventory(
+                LabCommand::Pour {
+                    bottle_id: "hcl_0_1".to_owned(),
+                    volume_ml: 200.0,
+                },
+                &inventory,
+            )
+            .unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b, &beaker]);
+        flask_b
+            .append_with_inventory(
+                LabCommand::Pour {
+                    bottle_id: "hcl_0_1".to_owned(),
+                    volume_ml: 200.0,
+                },
+                &inventory,
+            )
+            .unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b, &beaker]);
+        assert!((inventory.bottle_remaining_ml("hcl_0_1") - 100.0).abs() < 1.0e-12);
+        let error = flask_b
+            .append_with_inventory(
+                LabCommand::Pour {
+                    bottle_id: "hcl_0_1".to_owned(),
+                    volume_ml: 101.0,
+                },
+                &inventory,
+            )
+            .unwrap_err();
+        assert!(error.contains("enough liquid"), "{error}");
+
+        assert!(flask_a.rewind_one());
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b, &beaker]);
+        assert!((inventory.bottle_remaining_ml("hcl_0_1") - 300.0).abs() < 1.0e-12);
+        flask_b
+            .append_with_inventory(
+                LabCommand::Pour {
+                    bottle_id: "hcl_0_1".to_owned(),
+                    volume_ml: 50.0,
+                },
+                &inventory,
+            )
+            .unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b, &beaker]);
+        assert!((inventory.bottle_remaining_ml("hcl_0_1") - 250.0).abs() < 1.0e-12);
+        beaker
+            .append_with_inventory(
+                LabCommand::Pour {
+                    bottle_id: "hcl_0_1".to_owned(),
+                    volume_ml: 100.0,
+                },
+                &inventory,
+            )
+            .unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b, &beaker]);
+        assert!((inventory.bottle_remaining_ml("hcl_0_1") - 150.0).abs() < 1.0e-12);
+        let error = flask_a.can_forward_with_inventory(&inventory).unwrap_err();
+        assert!(error.contains("enough liquid"), "{error}");
+    }
+
+    #[test]
+    fn shared_wash_bottle_inventory_across_vessels() {
+        let data = Arc::new(GameData::load_embedded().unwrap());
+        let engine = SolverEngine::load_embedded().unwrap();
+        let (bottle_checks, solid_checks) = checks(&engine, &data);
+        let setup_a = LabSetup::with_load(&data, "flask_a", 0.0, Vec::new(), Vec::new()).unwrap();
+        let setup_b = LabSetup::with_load(&data, "flask_b", 0.0, Vec::new(), Vec::new()).unwrap();
+        let mut flask_a = LabTimeline::with_setup(
+            data.clone(),
+            bottle_checks.clone(),
+            solid_checks.clone(),
+            setup_a,
+        )
+        .unwrap();
+        let mut flask_b =
+            LabTimeline::with_setup(data.clone(), bottle_checks, solid_checks, setup_b).unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b]);
+        flask_a
+            .append_with_inventory(LabCommand::AddWater { volume_ml: 200.0 }, &inventory)
+            .unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b]);
+        flask_b
+            .append_with_inventory(LabCommand::AddWater { volume_ml: 250.0 }, &inventory)
+            .unwrap();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b]);
+        assert!((inventory.water_remaining_ml() - 50.0).abs() < 1.0e-12);
+        let error = flask_b
+            .append_with_inventory(LabCommand::AddWater { volume_ml: 51.0 }, &inventory)
+            .unwrap_err();
+        assert!(error.contains("enough water"), "{error}");
+        flask_b.rewind_one();
+        let inventory = SharedInventory::from_timelines(&data, [&flask_a, &flask_b]);
+        assert!((inventory.water_remaining_ml() - 300.0).abs() < 1.0e-12);
     }
 
     #[test]

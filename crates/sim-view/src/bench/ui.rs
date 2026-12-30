@@ -27,9 +27,7 @@ use super::scene::{
     AccuracyBadge, QuantityInspector, QuantityView, SceneExtras, SceneTree, build_scene_tree,
     build_scene_tree_with,
 };
-use super::session::{
-    LabCommand, LabSetup, LabTimeline, engine_input_for_setup, initial_engine_input,
-};
+use super::session::{LabCommand, LabSetup, LabTimeline, SharedInventory, engine_input_for_setup};
 use super::sound::{SoundCue, play as play_sound};
 use super::worker::{ClientEvent, SolverClient};
 
@@ -82,12 +80,20 @@ struct ReturnAnim {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PressTarget {
     Meter,
-    Vessel,
+    Vessel(usize),
     Tool(ToolKind),
     LockedBottle(usize),
     SolidJar(usize),
     Burette,
     Waste,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct VesselDrag {
+    index: usize,
+    offset: DPoint,
+    press_pointer: DPoint,
+    moved: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -100,6 +106,7 @@ struct BuretteDrag {
 #[derive(Debug, Clone, Copy)]
 struct DropAnim {
     started_s: f64,
+    target_x: f32,
     target_y: f32,
     colour: RgbColour,
 }
@@ -107,7 +114,7 @@ struct DropAnim {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PendingTarget {
     Bootstrap,
-    State(usize),
+    State { vessel: usize, index: usize },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -116,31 +123,41 @@ struct PendingJob {
     target: PendingTarget,
 }
 
+#[derive(Debug, Clone)]
+struct VesselRuntime {
+    spec_id: String,
+    label: String,
+    setup: LabSetup,
+    timeline: Option<LabTimeline>,
+    results: Vec<Option<Result<EngineScience, String>>>,
+    position: DPoint,
+    home_position: DPoint,
+}
+
 /// Persistent game-bench screen.
 pub struct BenchScreen {
     data: Option<Arc<GameData>>,
     client: Option<SolverClient>,
     setup_error: Option<String>,
-    timeline: Option<LabTimeline>,
+    vessels: Vec<VesselRuntime>,
+    active_vessel: usize,
     bottle_checks: Vec<(String, Result<(), String>)>,
-    results: Vec<Option<Result<EngineScience, String>>>,
     pending: Option<PendingJob>,
     next_seq: u64,
     solver_last_ms: Option<f64>,
     last_reply_s: Option<f64>,
     message: Option<String>,
     selected_inspector_id: Option<String>,
-    vessel_id: String,
     probe_attached: bool,
     thermometer_attached: bool,
     drag_tool: Option<ToolDrag>,
     drag_probe: Option<ProbeDrag>,
+    drag_vessel: Option<VesselDrag>,
     press_target: Option<PressTarget>,
     press_pointer: Option<DPoint>,
     return_anim: Option<ReturnAnim>,
     next_step_at: Option<f64>,
     solid_checks: Vec<(String, Result<(), String>)>,
-    start_setup: Option<LabSetup>,
     challenge_def: Option<ChallengeDef>,
     challenge_eval: Option<ChallengeEvaluation>,
     mystery_def: Option<MysteryCase>,
@@ -174,7 +191,9 @@ impl std::fmt::Debug for BenchScreen {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("BenchScreen")
-            .field("has_timeline", &self.timeline.is_some())
+            .field("has_timeline", &self.active_timeline().is_some())
+            .field("vessels", &self.vessels.len())
+            .field("active_vessel", &self.active_vessel)
             .field("pending", &self.pending)
             .finish_non_exhaustive()
     }
@@ -221,26 +240,25 @@ impl BenchScreen {
             data: None,
             client: None,
             setup_error: None,
-            timeline: None,
+            vessels: Vec::new(),
+            active_vessel: 0,
             bottle_checks: Vec::new(),
-            results: Vec::new(),
             pending: None,
             next_seq: 1,
             solver_last_ms: None,
             last_reply_s: None,
             message: None,
             selected_inspector_id: None,
-            vessel_id: String::new(),
             probe_attached: false,
             thermometer_attached: false,
             drag_tool: None,
             drag_probe: None,
+            drag_vessel: None,
             press_target: None,
             press_pointer: None,
             return_anim: None,
             next_step_at: None,
             solid_checks: Vec::new(),
-            start_setup,
             challenge_def: None,
             challenge_eval: None,
             mystery_def: None,
@@ -271,10 +289,53 @@ impl BenchScreen {
         };
         match GameData::load_embedded() {
             Ok(data) => {
-                screen.vessel_id = screen.start_setup.as_ref().map_or_else(
-                    || data.initial_vessel.clone(),
-                    |setup| setup.vessel_id.clone(),
-                );
+                if let Some(setup) = start_setup {
+                    let label = data
+                        .vessel(&setup.vessel_id)
+                        .map(|vessel| vessel.label.clone())
+                        .unwrap_or_else(|| setup.vessel_id.clone());
+                    let position = DPoint::new(480.0, 652.0);
+                    screen.vessels.push(VesselRuntime {
+                        spec_id: setup.vessel_id.clone(),
+                        label,
+                        setup,
+                        timeline: None,
+                        results: Vec::new(),
+                        position,
+                        home_position: position,
+                    });
+                } else {
+                    for entry in &data.sandbox_vessels {
+                        match LabSetup::with_load(
+                            &data,
+                            &entry.vessel_id,
+                            entry.initial_fill_ml,
+                            Vec::new(),
+                            Vec::new(),
+                        ) {
+                            Ok(setup) => {
+                                let position = DPoint::new(entry.x, entry.bottom_y);
+                                screen.vessels.push(VesselRuntime {
+                                    spec_id: entry.vessel_id.clone(),
+                                    label: entry.label.clone(),
+                                    setup,
+                                    timeline: None,
+                                    results: Vec::new(),
+                                    position,
+                                    home_position: position,
+                                });
+                            }
+                            Err(error) => {
+                                screen.setup_error = Some(error);
+                                return screen;
+                            }
+                        }
+                    }
+                }
+                if screen.vessels.is_empty() {
+                    screen.setup_error = Some("game data defines no bench vessels".to_owned());
+                    return screen;
+                }
                 screen.pipette_fills = vec![None; data.pipette_volumes_ml.len()];
                 screen.burette_bottle = data
                     .bottles
@@ -300,6 +361,61 @@ impl BenchScreen {
         screen
     }
 
+    fn fixed_vessel_mode(&self) -> bool {
+        self.challenge_def.is_some() || self.mystery_def.is_some()
+    }
+
+    fn active_slot(&self) -> Option<&VesselRuntime> {
+        self.vessels.get(self.active_vessel)
+    }
+
+    fn active_slot_mut(&mut self) -> Option<&mut VesselRuntime> {
+        self.vessels.get_mut(self.active_vessel)
+    }
+
+    fn active_timeline(&self) -> Option<&LabTimeline> {
+        self.active_slot().and_then(|slot| slot.timeline.as_ref())
+    }
+
+    fn active_timeline_mut(&mut self) -> Option<&mut LabTimeline> {
+        self.active_slot_mut()
+            .and_then(|slot| slot.timeline.as_mut())
+    }
+
+    fn active_results(&self) -> &[Option<Result<EngineScience, String>>] {
+        self.active_slot()
+            .map_or(&[], |slot| slot.results.as_slice())
+    }
+
+    fn slot_spec(&self, index: usize) -> Option<&VesselSpec> {
+        let data = self.data.as_ref()?;
+        let slot = self.vessels.get(index)?;
+        data.vessel(&slot.spec_id)
+    }
+
+    fn vessel_geometry(&self, index: usize) -> Option<VesselGeometry> {
+        let spec = self.slot_spec(index)?;
+        let slot = self.vessels.get(index)?;
+        Some(VesselGeometry::from_spec_at(
+            spec,
+            slot.position.x,
+            slot.position.y,
+        ))
+    }
+
+    fn shared_inventory(&self) -> Option<SharedInventory> {
+        let data = self.data.as_ref()?;
+        let timelines: Vec<&LabTimeline> = self
+            .vessels
+            .iter()
+            .filter_map(|slot| slot.timeline.as_ref())
+            .collect();
+        if timelines.is_empty() {
+            return None;
+        }
+        Some(SharedInventory::from_timelines(data, timelines))
+    }
+
     /// Whether this screen is a challenge.
     #[must_use]
     pub fn challenge_title(&self) -> Option<&str> {
@@ -321,11 +437,11 @@ impl BenchScreen {
         let Some(data) = self.data.as_ref() else {
             return;
         };
-        let input = match self.start_setup.as_ref() {
-            Some(setup) => engine_input_for_setup(data, setup),
-            None => initial_engine_input(data),
+        let Some(slot) = self.vessels.first() else {
+            self.setup_error = Some("game data defines no bench vessels".to_owned());
+            return;
         };
-        let input = match input {
+        let input = match engine_input_for_setup(data, &slot.setup) {
             Ok(input) => input,
             Err(error) => {
                 self.setup_error = Some(error);
@@ -358,8 +474,12 @@ impl BenchScreen {
             PendingTarget::Bootstrap => {
                 self.setup_error = Some(error);
             }
-            PendingTarget::State(index) => {
-                if let Some(slot) = self.results.get_mut(index) {
+            PendingTarget::State { vessel, index } => {
+                if let Some(slot) = self
+                    .vessels
+                    .get_mut(vessel)
+                    .and_then(|slot| slot.results.get_mut(index))
+                {
                     *slot = Some(Err(error.clone()));
                 }
                 self.message = Some(error);
@@ -386,17 +506,24 @@ impl BenchScreen {
                     }
                     self.pending = None;
                     self.solver_last_ms = reply.solve_ms;
-                    self.last_reply_s = Some(now_s);
                     match pending.target {
-                        PendingTarget::Bootstrap => self.finish_bootstrap(*reply),
-                        PendingTarget::State(index) => {
-                            if let Some(slot) = self.results.get_mut(index) {
-                                *slot = Some(reply.result);
+                        PendingTarget::Bootstrap => {
+                            self.last_reply_s = Some(now_s);
+                            self.finish_bootstrap(*reply);
+                        }
+                        PendingTarget::State { vessel, index } => {
+                            if vessel == self.active_vessel {
+                                self.last_reply_s = Some(now_s);
                             }
-                            if self
-                                .timeline
-                                .as_ref()
-                                .is_some_and(|timeline| timeline.cursor() == index)
+                            if let Some(slot) = self.vessels.get_mut(vessel)
+                                && let Some(entry) = slot.results.get_mut(index)
+                            {
+                                *entry = Some(reply.result);
+                            }
+                            if vessel == self.active_vessel
+                                && self
+                                    .active_timeline()
+                                    .is_some_and(|timeline| timeline.cursor() == index)
                             {
                                 self.refresh_challenge_eval();
                             }
@@ -408,15 +535,20 @@ impl BenchScreen {
                     if let Some(pending) = self.pending.take() {
                         match pending.target {
                             PendingTarget::Bootstrap => self.setup_error = Some(error),
-                            PendingTarget::State(index) => {
-                                if let Some(slot) = self.results.get_mut(index) {
-                                    *slot = Some(Err(error));
+                            PendingTarget::State { vessel, index } => {
+                                if let Some(slot) = self.vessels.get_mut(vessel)
+                                    && let Some(entry) = slot.results.get_mut(index)
+                                {
+                                    *entry = Some(Err(error));
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+        if self.pending.is_none() {
+            self.request_active_state_if_missing();
         }
     }
 
@@ -445,34 +577,38 @@ impl BenchScreen {
             self.setup_error = Some(error.clone());
             return;
         }
-        let setup = match self.start_setup.clone() {
-            Some(setup) => setup,
-            None => match LabSetup::sandbox(data) {
-                Ok(setup) => setup,
+        let setups: Vec<LabSetup> = self.vessels.iter().map(|slot| slot.setup.clone()).collect();
+        let mut built = Vec::with_capacity(setups.len());
+        for setup in setups {
+            match LabTimeline::with_setup(
+                Arc::clone(data),
+                reply.bottle_checks.clone(),
+                reply.solid_checks.clone(),
+                setup,
+            ) {
+                Ok(timeline) => built.push(timeline),
                 Err(error) => {
                     self.setup_error = Some(error);
                     return;
                 }
-            },
-        };
-        self.vessel_id = setup.vessel_id.clone();
-        match LabTimeline::with_setup(
-            Arc::clone(data),
-            reply.bottle_checks.clone(),
-            reply.solid_checks.clone(),
-            setup,
-        ) {
-            Ok(timeline) => {
-                self.bottle_checks = reply.bottle_checks;
-                self.solid_checks = reply.solid_checks;
-                self.timeline = Some(timeline);
-                self.results = vec![Some(reply.result)];
-                if let Some(Err(error)) = self.results.first().and_then(Option::as_ref) {
-                    self.message = Some(error.clone());
-                }
-                self.refresh_challenge_eval();
             }
-            Err(error) => self.setup_error = Some(error),
+        }
+        self.bottle_checks = reply.bottle_checks;
+        self.solid_checks = reply.solid_checks;
+        for (index, timeline) in built.into_iter().enumerate() {
+            let slot = &mut self.vessels[index];
+            slot.timeline = Some(timeline);
+            slot.results = vec![None];
+        }
+        if let Some(first) = self.vessels.first_mut() {
+            first.results = vec![Some(reply.result)];
+            if let Some(Err(error)) = first.results.first().and_then(Option::as_ref) {
+                self.message = Some(error.clone());
+            }
+        }
+        self.refresh_challenge_eval();
+        if self.pending.is_none() {
+            self.request_active_state_if_missing();
         }
     }
 
@@ -481,13 +617,13 @@ impl BenchScreen {
             self.challenge_eval = None;
             return;
         };
-        let Some(timeline) = self.timeline.as_ref() else {
+        let Some(timeline) = self.active_timeline() else {
             return;
         };
         let cursor = timeline.cursor();
         let input = timeline.input_at(cursor).cloned();
         let science = self
-            .results
+            .active_results()
             .get(cursor)
             .and_then(Option::as_ref)
             .and_then(|result| result.as_ref().ok())
@@ -507,16 +643,30 @@ impl BenchScreen {
         if self.pending.is_some() {
             return false;
         }
-        let Some(timeline) = self.timeline.as_mut() else {
+        let Some(inventory) = self.shared_inventory() else {
+            self.message = Some("Bench timeline is not ready yet.".to_owned());
             return false;
         };
-        if let Err(error) = timeline.append(command) {
-            self.message = Some(error);
-            return false;
-        }
-        let cursor = timeline.cursor();
-        self.results.truncate(timeline.len());
-        self.results.push(None);
+        let cursor = {
+            let Some(slot) = self.vessels.get_mut(self.active_vessel) else {
+                return false;
+            };
+            let Some(timeline) = slot.timeline.as_mut() else {
+                return false;
+            };
+            if let Err(error) = timeline.append_with_inventory(command, &inventory) {
+                self.message = Some(error);
+                return false;
+            }
+            let cursor = timeline.cursor();
+            let len = timeline.len();
+            slot.results.truncate(len);
+            if slot.results.len() < len {
+                slot.results.resize(len, None);
+            }
+            slot.results.push(None);
+            cursor
+        };
         self.return_anim = None;
         self.message = None;
         self.request_state(cursor);
@@ -525,18 +675,50 @@ impl BenchScreen {
     }
 
     fn request_state(&mut self, index: usize) {
+        let _ = self.request_state_for(self.active_vessel, index);
+    }
+
+    fn request_state_for(&mut self, vessel_index: usize, index: usize) -> bool {
+        if self.pending.is_some() {
+            return false;
+        }
+        let input = {
+            let Some(slot) = self.vessels.get(vessel_index) else {
+                return false;
+            };
+            let Some(timeline) = slot.timeline.as_ref() else {
+                return false;
+            };
+            if slot.results.get(index).is_some_and(Option::is_some) {
+                return false;
+            }
+            let Some(input) = timeline.input_at(index).cloned() else {
+                return false;
+            };
+            if input.water_mass_kg <= 0.0 {
+                return false;
+            }
+            input
+        };
+        self.submit_job(
+            PendingTarget::State {
+                vessel: vessel_index,
+                index,
+            },
+            input,
+            false,
+        );
+        true
+    }
+
+    fn request_active_state_if_missing(&mut self) {
         if self.pending.is_some() {
             return;
         }
-        let input = self
-            .timeline
-            .as_ref()
-            .and_then(|timeline| timeline.input_at(index))
-            .cloned();
-        let Some(input) = input else {
+        let Some(cursor) = self.active_timeline().map(LabTimeline::cursor) else {
             return;
         };
-        self.submit_job(PendingTarget::State(index), input, false);
+        let _ = self.request_state_for(self.active_vessel, cursor);
     }
 
     fn reset_bench(&mut self) {
@@ -546,10 +728,12 @@ impl BenchScreen {
         self.pending = None;
         self.drag_tool = None;
         self.drag_probe = None;
+        self.drag_vessel = None;
         self.press_target = None;
         self.press_pointer = None;
         self.return_anim = None;
         self.next_step_at = None;
+        self.last_reply_s = None;
         self.probe_attached = false;
         self.thermometer_attached = false;
         self.stirring = false;
@@ -571,75 +755,88 @@ impl BenchScreen {
         self.burette_remaining_ml = data.burette_capacity_ml;
         self.message = None;
         self.selected_inspector_id = None;
-        let setup = match self.start_setup.clone() {
-            Some(setup) => Ok(setup),
-            None => LabSetup::sandbox(&data),
-        };
-        let timeline = setup.and_then(|setup| {
-            self.vessel_id = setup.vessel_id.clone();
-            LabTimeline::with_setup(
-                data,
+        self.active_vessel = 0;
+        let mut failure = None;
+        for slot in &mut self.vessels {
+            slot.position = slot.home_position;
+            match LabTimeline::with_setup(
+                Arc::clone(&data),
                 self.bottle_checks.clone(),
                 self.solid_checks.clone(),
-                setup,
-            )
-        });
-        match timeline {
-            Ok(timeline) => {
-                self.timeline = Some(timeline);
-                self.results = vec![None];
-                self.request_state(0);
+                slot.setup.clone(),
+            ) {
+                Ok(timeline) => {
+                    slot.timeline = Some(timeline);
+                    slot.results = vec![None];
+                }
+                Err(error) => {
+                    slot.timeline = None;
+                    failure = Some(error);
+                }
             }
-            Err(error) => self.message = Some(error),
+        }
+        if let Some(error) = failure {
+            self.message = Some(error);
+        } else {
+            self.request_state(0);
         }
     }
 
-    fn latest_science(&self) -> Option<&EngineScience> {
-        let timeline = self.timeline.as_ref()?;
+    fn slot_science(&self, vessel_index: usize) -> Option<&EngineScience> {
+        let slot = self.vessels.get(vessel_index)?;
+        let timeline = slot.timeline.as_ref()?;
         let cursor = timeline.cursor();
         for index in (0..=cursor).rev() {
-            if let Some(Some(Ok(science))) = self.results.get(index) {
+            if let Some(Some(Ok(science))) = slot.results.get(index) {
                 return Some(science);
             }
         }
         None
     }
 
-    fn latest_result(&self) -> Option<&Result<EngineScience, String>> {
-        let timeline = self.timeline.as_ref()?;
+    fn slot_result(&self, vessel_index: usize) -> Option<&Result<EngineScience, String>> {
+        let slot = self.vessels.get(vessel_index)?;
+        let timeline = slot.timeline.as_ref()?;
         let cursor = timeline.cursor();
         for index in (0..=cursor).rev() {
-            if let Some(result) = self.results.get(index).and_then(Option::as_ref) {
+            if let Some(result) = slot.results.get(index).and_then(Option::as_ref) {
                 return Some(result);
             }
         }
         None
     }
 
+    fn latest_science(&self) -> Option<&EngineScience> {
+        self.slot_science(self.active_vessel)
+    }
+
+    fn latest_result(&self) -> Option<&Result<EngineScience, String>> {
+        self.slot_result(self.active_vessel)
+    }
+
     fn current_vessel_spec(&self) -> Option<&VesselSpec> {
         let data = self.data.as_ref()?;
-        let vessel_id = self
-            .timeline
-            .as_ref()
-            .map_or(self.vessel_id.as_str(), LabTimeline::vessel_id);
-        data.vessel(vessel_id)
+        self.active_slot()
+            .and_then(|slot| data.vessel(&slot.spec_id))
             .or_else(|| data.vessel(&data.initial_vessel))
     }
 
     fn current_fill_fraction(&self) -> f32 {
-        let (Some(data), Some(vessel)) = (self.data.as_ref(), self.current_vessel_spec()) else {
+        let Some(vessel) = self.current_vessel_spec() else {
             return 0.0;
         };
         let volume = self
-            .timeline
-            .as_ref()
-            .map_or(data.initial_fill_ml, LabTimeline::dispensed_ml);
+            .active_timeline()
+            .map(LabTimeline::dispensed_ml)
+            .or_else(|| self.active_slot().map(|slot| slot.setup.water_fill_ml))
+            .unwrap_or(0.0);
         (volume / vessel.capacity_ml).clamp(0.0, 1.0) as f32
     }
 
     fn scene_tree(&self) -> Option<SceneTree> {
         let data = self.data.as_ref()?;
-        let timeline = self.timeline.as_ref()?;
+        let timeline = self.active_timeline()?;
+        let has_solvent = timeline.current_input().water_mass_kg > 0.0;
         let burette_bottle = self
             .burette_bottle
             .and_then(|index| data.bottles.get(index));
@@ -648,9 +845,9 @@ impl BenchScreen {
             data,
             timeline,
             self.latest_science(),
-            self.probe_attached,
+            self.probe_attached && has_solvent,
             SceneExtras {
-                thermometer_attached: self.thermometer_attached,
+                thermometer_attached: self.thermometer_attached && has_solvent,
                 carried_solid,
                 burette_bottle,
                 burette_remaining_ml: self.burette_remaining_ml,
@@ -698,7 +895,7 @@ impl BenchScreen {
     }
 
     fn remaining_for_kind(&self, kind: ToolKind) -> f64 {
-        let Some(timeline) = self.timeline.as_ref() else {
+        let Some(inventory) = self.shared_inventory() else {
             return 0.0;
         };
         match kind {
@@ -706,8 +903,8 @@ impl BenchScreen {
                 .data
                 .as_ref()
                 .and_then(|data| data.bottles.get(index))
-                .map_or(0.0, |bottle| timeline.remaining_bottle_ml(&bottle.id)),
-            ToolKind::Wash => timeline.remaining_water_ml(),
+                .map_or(0.0, |bottle| inventory.bottle_remaining_ml(&bottle.id)),
+            ToolKind::Wash => inventory.water_remaining_ml(),
             ToolKind::Pipette(_) => 0.0,
         }
     }
@@ -746,12 +943,8 @@ impl BenchScreen {
             ProbeKind::Ph => self.probe_attached,
             ProbeKind::Thermometer => self.thermometer_attached,
         };
-        if attached && let Some(vessel) = self.current_vessel_spec() {
-            return attached_probe_pose(
-                VesselGeometry::from_spec(vessel),
-                self.current_fill_fraction(),
-            )
-            .handle;
+        if attached && let Some(vessel) = self.vessel_geometry(self.active_vessel) {
+            return attached_probe_pose(vessel, self.current_fill_fraction()).handle;
         }
         match kind {
             ProbeKind::Ph => parked_probe_pose().handle,
@@ -760,10 +953,15 @@ impl BenchScreen {
     }
 
     fn tip_inside_liquid(&self, tip: DPoint) -> bool {
-        let Some(spec) = self.current_vessel_spec() else {
+        if self
+            .active_timeline()
+            .is_none_or(|timeline| timeline.current_input().water_mass_kg <= 0.0)
+        {
+            return false;
+        }
+        let Some(vessel) = self.vessel_geometry(self.active_vessel) else {
             return false;
         };
-        let vessel = VesselGeometry::from_spec(spec);
         let fill = self.current_fill_fraction();
         if fill <= 0.01 {
             return false;
@@ -781,43 +979,98 @@ impl BenchScreen {
         let Some(spec) = self.current_vessel_spec() else {
             return 0.0;
         };
-        let vessel = VesselGeometry::from_spec(spec);
+        let Some(vessel) = self.vessel_geometry(self.active_vessel) else {
+            return 0.0;
+        };
         let fill = self.current_fill_fraction();
         let height = super::render::liquid_height_fraction(spec.style, fill);
         vessel.bottom_y - 9.0 - (vessel.bottom_y - vessel.top_y - 18.0) * height
     }
 
-    fn cycle_vessel(&mut self) {
-        if self.challenge_def.is_some() {
-            self.message = Some("The vessel is fixed by this challenge.".to_owned());
-            return;
+    fn vessel_at_point(&self, point: DPoint) -> Option<usize> {
+        let mut order = Vec::with_capacity(self.vessels.len());
+        if self.active_vessel < self.vessels.len() {
+            order.push(self.active_vessel);
         }
-        let Some(data) = self.data.as_ref() else {
-            return;
+        for index in (0..self.vessels.len()).rev() {
+            if index != self.active_vessel {
+                order.push(index);
+            }
+        }
+        for index in order {
+            let Some(vessel) = self.vessel_geometry(index) else {
+                continue;
+            };
+            let half = vessel.half_width + 16.0;
+            if (point.x - vessel.cx).abs() <= half
+                && point.y >= vessel.top_y - 26.0
+                && point.y <= vessel.bottom_y + 28.0
+            {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    fn vessel_drop_at_point(&self, point: DPoint) -> Option<usize> {
+        let mut order = Vec::with_capacity(self.vessels.len());
+        if self.active_vessel < self.vessels.len() {
+            order.push(self.active_vessel);
+        }
+        for index in (0..self.vessels.len()).rev() {
+            if index != self.active_vessel {
+                order.push(index);
+            }
+        }
+        for index in order {
+            let Some(vessel) = self.vessel_geometry(index) else {
+                continue;
+            };
+            if (point.x - vessel.cx).abs() <= vessel.half_width + 30.0
+                && point.y >= vessel.top_y - 70.0
+                && point.y <= vessel.bottom_y + 20.0
+            {
+                return Some(index);
+            }
+        }
+        None
+    }
+
+    fn clamp_vessel_position(&self, index: usize, position: DPoint) -> DPoint {
+        let Some(spec) = self.slot_spec(index) else {
+            return position;
         };
-        let current_id = self
-            .timeline
-            .as_ref()
-            .map_or(self.vessel_id.as_str(), LabTimeline::vessel_id);
-        let current_index = data
-            .vessels
-            .iter()
-            .position(|vessel| vessel.id == current_id)
-            .unwrap_or(0);
-        let next = &data.vessels[(current_index + 1) % data.vessels.len()];
-        let next_id = next.id.clone();
-        if self.pending.is_some() {
-            self.message =
-                Some("Solver is busy; wait a moment before moving the vessel.".to_owned());
+        let half_width = spec.width_ratio * DESIGN_WIDTH * 0.5;
+        let height = spec.height_ratio * DESIGN_HEIGHT;
+        let min_x = half_width + 18.0;
+        let max_x = (DESIGN_WIDTH - half_width - 18.0).max(min_x);
+        let min_y = 220.0 + height;
+        let max_y = 668.0_f32.max(min_y);
+        DPoint::new(
+            position.x.clamp(min_x, max_x),
+            position.y.clamp(min_y, max_y),
+        )
+    }
+
+    fn select_vessel(&mut self, index: usize) {
+        if index >= self.vessels.len() || index == self.active_vessel {
             return;
         }
-        if self.append_command(
-            LabCommand::SetVessel {
-                vessel_id: next_id.clone(),
-            },
-            0.0,
-        ) {
-            self.vessel_id = next_id;
+        self.active_vessel = index;
+        self.probe_attached = false;
+        self.thermometer_attached = false;
+        self.drag_tool = None;
+        self.drag_probe = None;
+        self.return_anim = None;
+        self.next_step_at = None;
+        self.burette_drag = None;
+        self.burette_angle_deg = 0.0;
+        self.gas_valve_hold = false;
+        self.heater_hold = false;
+        self.message = None;
+        self.refresh_challenge_eval();
+        if self.pending.is_none() {
+            self.request_active_state_if_missing();
         }
     }
 
@@ -872,7 +1125,41 @@ impl BenchScreen {
             self.heater_next_at = None;
         }
 
-        let vessel_spec_for_drag = self.current_vessel_spec().cloned();
+        let active_vessel_geometry = self.vessel_geometry(self.active_vessel);
+        if let Some(mut drag) = self.drag_vessel {
+            if let Some(pointer) = pointer {
+                let distance_from_press = ((pointer.x - drag.press_pointer.x).powi(2)
+                    + (pointer.y - drag.press_pointer.y).powi(2))
+                .sqrt();
+                if distance_from_press > 8.0 {
+                    drag.moved = true;
+                }
+                if drag.moved {
+                    if drag.index != self.active_vessel {
+                        self.select_vessel(drag.index);
+                    }
+                    let raw = DPoint::new(pointer.x - drag.offset.x, pointer.y - drag.offset.y);
+                    let clamped = self.clamp_vessel_position(drag.index, raw);
+                    if let Some(slot) = self.vessels.get_mut(drag.index) {
+                        slot.position = clamped;
+                    }
+                }
+            }
+            self.drag_vessel = Some(drag);
+            if released || !down {
+                let drag = self.drag_vessel.take().unwrap_or(drag);
+                if drag.moved {
+                    self.press_target = None;
+                    if let Some(slot) = self.vessels.get(drag.index) {
+                        self.message = Some(format!(
+                            "Moved {}. Drag to reposition; tap a vessel to select it.",
+                            slot.label
+                        ));
+                    }
+                }
+            }
+        }
+
         if let Some(drag) = self.drag_tool.as_mut() {
             if let Some(pointer) = pointer {
                 let distance_from_press = ((pointer.x - drag.press_pointer.x).powi(2)
@@ -889,10 +1176,8 @@ impl BenchScreen {
                     drag.angle_deg = ((pointer.x - drag.press_pointer.x) * 0.35).clamp(-25.0, 25.0);
                     drag.tilt_deg = 0.0;
                 } else {
-                    let vessel_spec = vessel_spec_for_drag
-                        .clone()
-                        .unwrap_or_else(|| data.vessels[0].clone());
-                    let vessel = VesselGeometry::from_spec(&vessel_spec);
+                    let vessel = active_vessel_geometry
+                        .unwrap_or_else(|| VesselGeometry::from_spec(&data.vessels[0]));
                     if !drag.docked {
                         let center = DPoint::new(
                             pointer.x - drag.grab_offset.x,
@@ -1011,6 +1296,7 @@ impl BenchScreen {
     fn handle_press(&mut self, data: &GameData, pointer: DPoint) {
         self.press_target = None;
         self.press_pointer = Some(pointer);
+        self.drag_vessel = None;
 
         // Probe handles (nearest within hit radius).
         if self.tool_allowed("ph_probe") {
@@ -1113,8 +1399,7 @@ impl BenchScreen {
                         return;
                     }
                     let locked = self
-                        .timeline
-                        .as_ref()
+                        .active_timeline()
                         .and_then(|timeline| timeline.bottles().get(index))
                         .is_some_and(|status| !status.is_unlocked());
                     if locked {
@@ -1151,14 +1436,18 @@ impl BenchScreen {
             });
             return;
         }
-        if let Some(spec) = self.current_vessel_spec() {
-            let vessel = VesselGeometry::from_spec(spec);
-            let half = vessel.half_width + 16.0;
-            if (pointer.x - vessel.cx).abs() <= half
-                && pointer.y >= vessel.top_y - 26.0
-                && pointer.y <= vessel.bottom_y + 28.0
+        if let Some(index) = self.vessel_at_point(pointer) {
+            self.press_target = Some(PressTarget::Vessel(index));
+            if !self.fixed_vessel_mode()
+                && let Some(slot) = self.vessels.get(index)
             {
-                self.press_target = Some(PressTarget::Vessel);
+                let position = slot.position;
+                self.drag_vessel = Some(VesselDrag {
+                    index,
+                    offset: DPoint::new(pointer.x - position.x, pointer.y - position.y),
+                    press_pointer: pointer,
+                    moved: false,
+                });
             }
         }
     }
@@ -1184,14 +1473,19 @@ impl BenchScreen {
             }
             let filled = self.pipette_fills.get(slot).and_then(|fill| *fill);
             if let Some(bottle_index) = filled {
-                let Some(spec) = self.current_vessel_spec() else {
+                let target_vessel = self
+                    .vessel_drop_at_point(release_pointer)
+                    .unwrap_or(self.active_vessel);
+                let Some(vessel) = self.vessel_geometry(target_vessel) else {
                     return;
                 };
-                let vessel = VesselGeometry::from_spec(spec);
                 let in_vessel = (release_pointer.x - vessel.cx).abs() <= vessel.half_width + 30.0
                     && release_pointer.y >= vessel.top_y - 70.0
                     && release_pointer.y <= vessel.bottom_y + 20.0;
                 if in_vessel && drag.moved {
+                    if target_vessel != self.active_vessel {
+                        self.select_vessel(target_vessel);
+                    }
                     let volume = self
                         .data
                         .as_ref()
@@ -1232,8 +1526,7 @@ impl BenchScreen {
                 let cassette = data.bottles.get(index);
                 let allowed = self.bottle_allowed(index);
                 let locked = self
-                    .timeline
-                    .as_ref()
+                    .active_timeline()
                     .and_then(|timeline| timeline.bottles().get(index))
                     .is_some_and(|status| !status.is_unlocked());
                 if allowed
@@ -1327,8 +1620,7 @@ impl BenchScreen {
             return;
         };
         let locked_reason = self
-            .timeline
-            .as_ref()
+            .active_timeline()
             .and_then(|timeline| timeline.solid_status(&solid.id))
             .and_then(|status| status.locked_reason.clone());
         if let Some(reason) = locked_reason {
@@ -1337,7 +1629,7 @@ impl BenchScreen {
         }
         self.carried_heap = Some(index);
         self.message = Some(format!(
-            "Balance: {:.4} g ({}). Tap the vessel to add, or the waste bin to discard.",
+            "Balance: {:.4} g ({}). Tap a vessel to add, or the waste bin to discard.",
             solid.heap_mass_g(),
             solid.label
         ));
@@ -1346,23 +1638,30 @@ impl BenchScreen {
     fn handle_tap(&mut self, _data: &GameData, target: PressTarget, now_s: f64) {
         match target {
             PressTarget::Meter => self.open_quantity("ph_reading"),
-            PressTarget::Vessel => {
-                if let Some(index) = self.carried_heap.take() {
+            PressTarget::Vessel(vessel_index) => {
+                if let Some(heap_index) = self.carried_heap.take() {
                     let solid_id = self
                         .data
                         .as_ref()
-                        .and_then(|data| data.solids.get(index))
+                        .and_then(|data| data.solids.get(heap_index))
                         .map(|solid| solid.id.clone());
                     let Some(solid_id) = solid_id else {
                         return;
                     };
+                    if vessel_index != self.active_vessel {
+                        self.select_vessel(vessel_index);
+                    }
                     if !self.append_command(LabCommand::AddSolid { solid_id, heaps: 1 }, now_s) {
-                        self.carried_heap = Some(index);
+                        self.carried_heap = Some(heap_index);
                     } else {
                         self.cue(SoundCue::Clink);
                     }
+                } else if self.fixed_vessel_mode() {
+                    if vessel_index == self.active_vessel {
+                        self.message = Some("The vessel is fixed by this challenge.".to_owned());
+                    }
                 } else {
-                    self.cycle_vessel();
+                    self.select_vessel(vessel_index);
                 }
             }
             PressTarget::Tool(ToolKind::Bottle(index)) => {
@@ -1393,8 +1692,7 @@ impl BenchScreen {
                 let found = self.data.as_ref().and_then(|data| {
                     data.bottles.get(index).map(|bottle| {
                         let reason = self
-                            .timeline
-                            .as_ref()
+                            .active_timeline()
                             .and_then(|timeline| timeline.bottle_status(&bottle.id))
                             .and_then(|status| status.locked_reason.clone());
                         (bottle.id.clone(), bottle.label.clone(), reason)
@@ -1557,6 +1855,9 @@ impl BenchScreen {
         self.burette_remaining_ml = (self.burette_remaining_ml - drop_ml).max(0.0);
         self.drops.push(DropAnim {
             started_s: now_s,
+            target_x: self
+                .vessel_geometry(self.active_vessel)
+                .map_or(BURETTE_TIP.x, |vessel| vessel.cx),
             target_y: self.liquid_surface_y(),
             colour: bottle.cap_colour,
         });
@@ -1597,8 +1898,7 @@ impl BenchScreen {
         }
         self.heater_next_at = Some(now_s + 0.6);
         let current = self
-            .timeline
-            .as_ref()
+            .active_timeline()
             .map_or(298.15, |timeline| timeline.current_input().temperature_k);
         let Some((min_k, max_k)) = self
             .latest_science()
@@ -1632,10 +1932,10 @@ impl BenchScreen {
     }
 
     fn latest_science_index(&self) -> Option<usize> {
-        let timeline = self.timeline.as_ref()?;
+        let timeline = self.active_timeline()?;
         let cursor = timeline.cursor();
         for index in (0..=cursor).rev() {
-            if let Some(Some(Ok(_))) = self.results.get(index) {
+            if let Some(Some(Ok(_))) = self.active_results().get(index) {
                 return Some(index);
             }
         }
@@ -1645,7 +1945,7 @@ impl BenchScreen {
     fn build_visual(&self, now_s: f64) -> Option<(SceneVisual, &VesselSpec)> {
         let data = self.data.as_ref()?;
         let spec = self.current_vessel_spec()?;
-        let vessel = VesselGeometry::from_spec(spec);
+        let vessel = self.vessel_geometry(self.active_vessel)?;
         let fill_fraction = self.current_fill_fraction();
         let return_eased = self
             .return_anim
@@ -1655,8 +1955,7 @@ impl BenchScreen {
         for (index, bottle) in data.bottles.iter().enumerate() {
             let shelf_center = shelf_bottle_center(index);
             let status = self
-                .timeline
-                .as_ref()
+                .active_timeline()
                 .and_then(|timeline| timeline.bottle_status(&bottle.id));
             let engine_locked = status.is_some_and(|status| !status.is_unlocked());
             let unavailable = !self.bottle_allowed(index);
@@ -1760,10 +2059,11 @@ impl BenchScreen {
         let highlight = self.drag_tool.as_ref().is_some_and(|drag| drag.docked);
 
         let current_index = self.latest_science_index();
-        let current = current_index.and_then(|index| self.results.get(index));
+        let active_results = self.active_results();
+        let current = current_index.and_then(|index| active_results.get(index));
         let previous = current_index
             .and_then(|index| index.checked_sub(1))
-            .and_then(|index| self.results.get(index));
+            .and_then(|index| active_results.get(index));
         let current_science = current
             .and_then(|entry| entry.as_ref())
             .and_then(|result| result.as_ref().ok());
@@ -1848,6 +2148,85 @@ impl BenchScreen {
                 }
             }
         }
+        let mut extra_vessels = Vec::new();
+        for index in 0..self.vessels.len() {
+            if index == self.active_vessel {
+                continue;
+            }
+            let Some(extra_spec) = self.slot_spec(index) else {
+                continue;
+            };
+            let Some(extra_geometry) = self.vessel_geometry(index) else {
+                continue;
+            };
+            let Some(slot) = self.vessels.get(index) else {
+                continue;
+            };
+            let fill_volume = slot
+                .timeline
+                .as_ref()
+                .map_or(slot.setup.water_fill_ml, LabTimeline::dispensed_ml);
+            let extra_fill = (fill_volume / extra_spec.capacity_ml).clamp(0.0, 1.0) as f32;
+            let extra_science = self.slot_science(index);
+            let extra_targets = extra_science.map(|science| effect_targets(data, None, science));
+            let extra_colour = extra_targets
+                .as_ref()
+                .map_or(data.effects.base_liquid_colour, |targets| {
+                    targets.liquid_colour
+                });
+            let extra_alpha = extra_targets
+                .as_ref()
+                .map_or(data.effects.base_liquid_alpha, |targets| {
+                    targets.liquid_alpha
+                });
+            let extra_particles_count = extra_targets
+                .as_ref()
+                .map_or(0, |targets| targets.particles);
+            let extra_particle_colour = extra_targets.as_ref().map_or(
+                RgbColour {
+                    r: 240,
+                    g: 240,
+                    b: 240,
+                },
+                |targets| targets.particle_colour,
+            );
+            let extra_inner_height =
+                (extra_geometry.bottom_y - extra_geometry.top_y - 18.0).max(1.0);
+            let extra_height_fraction =
+                super::render::liquid_height_fraction(extra_spec.style, extra_fill);
+            let extra_surface_y =
+                extra_geometry.bottom_y - 9.0 - extra_inner_height * extra_height_fraction;
+            let mut extra_particles = Vec::new();
+            if extra_fill > 0.0 && extra_particles_count > 0 {
+                for particle_index in 0..extra_particles_count {
+                    let a = deterministic_unit(u64::from(particle_index) * 2 + 1);
+                    let b = deterministic_unit(u64::from(particle_index) * 2 + 2);
+                    let settled_y = extra_geometry.bottom_y - 13.0 - a * 22.0;
+                    let y = settled_y.max(extra_surface_y + 2.0);
+                    let t =
+                        ((extra_geometry.bottom_y - 8.0 - y) / extra_inner_height).clamp(0.0, 1.0);
+                    let half = extra_geometry.inner_half_width_at(t) * 0.78;
+                    let x = extra_geometry.cx + (b * 2.0 - 1.0) * half;
+                    extra_particles.push(super::render::ParticlePose {
+                        center: DPoint::new(x, y),
+                        radius: 2.0 + 1.2 * b,
+                        colour: extra_particle_colour,
+                    });
+                }
+            }
+            extra_vessels.push(super::render::ExtraVesselVisual {
+                label: slot.label.clone(),
+                vessel: extra_geometry,
+                fill_fraction: extra_fill,
+                liquid_colour: extra_colour,
+                liquid_alpha: extra_alpha,
+                glass_tint: extra_targets
+                    .as_ref()
+                    .and_then(|targets| targets.thermal_tint),
+                particles: extra_particles,
+                computed: extra_science.is_some(),
+            });
+        }
         let active_drops: Vec<DropPose> = self
             .drops
             .iter()
@@ -1857,6 +2236,7 @@ impl BenchScreen {
                     return None;
                 }
                 Some(DropPose {
+                    x: BURETTE_TIP.x + (drop.target_x - BURETTE_TIP.x) * progress,
                     y: BURETTE_TIP.y + (drop.target_y - BURETTE_TIP.y) * progress,
                     colour: drop.colour,
                 })
@@ -1934,6 +2314,7 @@ impl BenchScreen {
                 gas_valve_active: self.gas_valve_hold,
                 heater_active: self.heater_hold,
                 stirrer_active: self.stirring,
+                extra_vessels,
                 time_s: now_s as f32,
             },
             spec,
@@ -2003,6 +2384,7 @@ impl BenchScreen {
         if self.pending.is_some()
             || self.drag_tool.is_some()
             || self.drag_probe.is_some()
+            || self.drag_vessel.is_some()
             || self.return_anim.is_some()
             || self.burette_drag.is_some()
             || self.gas_valve_hold
@@ -2154,17 +2536,45 @@ impl BenchScreen {
             tick_font,
             Color32::from_rgba_unmultiplied(209, 225, 236, 180),
         );
+        // Non-active vessel labels.
+        for extra in &visual.extra_vessels {
+            let label_pos =
+                layout.to_screen(DPoint::new(extra.vessel.cx, extra.vessel.bottom_y + 28.0));
+            let extra_state = if extra.computed {
+                "tap to select"
+            } else if extra.fill_fraction > 0.0 {
+                "not calculated · no solvent water"
+            } else {
+                "empty · tap to select"
+            };
+            paint_text_centered(
+                &painter,
+                label_pos,
+                &format!("{} · {extra_state}", extra.label),
+                FontId::proportional((8.5 * scale).max(6.8)),
+                Color32::from_rgba_unmultiplied(186, 204, 219, 170),
+            );
+        }
+
+        let active_no_solvent = self
+            .active_timeline()
+            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
         let vessel_hint = if self.carried_heap.is_some() {
             "Tap vessel to add the weighed heap"
-        } else if self.challenge_def.is_some() {
+        } else if active_no_solvent {
+            "add water to solve"
+        } else if self.fixed_vessel_mode() {
             "Challenge vessel"
         } else {
-            "tap to swap vessel"
+            "tap to select · drag to arrange"
         };
+        let active_label = self
+            .active_slot()
+            .map_or(spec.label.as_str(), |slot| slot.label.as_str());
         paint_text_centered(
             &painter,
             layout.to_screen(DPoint::new(vessel.cx, vessel.bottom_y + 30.0)),
-            &format!("{} · {vessel_hint}", spec.label),
+            &format!("{active_label} · {vessel_hint}"),
             FontId::proportional((10.5 * scale).max(7.5)),
             Color32::from_rgba_unmultiplied(198, 214, 228, 190),
         );
@@ -2176,61 +2586,74 @@ impl BenchScreen {
             my0 + 26.0 + (my1 - my0 - 36.0) * 0.5,
         ));
         let value_font = FontId::monospace((27.0 * scale).max(14.0));
-        match self.latest_result() {
-            Some(Ok(science)) if self.probe_attached => {
-                if let Some(ph) = science.ph {
-                    painter.text(
-                        layout.to_screen(DPoint::new(mx0 + 18.0, my0 + 5.0)),
-                        Align2::LEFT_TOP,
-                        "pH",
-                        FontId::proportional((10.5 * scale).max(7.5)),
-                        Color32::from_rgb(124, 189, 213),
-                    );
-                    painter.text(
-                        meter_center,
-                        Align2::CENTER_CENTER,
-                        format!("{ph:.3}"),
-                        value_font,
-                        Color32::from_rgb(183, 248, 222),
-                    );
-                    let badge = AccuracyBadge::from_engine(&science.accuracy);
-                    paint_badge_center(
-                        &painter,
-                        layout.to_screen(DPoint::new(mx1 - 56.0, my1 - 18.0)),
-                        badge,
-                        scale,
-                    );
-                } else {
+        let active_no_solvent = self
+            .active_timeline()
+            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0);
+        if active_no_solvent && self.probe_attached {
+            paint_text_centered(
+                &painter,
+                meter_center,
+                "No solvent water",
+                FontId::proportional((12.0 * scale).max(8.5)),
+                Color32::from_rgb(238, 170, 120),
+            );
+        } else {
+            match self.latest_result() {
+                Some(Ok(science)) if self.probe_attached => {
+                    if let Some(ph) = science.ph {
+                        painter.text(
+                            layout.to_screen(DPoint::new(mx0 + 18.0, my0 + 5.0)),
+                            Align2::LEFT_TOP,
+                            "pH",
+                            FontId::proportional((10.5 * scale).max(7.5)),
+                            Color32::from_rgb(124, 189, 213),
+                        );
+                        painter.text(
+                            meter_center,
+                            Align2::CENTER_CENTER,
+                            format!("{ph:.3}"),
+                            value_font,
+                            Color32::from_rgb(183, 248, 222),
+                        );
+                        let badge = AccuracyBadge::from_engine(&science.accuracy);
+                        paint_badge_center(
+                            &painter,
+                            layout.to_screen(DPoint::new(mx1 - 56.0, my1 - 18.0)),
+                            badge,
+                            scale,
+                        );
+                    } else {
+                        paint_text_centered(
+                            &painter,
+                            meter_center,
+                            "pH unavailable",
+                            FontId::proportional((14.0 * scale).max(9.5)),
+                            Color32::from_rgb(238, 170, 120),
+                        );
+                    }
+                }
+                Some(Err(_)) => {
                     paint_text_centered(
                         &painter,
                         meter_center,
-                        "pH unavailable",
+                        "Engine error",
                         FontId::proportional((14.0 * scale).max(9.5)),
-                        Color32::from_rgb(238, 170, 120),
+                        Color32::from_rgb(240, 130, 115),
                     );
                 }
-            }
-            Some(Err(_)) => {
-                paint_text_centered(
-                    &painter,
-                    meter_center,
-                    "Engine error",
-                    FontId::proportional((14.0 * scale).max(9.5)),
-                    Color32::from_rgb(240, 130, 115),
-                );
-            }
-            _ => {
-                paint_text_centered(
-                    &painter,
-                    meter_center,
-                    if self.probe_attached {
-                        "Solving…"
-                    } else {
-                        "Probe out"
-                    },
-                    FontId::proportional((14.0 * scale).max(9.5)),
-                    Color32::from_rgb(173, 202, 213),
-                );
+                _ => {
+                    paint_text_centered(
+                        &painter,
+                        meter_center,
+                        if self.probe_attached {
+                            "Solving…"
+                        } else {
+                            "Probe out"
+                        },
+                        FontId::proportional((14.0 * scale).max(9.5)),
+                        Color32::from_rgb(173, 202, 213),
+                    );
+                }
             }
         }
 
@@ -2365,9 +2788,10 @@ impl BenchScreen {
         let help_y = layout.to_screen(DPoint::new(28.0, 196.0)).y;
         let help_font = FontId::proportional((9.6 * scale).max(7.2));
         for (index, line) in [
-            "Drag a bottle over the vessel,",
+            "Drag a bottle over the active vessel,",
             "then swing in an arc to tilt.",
-            "Tap a jar, then tap the vessel.",
+            "Tap a flask to select; drag to arrange.",
+            "Tap a jar, then tap a vessel to add it.",
             "Drag probes by their round handles.",
         ]
         .iter()
@@ -2409,6 +2833,22 @@ impl BenchScreen {
             });
         });
         ui.small("Equilibrium state. Reaction timing: Unknown.");
+        if let Some(slot) = self.active_slot() {
+            if self.fixed_vessel_mode() {
+                ui.small(format!("Active vessel: {}", slot.label));
+            } else {
+                ui.small(format!(
+                    "Active vessel: {}. Tap another flask to select it; drag a vessel to arrange it.",
+                    slot.label
+                ));
+            }
+        }
+        if self
+            .active_timeline()
+            .is_some_and(|timeline| timeline.current_input().water_mass_kg <= 0.0)
+        {
+            ui.small("No solvent water in this vessel yet. Add water with the wash bottle before equilibrium can be calculated.");
+        }
         let mystery_locked = self.mystery_def.is_some() && !self.mystery_solved;
         if ui
             .add_enabled(!mystery_locked, egui::Button::new("Science view →"))
@@ -2485,11 +2925,10 @@ impl BenchScreen {
         ui.add_space(6.0);
 
         ui.horizontal_wrapped(|ui| {
-            let idle = self.pending.is_none() && self.timeline.is_some();
+            let idle = self.pending.is_none() && self.active_timeline().is_some();
             let can_rewind = idle
                 && self
-                    .timeline
-                    .as_ref()
+                    .active_timeline()
                     .is_some_and(|timeline| timeline.cursor() > 0);
             if ui
                 .add_enabled(can_rewind, egui::Button::new("↶ Rewind"))
@@ -2500,7 +2939,7 @@ impl BenchScreen {
             {
                 self.rewind();
             }
-            let can_forward = idle && self.timeline.as_ref().is_some_and(LabTimeline::can_forward);
+            let can_forward = idle && self.can_redo_active();
             if ui
                 .add_enabled(can_forward, egui::Button::new("↷ Redo"))
                 .clicked()
@@ -2545,8 +2984,9 @@ impl BenchScreen {
         self.show_inspector(ui, tree.as_ref());
         ui.add_space(8.0);
         ui.separator();
-        ui.small("Pour: drag a bottle to the vessel mouth, then swing the pointer in an arc to tilt; release to stop. Burette: drag a bottle onto the burette, then drag the stopcock in an arc. One drop = 0.05 mL.");
-        ui.small("Solids: tap a jar to scoop one weighed heap, then tap the vessel to add it. Pipettes: drag to a bottle to fill, then drag to the vessel. Tap stirrer; hold flame to request heating; hold CO2 valve to add gas.");
+        ui.small("Pour: drag a bottle to the active vessel mouth, then swing the pointer in an arc to tilt; release to stop. Burette: drag a bottle onto the burette, then drag the stopcock in an arc. One drop = 0.05 mL.");
+        ui.small("Solids: tap a jar to scoop one weighed heap, then tap any vessel to add it. Pipettes: drag to a bottle to fill, then drag to a vessel. Tap stirrer; hold flame to request heating; hold CO2 valve to add gas.");
+        ui.small("Empty flasks: tap a flask to select it, drag it to arrange; add wash-bottle water and shelf reagents or solids to prepare a custom solution volume. Reagent pours add solute moles and tracked volume only; only the wash bottle adds solvent water mass.");
         ui.small("The pH curve plots solver results only. Axis ticks are chart markings; numeric readouts carry accuracy badges. Colours, particles, bubbles, stirring and easing are illustrative presentation driven by solver outputs.");
     }
 
@@ -2652,11 +3092,11 @@ impl BenchScreen {
     }
 
     fn submit_challenge(&mut self, def: &ChallengeDef) {
-        let Some(cursor) = self.timeline.as_ref().map(LabTimeline::cursor) else {
+        let Some(cursor) = self.active_timeline().map(LabTimeline::cursor) else {
             return;
         };
         let science = self
-            .results
+            .active_results()
             .get(cursor)
             .and_then(Option::as_ref)
             .and_then(|result| result.as_ref().ok())
@@ -2686,7 +3126,7 @@ impl BenchScreen {
 
     fn rewind(&mut self) {
         self.cancel_gestures();
-        let Some(timeline) = self.timeline.as_mut() else {
+        let Some(timeline) = self.active_timeline_mut() else {
             return;
         };
         if timeline.rewind_one() {
@@ -2695,11 +3135,31 @@ impl BenchScreen {
         }
     }
 
+    fn can_redo_active(&self) -> bool {
+        let Some(timeline) = self.active_timeline() else {
+            return false;
+        };
+        if !timeline.can_forward() {
+            return false;
+        }
+        let Some(inventory) = self.shared_inventory() else {
+            return false;
+        };
+        timeline.can_forward_with_inventory(&inventory).is_ok()
+    }
+
     fn redo(&mut self) {
         self.cancel_gestures();
-        let Some(timeline) = self.timeline.as_mut() else {
+        let Some(inventory) = self.shared_inventory() else {
             return;
         };
+        let Some(timeline) = self.active_timeline_mut() else {
+            return;
+        };
+        if let Err(error) = timeline.can_forward_with_inventory(&inventory) {
+            self.message = Some(error);
+            return;
+        }
         if timeline.forward_one() {
             let cursor = timeline.cursor();
             self.after_cursor_move(cursor);
@@ -2709,7 +3169,10 @@ impl BenchScreen {
     fn after_cursor_move(&mut self, cursor: usize) {
         self.message = None;
         self.refresh_challenge_eval();
-        let cached = self.results.get(cursor).is_some_and(Option::is_some);
+        let cached = self
+            .active_results()
+            .get(cursor)
+            .is_some_and(Option::is_some);
         if !cached {
             self.request_state(cursor);
         }
@@ -2718,6 +3181,7 @@ impl BenchScreen {
     fn cancel_gestures(&mut self) {
         self.drag_tool = None;
         self.drag_probe = None;
+        self.drag_vessel = None;
         self.press_target = None;
         self.return_anim = None;
         self.next_step_at = None;
@@ -2752,13 +3216,14 @@ impl BenchScreen {
     }
 
     fn draw_ph_graph(&mut self, ui: &mut Ui, data: &GameData, tree: Option<&SceneTree>) {
-        let Some(timeline) = self.timeline.as_ref() else {
+        let Some(timeline) = self.active_timeline() else {
             return;
         };
         let cursor = timeline.cursor();
+        let active_results = self.active_results();
         let mut points: Vec<(f64, f64)> = Vec::new();
         for index in 0..=cursor {
-            let Some(Some(Ok(science))) = self.results.get(index) else {
+            let Some(Some(Ok(science))) = active_results.get(index) else {
                 continue;
             };
             let Some(ph) = science.ph else {
@@ -2927,12 +3392,12 @@ impl BenchScreen {
             });
     }
 
-    /// Export-ready Markdown for the applied engine-input history.
+    /// Export-ready Markdown for the active vessel's applied engine-input history.
     #[must_use]
     pub fn notebook_markdown(&self) -> String {
-        match (self.data.as_ref(), self.timeline.as_ref()) {
+        match (self.data.as_ref(), self.active_timeline()) {
             (Some(data), Some(timeline)) => {
-                notebook_markdown(data, timeline, &self.results, timeline.cursor())
+                notebook_markdown(data, timeline, self.active_results(), timeline.cursor())
             }
             _ => "# DamaLab lab notebook\n\nNo bench timeline is loaded.\n".to_owned(),
         }
@@ -2947,6 +3412,12 @@ impl BenchScreen {
         }
         ui.heading("Lab notebook");
         ui.small("Every applied engine input is logged from real before/after solver states. Equations are derived net species changes, not claimed mechanisms. Equilibrium state. Reaction timing: Unknown.");
+        if let Some(slot) = self.active_slot() {
+            ui.small(format!(
+                "Showing the active vessel's timeline: {}.",
+                slot.label
+            ));
+        }
         ui.add_space(4.0);
         let markdown = self.notebook_markdown();
         ui.horizontal_wrapped(|ui| {
@@ -2965,9 +3436,9 @@ impl BenchScreen {
             ui.colored_label(Color32::from_rgb(180, 215, 235), message);
         }
         ui.separator();
-        let entries = match (self.data.as_ref(), self.timeline.as_ref()) {
+        let entries = match (self.data.as_ref(), self.active_timeline()) {
             (Some(data), Some(timeline)) => {
-                notebook_entries(data, timeline, &self.results, timeline.cursor())
+                notebook_entries(data, timeline, self.active_results(), timeline.cursor())
             }
             _ => Vec::new(),
         };
@@ -3320,9 +3791,148 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    fn pump_until_solved(screen: &mut BenchScreen, vessel: usize, cursor: usize) {
+        let started = Instant::now();
+        loop {
+            screen.poll_worker(started.elapsed().as_secs_f64());
+            let ready = screen
+                .vessels
+                .get(vessel)
+                .and_then(|slot| slot.results.get(cursor))
+                .is_some_and(|result| result.is_some());
+            if ready && screen.pending.is_none() {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "solver did not finish bench state"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
 
     #[test]
     fn headless_scene_probe_is_honest() {
         assert!(headless_scene_probe());
+    }
+
+    #[test]
+    fn sandbox_vessels_prepare_independently_and_share_inventory() {
+        let mut screen = BenchScreen::new();
+        let started = Instant::now();
+        loop {
+            screen.poll_worker(started.elapsed().as_secs_f64());
+            if screen.vessels.iter().all(|slot| slot.timeline.is_some()) {
+                break;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "worker did not bootstrap bench: {:?}",
+                screen.setup_error
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(screen.vessels.len(), 3);
+        assert_eq!(screen.active_vessel, 0);
+        assert_eq!(screen.vessels[0].label, "Beaker");
+        assert_eq!(screen.vessels[1].label, "Flask A");
+        assert_eq!(screen.vessels[2].label, "Flask B");
+        assert_eq!(screen.vessels[1].setup.water_fill_ml, 0.0);
+        assert_eq!(screen.vessels[2].setup.water_fill_ml, 0.0);
+        assert!(screen.latest_science().is_some());
+
+        // Select Flask A; it is empty and has no solver result until solvent water is added.
+        screen.select_vessel(1);
+        assert_eq!(screen.active_vessel, 1);
+        assert!(screen.latest_science().is_none());
+        assert!(screen.append_command(LabCommand::AddWater { volume_ml: 100.0 }, 0.0));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 1, cursor);
+        let flask_science = screen.latest_science().cloned().unwrap();
+        assert!(flask_science.ph.is_some());
+        // The beaker's independent timeline is untouched.
+        assert_eq!(screen.vessels[0].timeline.as_ref().unwrap().cursor(), 0);
+
+        // Pour acid into Flask A only.
+        assert!(screen.append_command(
+            LabCommand::Pour {
+                bottle_id: "hcl_0_1".to_owned(),
+                volume_ml: 5.0,
+            },
+            0.0
+        ));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 1, cursor);
+        assert!(
+            screen.vessels[1]
+                .timeline
+                .as_ref()
+                .unwrap()
+                .current_input()
+                .additions
+                .iter()
+                .any(|addition| addition.formula == "HCl")
+        );
+        assert!(
+            screen.vessels[0]
+                .timeline
+                .as_ref()
+                .unwrap()
+                .current_input()
+                .additions
+                .is_empty()
+        );
+        let held = screen
+            .data
+            .as_ref()
+            .unwrap()
+            .bottles
+            .iter()
+            .position(|bottle| bottle.id == "hcl_0_1")
+            .unwrap();
+        assert!((screen.remaining_for_kind(ToolKind::Bottle(held)) - 495.0).abs() < 1.0e-9);
+
+        // A weighed solid can be tapped into another flask; it becomes active and records the heap.
+        let data = screen.data.as_ref().unwrap().clone();
+        let solid_index = data
+            .solids
+            .iter()
+            .position(|solid| solid.id == "cacl2")
+            .unwrap();
+        screen.carried_heap = Some(solid_index);
+        screen.handle_tap(&data, PressTarget::Vessel(2), 0.0);
+        assert_eq!(screen.active_vessel, 2);
+        assert!(screen.carried_heap.is_none());
+        let flask_b_input = screen.vessels[2]
+            .timeline
+            .as_ref()
+            .unwrap()
+            .current_input()
+            .clone();
+        assert!(
+            flask_b_input
+                .additions
+                .iter()
+                .any(|addition| addition.formula == "CaCl2")
+        );
+        // Without solvent water, Flask B stays explicitly uncalculated until water is added.
+        assert!(screen.latest_science().is_none());
+        assert!(screen.append_command(LabCommand::AddWater { volume_ml: 100.0 }, 0.0));
+        let cursor = screen.active_timeline().unwrap().cursor();
+        pump_until_solved(&mut screen, 2, cursor);
+        assert!(screen.latest_science().is_some());
+
+        // Vessel hit testing follows arranged positions.
+        let flask_b = screen.vessel_geometry(2).unwrap();
+        assert_eq!(
+            screen.vessel_at_point(DPoint::new(flask_b.cx, flask_b.bottom_y - 60.0)),
+            Some(2)
+        );
+        let clamped = screen.clamp_vessel_position(2, DPoint::new(-500.0, 5000.0));
+        assert!(clamped.x >= 0.0 && clamped.x <= DESIGN_WIDTH);
+        assert!(clamped.y >= 0.0 && clamped.y <= DESIGN_HEIGHT);
     }
 }

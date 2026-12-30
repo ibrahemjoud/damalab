@@ -326,17 +326,19 @@ pub fn build_scene_tree_with(
 #[must_use]
 pub fn volume_quantity(timeline: &LabTimeline, data: &GameData) -> QuantityView {
     let value_text = format!("{:.1}", timeline.dispensed_ml());
-    let max_ml = data
-        .vessel(&data.initial_vessel)
-        .map_or(0.0, |vessel| vessel.capacity_ml);
+    let vessel = data.vessel(timeline.vessel_id());
+    let max_ml = vessel.map_or(0.0, |vessel| vessel.capacity_ml);
+    let vessel_label = vessel.map_or(timeline.vessel_id(), |vessel| vessel.label.as_str());
     let inspector = QuantityInspector {
         title: "Dispensed liquid volume".to_owned(),
         value_text: value_text.clone(),
         unit: "mL".to_owned(),
         accuracy: AccuracyBadge::Scripted,
         source: format!(
-            "data/game/tools.toml and data/game/flow.toml ({}); initial fill {} mL",
-            data.set_by, data.initial_fill_ml
+            "data/game/tools.toml and data/game/flow.toml ({}); active vessel {}; initial fill {} mL",
+            data.set_by,
+            vessel_label,
+            timeline.setup().water_fill_ml
         ),
         method: "Sum of the initial fill and discrete flow-curve increments (flow × fixed step); wash-bottle water also adds solvent mass using the IAPWS liquid-water density.".to_owned(),
         range: format!("Displayed vessel capacity {:.0} mL; level is clamped visually if exceeded.", max_ml),

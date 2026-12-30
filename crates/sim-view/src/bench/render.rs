@@ -131,13 +131,24 @@ pub struct VesselGeometry {
 }
 
 impl VesselGeometry {
-    /// Build geometry from vessel metadata.
+    /// Build geometry from vessel metadata at the default bench position.
     #[must_use]
     pub fn from_spec(spec: &VesselSpec) -> Self {
+        Self::from_spec_at(spec, 480.0, 652.0)
+    }
+
+    /// Build geometry from vessel metadata at an explicit design-space position.
+    #[must_use]
+    pub fn from_spec_at(spec: &VesselSpec, cx: f32, bottom_y: f32) -> Self {
         let height = spec.height_ratio * DESIGN_HEIGHT;
-        let bottom_y = 652.0;
+        let bottom_y = if bottom_y.is_finite() {
+            bottom_y
+        } else {
+            652.0
+        };
+        let cx = if cx.is_finite() { cx } else { 480.0 };
         Self {
-            cx: 480.0,
+            cx,
             bottom_y,
             top_y: bottom_y - height,
             half_width: spec.width_ratio * DESIGN_WIDTH * 0.5,
@@ -221,7 +232,9 @@ pub struct BubblePose {
 /// One falling burette drop.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DropPose {
-    /// Design-space y coordinate (x is the burette tip x).
+    /// Design-space x coordinate.
+    pub x: f32,
+    /// Design-space y coordinate.
     pub y: f32,
     /// Illustrative drop colour.
     pub colour: RgbColour,
@@ -236,6 +249,28 @@ pub struct PipetteDragVisual {
     pub angle_deg: f32,
     /// Filled reagent tint, when loaded.
     pub colour: Option<RgbColour>,
+}
+
+/// Appearance of a non-active bench vessel (for example an empty or prepared
+/// flask) drawn alongside the active vessel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtraVesselVisual {
+    /// Display label for the vessel.
+    pub label: String,
+    /// Geometry at its current bench position.
+    pub vessel: VesselGeometry,
+    /// Fill fraction 0..1.
+    pub fill_fraction: f32,
+    /// Illustrative liquid colour.
+    pub liquid_colour: RgbColour,
+    /// Liquid alpha.
+    pub liquid_alpha: f32,
+    /// Optional thermal glass tint.
+    pub glass_tint: Option<RgbColour>,
+    /// Computed precipitate particles, when present.
+    pub particles: Vec<ParticlePose>,
+    /// Whether a solver result with solvent water is available for this vessel.
+    pub computed: bool,
 }
 
 /// Everything the 2D painter needs. No chemistry values are stored here; the
@@ -292,6 +327,8 @@ pub struct SceneVisual {
     pub heater_active: bool,
     /// Stirrer button toggled.
     pub stirrer_active: bool,
+    /// Non-active vessels drawn alongside the active vessel.
+    pub extra_vessels: Vec<ExtraVesselVisual>,
     /// Cosmetic animation time in seconds.
     pub time_s: f32,
 }
@@ -341,7 +378,7 @@ pub fn solid_jar_center(index: usize) -> DPoint {
 /// Rack centre for a pipette slot.
 #[must_use]
 pub fn pipette_center(slot: usize) -> DPoint {
-    DPoint::new(750.0 + slot as f32 * 36.0, 566.0)
+    DPoint::new(758.0 + slot as f32 * 36.0, 566.0)
 }
 
 /// Axis-aligned design hit test helper.
@@ -652,8 +689,24 @@ fn draw_background(mesh: &mut Mesh) {
     }
 }
 
-fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&VesselSpec>) {
-    let vessel = visual.vessel;
+struct VesselPaint<'a> {
+    vessel: VesselGeometry,
+    fill_fraction: f32,
+    ripple: f32,
+    highlight: bool,
+    liquid_colour: RgbColour,
+    liquid_alpha: f32,
+    glass_tint: Option<RgbColour>,
+    particles: &'a [ParticlePose],
+    bubbles: &'a [BubblePose],
+    stir_on: bool,
+    heater_glow: f32,
+    time_s: f32,
+    show_ticks: bool,
+}
+
+fn draw_vessel_paint(mesh: &mut Mesh, paint: &VesselPaint<'_>) {
+    let vessel = paint.vessel;
     let outer = vessel_outer_polygon(vessel);
     // Shadow.
     mesh.ellipse(
@@ -664,32 +717,29 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
         28,
     );
     // Glass body and contents.
-    if visual.vessel_highlight {
+    if paint.highlight {
         mesh.polygon(&outer, rgba([116, 190, 230], 0.20));
     } else {
         mesh.polygon(&outer, rgba([170, 205, 224], 0.11));
     }
-    let fill = visual.fill_fraction.clamp(0.0, 1.0);
+    let fill = paint.fill_fraction.clamp(0.0, 1.0);
     if fill > 0.0 {
         let liquid = liquid_polygon(vessel, fill);
         mesh.polygon(
             &liquid,
-            rgba(
-                rgb(visual.liquid_colour),
-                visual.liquid_alpha.clamp(0.0, 1.0),
-            ),
+            rgba(rgb(paint.liquid_colour), paint.liquid_alpha.clamp(0.0, 1.0)),
         );
-        if let Some(tint) = visual.glass_tint {
+        if let Some(tint) = paint.glass_tint {
             mesh.polygon(&liquid, rgba(rgb(tint), 0.13));
         }
-        if visual.heater_glow > 0.01 {
-            mesh.polygon(&liquid, rgba([255, 142, 74], 0.15 * visual.heater_glow));
+        if paint.heater_glow > 0.01 {
+            mesh.polygon(&liquid, rgba([255, 142, 74], 0.15 * paint.heater_glow));
         }
         if liquid.len() == 4 {
             mesh.line(liquid[0], liquid[1], 3.0, rgba([196, 235, 248], 0.72));
         }
         // Computed precipitate particles (empty unless the solver reports solid).
-        for particle in &visual.particles {
+        for particle in paint.particles {
             mesh.circle(
                 particle.center,
                 particle.radius,
@@ -698,7 +748,7 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
             );
         }
         // Computed-gas-driven bubbles.
-        for bubble in &visual.bubbles {
+        for bubble in paint.bubbles {
             mesh.circle(
                 bubble.center,
                 bubble.radius,
@@ -712,7 +762,7 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
                 8,
             );
         }
-        if visual.stir_on && liquid.len() == 4 {
+        if paint.stir_on && liquid.len() == 4 {
             let surface_y = liquid[0].y;
             let bottom = liquid[2].y;
             let centre = DPoint::new(vessel.cx, bottom - 16.0);
@@ -723,7 +773,7 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
                 centre.y + 4.0,
                 rgba([235, 244, 248], 0.80),
             );
-            let angle = (visual.time_s * 4.0).sin() * 26.0;
+            let angle = (paint.time_s * 4.0).sin() * 26.0;
             let mid_y = (surface_y + bottom) * 0.5;
             mesh.line(
                 DPoint::new(vessel.cx, surface_y + 8.0),
@@ -733,24 +783,25 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
             );
         }
         // Cosmetic ripple highlight near the surface.
-        if visual.ripple > 0.01 && liquid.len() == 4 {
+        if paint.ripple > 0.01 && liquid.len() == 4 {
             let surface_y = liquid[0].y;
-            let offset = (visual.time_s * 6.0).sin() * 4.0 * visual.ripple;
+            let offset = (paint.time_s * 6.0).sin() * 4.0 * paint.ripple;
             let half = (liquid[1].x - liquid[0].x) * 0.30;
             mesh.line(
                 DPoint::new(vessel.cx - half + offset, surface_y + 8.0),
                 DPoint::new(vessel.cx + half * 0.4 + offset, surface_y + 8.0),
                 2.0,
-                rgba([220, 246, 252], 0.55 * visual.ripple),
+                rgba([220, 246, 252], 0.55 * paint.ripple),
             );
         }
     }
     // Glass outline.
+    let edge_width = if vessel.half_width < 60.0 { 3.5 } else { 5.0 };
     let glass_edge = rgba([202, 229, 241], 0.72);
     for pair in outer.windows(2) {
-        mesh.line(pair[0], pair[1], 5.0, glass_edge);
+        mesh.line(pair[0], pair[1], edge_width, glass_edge);
     }
-    mesh.line(outer[outer.len() - 1], outer[0], 5.0, glass_edge);
+    mesh.line(outer[outer.len() - 1], outer[0], edge_width, glass_edge);
     // Rim.
     let rim_y = vessel.top_y;
     match vessel.style {
@@ -781,27 +832,78 @@ fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&Vesse
     }
     // Graduation ticks on the right side.
     let tick_half = (vessel.half_width - 26.0).max(vessel.inner_half_width_at(0.1) - 22.0);
-    for index in 1..=10 {
-        let fraction = index as f32 / 10.0;
-        let t = liquid_height_fraction(vessel.style, fraction);
-        let y = vessel.bottom_y - 8.0 - (vessel.bottom_y - vessel.top_y - 16.0) * t;
-        let x_right = vessel.cx + vessel.inner_half_width_at(t) - 6.0;
-        let length = if index % 5 == 0 { 26.0 } else { 14.0 };
+    if paint.show_ticks {
+        for index in 1..=10 {
+            let fraction = index as f32 / 10.0;
+            let t = liquid_height_fraction(vessel.style, fraction);
+            let y = vessel.bottom_y - 8.0 - (vessel.bottom_y - vessel.top_y - 16.0) * t;
+            let x_right = vessel.cx + vessel.inner_half_width_at(t) - 6.0;
+            let length = if index % 5 == 0 { 26.0 } else { 14.0 };
+            mesh.line(
+                DPoint::new(x_right - length, y),
+                DPoint::new(x_right, y),
+                2.6,
+                rgba([225, 240, 247], 0.62),
+            );
+        }
+        // Glass shine.
         mesh.line(
-            DPoint::new(x_right - length, y),
-            DPoint::new(x_right, y),
-            2.6,
-            rgba([225, 240, 247], 0.62),
+            DPoint::new(vessel.cx - tick_half + 10.0, vessel.top_y + 34.0),
+            DPoint::new(vessel.cx - tick_half + 10.0, vessel.bottom_y - 48.0),
+            5.0,
+            rgba([255, 255, 255], 0.16),
+        );
+    } else if vessel.half_width > 55.0 {
+        mesh.line(
+            DPoint::new(vessel.cx - vessel.half_width * 0.55, vessel.top_y + 28.0),
+            DPoint::new(vessel.cx - vessel.half_width * 0.55, vessel.bottom_y - 36.0),
+            3.0,
+            rgba([255, 255, 255], 0.16),
         );
     }
-    // Glass shine.
-    mesh.line(
-        DPoint::new(vessel.cx - tick_half + 10.0, vessel.top_y + 34.0),
-        DPoint::new(vessel.cx - tick_half + 10.0, vessel.bottom_y - 48.0),
-        5.0,
-        rgba([255, 255, 255], 0.16),
-    );
+}
+
+fn draw_vessel(mesh: &mut Mesh, visual: &SceneVisual, vessel_spec: Option<&VesselSpec>) {
     let _ = vessel_spec;
+    draw_vessel_paint(
+        mesh,
+        &VesselPaint {
+            vessel: visual.vessel,
+            fill_fraction: visual.fill_fraction,
+            ripple: visual.ripple,
+            highlight: visual.vessel_highlight,
+            liquid_colour: visual.liquid_colour,
+            liquid_alpha: visual.liquid_alpha,
+            glass_tint: visual.glass_tint,
+            particles: &visual.particles,
+            bubbles: &visual.bubbles,
+            stir_on: visual.stir_on,
+            heater_glow: visual.heater_glow,
+            time_s: visual.time_s,
+            show_ticks: true,
+        },
+    );
+}
+
+fn draw_extra_vessel(mesh: &mut Mesh, extra: &ExtraVesselVisual) {
+    draw_vessel_paint(
+        mesh,
+        &VesselPaint {
+            vessel: extra.vessel,
+            fill_fraction: extra.fill_fraction,
+            ripple: 0.0,
+            highlight: false,
+            liquid_colour: extra.liquid_colour,
+            liquid_alpha: extra.liquid_alpha,
+            glass_tint: extra.glass_tint,
+            particles: &extra.particles,
+            bubbles: &[],
+            stir_on: false,
+            heater_glow: 0.0,
+            time_s: 0.0,
+            show_ticks: false,
+        },
+    );
 }
 
 fn draw_bottle(mesh: &mut Mesh, pose: &BottlePose) {
@@ -1115,7 +1217,7 @@ fn draw_burette(mesh: &mut Mesh, visual: &SceneVisual) {
     // Falling drops.
     for drop in &visual.drops {
         mesh.circle(
-            DPoint::new(BURETTE_TIP.x, drop.y),
+            DPoint::new(drop.x, drop.y),
             4.2,
             rgba(rgb(drop.colour), 0.92),
             12,
@@ -1212,17 +1314,17 @@ fn draw_pipette(mesh: &mut Mesh, center: DPoint, angle_deg: f32, fill: Option<Rg
 }
 
 fn draw_pipette_rack(mesh: &mut Mesh, visual: &SceneVisual) {
-    mesh.rect(716.0, 620.0, 858.0, 632.0, rgba([65, 78, 92], 1.0));
-    mesh.rect(716.0, 498.0, 858.0, 508.0, rgba([102, 119, 136], 1.0));
+    mesh.rect(724.0, 620.0, 866.0, 632.0, rgba([65, 78, 92], 1.0));
+    mesh.rect(724.0, 498.0, 866.0, 508.0, rgba([102, 119, 136], 1.0));
     mesh.line(
-        DPoint::new(724.0, 508.0),
-        DPoint::new(724.0, 620.0),
+        DPoint::new(732.0, 508.0),
+        DPoint::new(732.0, 620.0),
         5.0,
         rgba([82, 96, 111], 1.0),
     );
     mesh.line(
-        DPoint::new(850.0, 508.0),
-        DPoint::new(850.0, 620.0),
+        DPoint::new(858.0, 508.0),
+        DPoint::new(858.0, 620.0),
         5.0,
         rgba([82, 96, 111], 1.0),
     );
@@ -1297,6 +1399,9 @@ fn build_mesh(visual: &SceneVisual, vessel_spec: Option<&VesselSpec>) -> Mesh {
     draw_pipette_rack(&mut mesh, visual);
     draw_gas_and_waste(&mut mesh, visual);
     draw_meter(&mut mesh);
+    for extra in &visual.extra_vessels {
+        draw_extra_vessel(&mut mesh, extra);
+    }
     draw_vessel(&mut mesh, visual, vessel_spec);
     for bottle in &visual.bottles {
         draw_bottle(&mut mesh, bottle);
@@ -1647,6 +1752,7 @@ mod tests {
                 b: 232,
             }),
             drops: vec![DropPose {
+                x: 345.0,
                 y: 380.0,
                 colour: RgbColour {
                     r: 176,
@@ -1677,6 +1783,20 @@ mod tests {
             gas_valve_active: false,
             heater_active: false,
             stirrer_active: true,
+            extra_vessels: vec![ExtraVesselVisual {
+                label: "Flask A".to_owned(),
+                vessel: VesselGeometry::from_spec_at(&spec, 280.0, 652.0),
+                fill_fraction: 0.3,
+                liquid_colour: RgbColour {
+                    r: 91,
+                    g: 166,
+                    b: 198,
+                },
+                liquid_alpha: 0.62,
+                glass_tint: None,
+                particles: Vec::new(),
+                computed: true,
+            }],
             time_s: 0.0,
         };
         let layout = SceneLayout::new(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 720.0)));
@@ -1698,6 +1818,15 @@ mod tests {
         assert_ne!(
             vertices.len(),
             clip_vertices(&empty, &layout, Some(&spec)).len()
+        );
+        // Extra flasks are drawn in the scene.
+        let no_extras = SceneVisual {
+            extra_vessels: Vec::new(),
+            ..visual.clone()
+        };
+        assert!(
+            clip_vertices(&no_extras, &layout, Some(&spec)).len() < vertices.len(),
+            "extra vessel geometry should add vertices"
         );
         let bytes = vertex_bytes(&vertices, true);
         assert_eq!(bytes.len(), vertices.len() * 24);

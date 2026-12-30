@@ -493,6 +493,19 @@ local Android debug keystore; no release keystore is committed.
     the engine; Science view/notebook stay locked until correct identification.
     A headless test verifies the engine-generated test signatures distinguish
     all five candidates.
+  - **Sandbox solution preparation:** the Sandbox starts with the 100 mL water
+    beaker plus two empty 250 mL Erlenmeyer flasks (`Flask A`, `Flask B`).
+    Tap a vessel to select it and drag vessels to arrange them. Each vessel
+    keeps its own independent timeline, solver result and rewind/redo state;
+    tools target the active vessel, and a filled pipette or carried solid heap
+    can be dropped/tapped on a chosen vessel. Shelf bottles and the wash bottle
+    are shared across vessels with global remaining-volume accounting and redo
+    gating. Add wash-bottle water and shelf reagents/solids in each flask to
+    prepare custom solution volumes; empty/no-solvent vessels are explicitly
+    marked not calculated rather than solved with invented data. Challenges and
+    Mysteries remain single fixed vessels; there is no liquid transfer between
+    flasks and reagent pours still add solute moles plus tracked volume only
+    (only wash-bottle water changes solvent water mass).
   - Solver work stays off the UI thread: native worker thread and dedicated
     solver Web Worker (own wasm module, no shared memory/COOP-COEP). Bottle and
     solid recipes are trial-solved by the engine at startup; unsupported sulfur

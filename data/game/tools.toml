@@ -9,12 +9,38 @@ bench_pressure_pa = 100000.0
 initial_vessel = "beaker"
 initial_fill_ml = 100.0
 
+# Sandbox bench vessels (presentation + setup game controls). The beaker starts
+# with the original 100 mL water fill; the two Erlenmeyer flasks start empty so
+# solutions can be prepared independently. x/bottom_y are design-scene layout
+# coordinates used only for interaction/rendering; dragging rearranges them.
+sandbox_vessels = [
+  { vessel = "beaker", label = "Beaker", initial_fill_ml = 100.0, x = 480.0, bottom_y = 652.0 },
+  { vessel = "flask_a", label = "Flask A", initial_fill_ml = 0.0, x = 280.0, bottom_y = 652.0 },
+  { vessel = "flask_b", label = "Flask B", initial_fill_ml = 0.0, x = 678.0, bottom_y = 652.0 },
+]
+
 [vessel.beaker]
 label = "Beaker"
 capacity_ml = 250.0
-width_ratio = 0.34
+width_ratio = 0.30
 height_ratio = 0.42
 style = "beaker"
+sealed = false
+
+[vessel.flask_a]
+label = "Erlenmeyer flask A"
+capacity_ml = 250.0
+width_ratio = 0.08
+height_ratio = 0.29
+style = "flask"
+sealed = false
+
+[vessel.flask_b]
+label = "Erlenmeyer flask B"
+capacity_ml = 250.0
+width_ratio = 0.08
+height_ratio = 0.29
+style = "flask"
 sealed = false
 
 [vessel.flask]

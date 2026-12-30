@@ -58,11 +58,23 @@ rewind.
   declared game flow (0.01 mol/s, one fixed 100 ms step at a time). The solver
   calculates dissolution, acid-base equilibria and ideal-gas pressure. Bubbles
   are driven by the computed increase in gas moles.
-- **Vessel:** tap the vessel (or its label) in Sandbox to cycle
-  beaker/flask/sealed 1 L flask. This is a real input change (`SetVessel`)
-  because free headspace changes; it is appended to history and re-solved.
-  Overflow beyond vessel capacity is refused. The vessel is fixed in
-  Challenges and Mysteries.
+- **Vessels and solution preparation:** the Sandbox starts with the 100 mL
+  water beaker and two **empty** 250 mL Erlenmeyer flasks (`Flask A` and
+  `Flask B`) defined in `data/game/tools.toml`. Tap a vessel to make it active;
+  drag a vessel to rearrange its bench position (layout only, not chemistry
+  history). Each vessel keeps its own independent command timeline, solver
+  results, rewind/redo state and solution contents; all tools (bottles, wash
+  bottle, burette, pipettes, solids, gas valve, heater, probes and stirrer)
+  target the active vessel. Dropping a filled pipette or tapping a carried
+  solid heap on a specific vessel targets that vessel. Empty flasks with no
+  solvent water show `add water to solve` and are not sent to the equilibrium
+  solver until wash-bottle water is added. Shelf reagent bottles and the wash
+  bottle are **shared**: their remaining volume is the declared fill/capacity
+  minus the summed applied usage across every vessel timeline, and redo is
+  refused if other vessels have consumed the remaining stock. To make a custom
+  solution, select a flask, add a chosen wash-bottle water volume and pour
+  shelf reagent solutions and/or add solid heaps; tracked volume is limited by
+  the flask capacity. Challenges and Mysteries remain a single fixed vessel.
 - **Waste bin:** discards a carried solid heap (tap) or filled pipette
   (drop). Discarding tool contents is not a chemical input.
 - **Rewind / Redo / Reset bench:** history stores engine inputs (discrete fixed
@@ -76,7 +88,13 @@ rewind.
 
 ### Sandbox (Bench tab)
 
-All unlocked reagents, solid jars, tools and vessels are available.
+All unlocked reagents, solid jars, tools and vessels are available. The beaker
+starts with 100 mL water; Flask A and Flask B start empty for preparing
+independent solutions in arbitrary poured volumes (within each vessel's tracked
+capacity). Because shelf reagent additions add solute moles and tracked volume
+but not solvent water mass, add wash-bottle water first (or before relying on
+the solver result) for an equilibrium calculation; the panel and vessel label
+say when a vessel has no solvent water and is therefore not calculated.
 
 ### Challenges
 
@@ -153,7 +171,8 @@ state has reaction timing Unknown and lists presentation-only items.
 | Precipitate particles | `particle_count(solid moles)` from `effects.toml`; zero at zero solid; non-decreasing to a visual cap | Cosmetic count/size/settling; colour illustrative per phase |
 | Gas bubbles | `bubble_count(positive gas-mole increase)` from `effects.toml`; zero for zero/negative change | Cosmetic rate/count; engine supplies no kinetic timescale |
 | Glass thermal tint | Computed heat-estimate temperature mapped to cool/warm colours | Cosmetic tint; absent when no computed heat temperature |
-| Dispensed volume / vessel level | Initial fill plus flow-curve × fixed-step increments | `Scripted` accounting, not computed equilibrium solution volume |
+| Dispensed volume / vessel level | Active vessel timeline: initial fill plus flow-curve × fixed-step increments | `Scripted` accounting, not computed equilibrium solution volume |
+| Vessel positions, active-vessel selection and flask contents | Sandbox UI layout state plus each vessel's independent engine timeline | Layout/selection is presentation state; solution contents and solver results come from that vessel's worker state |
 | Bottle concentration labels | `data/game/bottles.toml` | `Scripted` recipe; engine trial solve decides locked/unlocked and refusal text |
 | Balance mass | Heap moles × author-supplied nominal molar mass from `solids.toml` | `Scripted` weighing recipe; solver receives moles only |
 | Burette volume, pipette/burette fill, stirrer, sound | Game/tool state | `Scripted`/cosmetic; only delivered moles enter engine history |
@@ -210,11 +229,26 @@ Bench, Challenge or Mystery mode.
 - **Solvent accounting.** Aqueous reagent/burette/pipette additions add solute
   moles only; their tracked volume raises the level and reduces headspace but
   does not add solvent mass or model solution density. Only the wash bottle
-  changes solvent water mass.
+  changes solvent water mass. This is especially relevant when preparing a
+  custom solution in an empty flask: add wash-bottle water to set the modelled
+  solvent mass; a reagent stock pour alone leaves the vessel uncalculated.
+- **Independent vessels, no liquid transfer.** Each sandbox vessel has its own
+  timeline and solver cache, but there is no pour/decant/transfer command
+  between vessels; a prepared solution stays in the vessel where it was made.
+  Shared stock-bottle and wash-bottle volumes are tracked across vessels
+  (rewinding one vessel frees its share); solid jars remain inexhaustible as
+  before. The notebook, pH curve, probes and all panel readouts show the active
+  vessel only. Vessel drag positions are layout state, are not rewound, and
+  Reset bench restores the default positions and contents.
+- **Empty vessels and no-solvent states.** Empty flasks (0 mL) are not sent to
+  the equilibrium solver because the solver requires positive solvent water
+  mass. Adding solute or gas before water records the input without inventing
+  a result; the vessel is labelled not calculated until water is added.
 - **Tool loading is cosmetic state.** Loading the burette or filling a pipette,
-  stirrer state, sound and carried-heap state are not engine history. Rewind
-  restores engine inputs/results, not tool inventory; Reset restores initial
-  tool state.
+  stirrer state, sound, carried-heap state, active-vessel selection and vessel
+  drag positions are not engine history. Rewind restores engine inputs/results,
+  not tool inventory; Reset restores initial tool state and layout. Burette and
+  pipette deliveries still use the active vessel's timeline and shared stock.
 - **Solid balance masses** use author-supplied nominal molar masses marked in
   `solids.toml`; they are game weighing constants, not sourced thermodynamic
   data. The engine receives moles.
@@ -287,4 +321,8 @@ Headless coverage includes:
 - every mystery candidate distinguishable by engine-run tests;
 - derived notebook equations and Markdown export;
 - native worker bootstrap off-thread;
-- geometry generation, flask level monotonicity and headless shell rendering.
+- geometry generation, flask level monotonicity, extra-vessel geometry and
+  headless shell rendering;
+- independent empty-flask preparation (water mass density-derived, reagent
+  moles, isolated beaker timeline), shared bottle/wash-bottle inventory and
+  redo gating across vessels, and headless Bench runtime selection/readouts.
