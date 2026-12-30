@@ -153,6 +153,40 @@ fn format_rate_law(rate_law: &KineticRateLawRecord, species: &[String]) -> Strin
                 activation_energy.accuracy.as_str()
             )
         }
+        KineticRateLawRecord::GeneralMassAction {
+            orders,
+            pre_exponential,
+            activation_energy,
+            temperature_exponent,
+        } => {
+            let order_text = orders
+                .iter()
+                .map(|term| {
+                    let name = species
+                        .iter()
+                        .find(|candidate| **candidate == term.species)
+                        .map(String::as_str)
+                        .unwrap_or(&term.species);
+                    format!("{name}^{}", term.order)
+                })
+                .collect::<Vec<_>>()
+                .join(" * ");
+            format!(
+                "r = k(T) * {order_text}; k(T) = A T^b exp(-Ea/(R T)); A = {} {} (source {}, accuracy {}), b = {} {} (source {}, accuracy {}), Ea = {} {} (source {}, accuracy {})",
+                pre_exponential.value,
+                pre_exponential.unit.symbol(),
+                pre_exponential.source,
+                pre_exponential.accuracy.as_str(),
+                temperature_exponent.value,
+                temperature_exponent.unit.symbol(),
+                temperature_exponent.source,
+                temperature_exponent.accuracy.as_str(),
+                activation_energy.value,
+                activation_energy.unit.symbol(),
+                activation_energy.source,
+                activation_energy.accuracy.as_str()
+            )
+        }
     }
 }
 

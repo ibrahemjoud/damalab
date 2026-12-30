@@ -18,7 +18,7 @@ Currently imported (owner-approved 2026-12-28, unmodified raw files):
   Imported files are read-only source records and must not be edited in place
   or mixed with generated data.
 
-Currently generated (schema v12; legacy v11 accepted, validated and derived from the imported files
+Currently generated (schema v13; legacy v11/v12 accepted, validated and derived from the imported files
 with transformation records):
 
 - `data/generated/usgs-phreeqc-3.8.6-17100-phreeqc-dat/pack.json`
@@ -125,12 +125,15 @@ PHREEQC `RATES` Basic script was converted into kinetic parameters.
 
 Schema v12 adds optional species structure references and optional reaction
 metadata (reversibility, mechanism, catalysts, declared conditions and
-pressure-dependence reference), absent by default in existing packs. Legacy
-v11 packs remain valid and are upgraded in memory by defaulting the optional
-fields to absent. All generated packs were regenerated at schema v12 with no
-new scientific values; raw imported files and import records are unchanged.
-The licence-alternatives audit is in `docs/licence-alternatives.md` (research
-only; no import approved).
+pressure-dependence reference), absent by default in existing packs. Schema
+v13 adds optional `KineticRateLawRecord::GeneralMassAction` with sourced
+`KineticValue` fields for orders, pre-exponential factor, activation energy and
+modified-Arrhenius temperature exponent (schema tests use explicitly synthetic
+sourced fixtures only). Legacy v11/v12 packs remain valid and are upgraded in
+memory by defaulting optional fields to absent. All generated packs were
+regenerated at schema v13 with no new scientific values; raw imported files
+and import records are unchanged. The licence-alternatives audit is in
+`docs/licence-alternatives.md` (research only; no import approved).
 
 Both areas are marked `-text` in `.gitattributes` to preserve exact bytes for
 SHA-256 verification. Any import requires a completed dataset check and owner

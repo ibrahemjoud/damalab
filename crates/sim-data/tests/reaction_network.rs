@@ -25,21 +25,21 @@ fn resolves_all_curated_equilibrium_packs_and_links_models() {
             8usize,
             3usize,
         ),
-        ("data/generated/damalab-m4-agcl-davies-25c/pack.json", 14, 8),
+        ("data/generated/damalab-m4-agcl-davies-25c/pack.json", 15, 9),
         (
             "data/generated/damalab-m4-co2-gas-davies-25c/pack.json",
-            6,
-            3,
+            7,
+            4,
         ),
         (
             "data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json",
-            20,
-            15,
+            21,
+            16,
         ),
         (
             "data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json",
-            46,
-            33,
+            51,
+            38,
         ),
     ];
     for (path, species_count, reaction_count) in cases {
@@ -68,6 +68,56 @@ fn resolves_all_curated_equilibrium_packs_and_links_models() {
             assert_eq!(reaction.reversibility.as_str(), "unspecified");
         }
     }
+
+    let m6 = reaction_network_from_pack(&load_pack(
+        "data/generated/damalab-m6-lab-aqueous-davies-25c/pack.json",
+    ))
+    .unwrap();
+    let phase_species: Vec<&str> = m6
+        .network
+        .species
+        .iter()
+        .filter(|species| species.phase == sim_core::species::SpeciesPhase::Solid)
+        .map(|species| species.id.as_str())
+        .collect();
+    assert_eq!(phase_species, vec!["cerargyrite", "calcite", "fluorite"]);
+    let gas_species: Vec<&str> = m6
+        .network
+        .species
+        .iter()
+        .filter(|species| species.phase == sim_core::species::SpeciesPhase::Gas)
+        .map(|species| species.id.as_str())
+        .collect();
+    assert_eq!(gas_species, vec!["co2_gas", "o2_gas"]);
+    assert!(m6.links.iter().any(|link| {
+        link.reaction == "phase_dissolution:cerargyrite"
+            && link.origin == sim_data::ReactionOrigin::PhaseDissolution
+    }));
+    assert!(m6.links.iter().any(|link| {
+        link.reaction == "gas_dissolution:co2_gas"
+            && link.origin == sim_data::ReactionOrigin::GasDissolution
+    }));
+    let species = m6
+        .network
+        .species
+        .iter()
+        .find(|species| species.id == "cerargyrite")
+        .unwrap();
+    assert_eq!(species.class, sim_core::species::SpeciesClass::Mineral);
+    let gas = m6
+        .network
+        .species
+        .iter()
+        .find(|species| species.id == "co2_gas")
+        .unwrap();
+    assert_eq!(gas.phase, sim_core::species::SpeciesPhase::Gas);
+    assert_eq!(m6.redox_couples.len(), 4);
+    assert!(m6.redox_couples.iter().any(|couple| {
+        couple.id == "fe_oxygen" && couple.enabled && couple.reaction_ids == ["fe_redox_oxygen"]
+    }));
+    assert!(m6.redox_couples.iter().any(|couple| {
+        couple.id == "carbon" && !couple.enabled && couple.reaction_ids.is_empty()
+    }));
 }
 
 fn synthetic_pack() -> DataPack {

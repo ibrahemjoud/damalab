@@ -13,6 +13,14 @@ fn format_coefficient(value: f64) -> String {
     }
 }
 
+fn species_label(species: &sim_core::species::Species) -> String {
+    if species.phase == sim_core::species::SpeciesPhase::Aqueous {
+        species.id.clone()
+    } else {
+        format!("{}{}", species.id, species.phase.suffix())
+    }
+}
+
 fn equation_text(resolved: &ResolvedReactionNetwork, reaction_index: usize) -> String {
     let reaction = &resolved.network.reactions[reaction_index];
     let mut lhs = Vec::new();
@@ -26,9 +34,9 @@ fn equation_text(resolved: &ResolvedReactionNetwork, reaction_index: usize) -> S
             format!("{} ", format_coefficient(coefficient))
         };
         if term.coefficient < 0.0 {
-            lhs.push(format!("{factor}{}", species.id));
+            lhs.push(format!("{factor}{}", species_label(species)));
         } else {
-            rhs.push(format!("{factor}{}", species.id));
+            rhs.push(format!("{factor}{}", species_label(species)));
         }
     }
     format!("{} = {}", lhs.join(" + "), rhs.join(" + "))
@@ -91,14 +99,16 @@ pub fn format_network_report(
             .links
             .iter()
             .find(|link| link.reaction == reaction.id);
+        let origin = link.map_or("unknown", |link| link.origin.as_str());
         let _ = writeln!(
             out,
-            "  {}: {} | conserved={} | charge_residual={:.3e} | reversibility={} | source={} | equilibrium_ref={} | rate_law_ref={}",
+            "  {}: {} | conserved={} | charge_residual={:.3e} | reversibility={} | origin={} | source={} | equilibrium_ref={} | rate_law_ref={}",
             reaction.id,
             equation_text(resolved, index),
             check.balanced,
             check.charge_residual,
             reaction.reversibility,
+            origin,
             reaction.provenance_ref.as_deref().unwrap_or("none"),
             reaction
                 .equilibrium_constant_ref
@@ -112,6 +122,34 @@ pub fn format_network_report(
                 "    link: equilibrium_model={} kinetic_reaction={}",
                 link.has_equilibrium_model,
                 link.kinetic_reaction.as_deref().unwrap_or("none")
+            );
+        }
+    }
+    let _ = writeln!(out, "redox couples:");
+    if resolved.redox_couples.is_empty() {
+        let _ = writeln!(out, "  (none declared)");
+    } else {
+        for couple in &resolved.redox_couples {
+            let status = if couple.enabled {
+                "enabled"
+            } else {
+                "disabled"
+            };
+            let _ = writeln!(
+                out,
+                "  {} | {} | status={} | elements=[{}] | reactions=[{}] | source={} | accuracy={}{}",
+                couple.id,
+                couple.name,
+                status,
+                couple.elements.join(", "),
+                couple.reaction_ids.join(", "),
+                couple.source,
+                couple.accuracy.as_str(),
+                couple
+                    .note
+                    .as_deref()
+                    .map(|note| format!(" | note={note}"))
+                    .unwrap_or_default()
             );
         }
     }
@@ -167,21 +205,57 @@ pub fn network_report_json(
         .enumerate()
         .map(|(index, reaction)| {
             let check = checks.get(index);
+            let origin = resolved
+                .links
+                .iter()
+                .find(|link| link.reaction == reaction.id)
+                .map_or("unknown", |link| link.origin.as_str());
             serde_json::json!({
                 "id": reaction.id,
                 "equation": equation_text(resolved, index),
                 "terms": reaction.terms.iter().map(|term| serde_json::json!({
                     "species": resolved.network.species[term.species_index].id,
+                    "phase": resolved.network.species[term.species_index].phase.as_str(),
                     "coefficient": term.coefficient,
                 })).collect::<Vec<_>>(),
                 "reversibility": reaction.reversibility.as_str(),
                 "phase": reaction.phase.map(|phase| phase.as_str()),
+                "origin": origin,
                 "equilibrium_constant_ref": reaction.equilibrium_constant_ref,
                 "rate_law_ref": reaction.rate_law_ref,
                 "provenance_ref": reaction.provenance_ref,
                 "conserved": check.map(|check| check.balanced),
                 "charge_residual": check.map(|check| check.charge_residual),
                 "component_residuals": check.map(|check| check.component_residuals.clone()),
+            })
+        })
+        .collect();
+    let mut matrix_entries = Vec::new();
+    for (reaction_index, reaction) in resolved.network.reactions.iter().enumerate() {
+        for term in &reaction.terms {
+            matrix_entries.push(serde_json::json!({
+                "row_species_index": term.species_index,
+                "column_reaction_index": reaction_index,
+                "species": resolved.network.species[term.species_index].id,
+                "species_phase": resolved.network.species[term.species_index].phase.as_str(),
+                "reaction": reaction.id,
+                "coefficient": term.coefficient,
+            }));
+        }
+    }
+    let redox_couples: Vec<serde_json::Value> = resolved
+        .redox_couples
+        .iter()
+        .map(|couple| {
+            serde_json::json!({
+                "id": couple.id,
+                "name": couple.name,
+                "elements": couple.elements,
+                "status": if couple.enabled { "enabled" } else { "disabled" },
+                "reaction_ids": couple.reaction_ids,
+                "source": couple.source,
+                "accuracy": couple.accuracy.as_str(),
+                "note": couple.note,
             })
         })
         .collect();
@@ -197,9 +271,13 @@ pub fn network_report_json(
             "rows_species": resolved.network.stoichiometry.dimensions().0,
             "columns_reactions": resolved.network.stoichiometry.dimensions().1,
             "sign_convention": "products positive, reactants negative",
+            "species_order": resolved.network.species.iter().map(|species| species.id.as_str()).collect::<Vec<_>>(),
+            "reaction_order": resolved.network.reactions.iter().map(|reaction| reaction.id.as_str()).collect::<Vec<_>>(),
+            "entries": matrix_entries,
         },
         "species": species,
         "reactions": reactions,
+        "redox_couples": redox_couples,
         "referenced_sources": resolved.source_ids,
         "warnings": resolved.warnings,
     })

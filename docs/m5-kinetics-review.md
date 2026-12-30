@@ -33,7 +33,7 @@ The time-dependent species amounts are not assumed to remain in equilibrium.
 Equilibrium-only data packs still report timing `Unknown`; only scenarios
 using a kinetics model simulate time.
 
-## Data model (added in schema v8; current packs use schema v12, legacy v11 accepted)
+## Data model (added in schema v8; current packs use schema v13, legacy v11/v12/v12 accepted)
 
 The optional top-level `kinetics` block contains:
 
@@ -131,8 +131,11 @@ empirical orders with modified Arrhenius
 relaxation, parallel competing pathways, catalytic rate-law order without
 catalyst consumption, and fractional-order general mass action against
 analytic solutions. All are synthetic fixtures; no production kinetic dataset
-was imported, and the data-pack schema currently serializes the original
-mass-action rate-law record.
+was imported. Schema v13 serializes `GeneralMassAction` with sourced
+`KineticValue` records for orders, pre-exponential, activation energy and
+temperature exponent; schema validation requires total order 1 or 2 matching
+the available rate-constant units, and the schema test fixture is explicitly
+synthetic/provenance-stamped.
 
 ## Known gaps and questions for owner review
 

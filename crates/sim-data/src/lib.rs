@@ -71,7 +71,10 @@ pub use molecule::{
 };
 pub use nasa::{parse_nasa_thermo, parse_nasa_transport};
 pub use phreeqc::parse_phreeqc;
-pub use reaction_network::{ReactionLink, ResolvedReactionNetwork, reaction_network_from_pack};
+pub use reaction_network::{
+    ReactionLink, ReactionOrigin, ResolvedReactionNetwork, ResolvedRedoxCouple,
+    reaction_network_from_pack,
+};
 pub use schema::{
     AccuracyLabel, ActivityModelRecord, DataPack, Derivation, DerivationInput, ElementRecord,
     EquilibriumGasRecord, EquilibriumLogKRecord, EquilibriumModel, EquilibriumPhaseRecord,

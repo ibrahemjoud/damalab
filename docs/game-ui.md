@@ -98,6 +98,14 @@ respond. Challenges are scored from the real solver state:
    Submit so the displayed solver pH is recorded with the score.
 5. **Reach a CO2 pressure target:** 500 mL water in the sealed 1 L flask;
    hold the CO2 valve to reach 2.00 bar ± 2% total computed pressure.
+   With the game data (`fixed_step_ms = 100`, valve flow `0.01 mol/s`), one
+   fixed step adds `0.001 mol` CO2. The initial trace headspace pressure is
+   about `0.0052 Pa`; 73 steps (`0.073 mol`) first enter the ±2% pass window
+   at `197534.70 Pa` (1 star), while 74 steps (`0.074 mol`) reach
+   `200242.26 Pa` (0.12% error, 3 stars). The scripted test derives that
+   `0.001 mol` step from game data and checks both the first pass and the
+   3-star value; the earlier interim `0.002 mol` test increment delivered the
+   same `0.074 mol` at 37 steps and therefore the same `200242.26 Pa`.
 
 Stars are 1 for passing, 2/3 for tighter thresholds in the data file. The card
 shows actual engine values and accuracy badges beside Scripted target text.

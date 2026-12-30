@@ -1,4 +1,4 @@
-# Universal reaction foundation (schema v12)
+# Universal reaction foundation (schema v13)
 
 Status: implemented and tested. This document records the Phase 0 audit
 decision and the implemented universal reaction-network foundation.
@@ -16,20 +16,36 @@ decision and the implemented universal reaction-network foundation.
   unique balance; ambiguous/infeasible/unknown requests fail explicitly.
 - Validated `ReactionNetwork` assembly in `sim-core::network`.
 - Data-pack adapter in `sim-data::reaction_network` using existing schema
-  v11/v12 packs without inventing missing data.
-- Headless CLI command:
-  `damalab-cli network <pack.json|pack.toml> [--json]`.
+  v11/v12/v13 packs without inventing missing data.
+- Pure solid phases and gases are included in the network as phase-labelled
+  `Species` (`(s)`, `(g)`, `(l)`, `(surface)`) with generated dissolution
+  reactions (`phase_dissolution:<id>`, `gas_dissolution:<id>`), provenance
+  links and reaction origins. Declared redox couples are exported with status,
+  elements, linked reactions and visible notes.
+- Headless CLI commands:
+  - `damalab-cli network <pack.json|pack.toml> [--json]` includes phase labels,
+    reaction origins, redox couples and sparse stoichiometric-matrix entries
+    with species/reaction indices and orderings;
+  - `damalab-cli balance --species ID=FORMULA:CHARGE ... --reactants ID,... --products ID,...`
+    balances explicit species lists using exact rational arithmetic and refuses
+    ambiguous/underdetermined redox systems instead of choosing coefficients.
 - Universal Lab UI reaction-network diagnostics for automatically assembled
-  models.
-- Additive schema v12 metadata:
+  models, including phase counts, phase-labelled species, dissolution
+  reactions, redox-couple status and notes.
+- Additive schema v12 metadata (retained in current schema v13):
   - optional `species[].structure` reference
     (`smiles`, `inchi`, `xyz_reference`, `external_reference`, optional source
     and note);
   - optional `reactions[].metadata` containing reversibility, mechanism id,
     catalyst species ids, temperature/pressure condition bounds, pressure
     dependence reference and note.
-- Legacy schema v11 packs are accepted and upgraded in memory; generated packs
-  are regenerated at schema v12.
+- Schema v13 adds optional `KineticRateLawRecord::GeneralMassAction` with
+  sourced `KineticValue` records for orders, pre-exponential factor, activation
+  energy and modified-Arrhenius temperature exponent. Schema serialization
+  requires total order 1 or 2 for available units; tests use explicitly
+  synthetic, sourced fixtures only and no production rate was invented.
+- Legacy schema v11/v12 packs are accepted and upgraded in memory; generated
+  packs are regenerated at schema v13.
 
 ## Sign convention
 
@@ -47,7 +63,7 @@ degenerate zero-net reactions.
 
 Missing metadata remains explicitly unset (`Unspecified`/`None`/empty), never
 inferred from stoichiometry. Kinetic forward rate laws do not prove a reaction
-is irreversible. Schema v12 metadata is descriptive/provenance data; existing
+is irreversible. Schema v13 metadata is descriptive/provenance data; existing
 equilibrium and kinetics solvers keep their existing equations unless a later
 model explicitly consumes the metadata.
 
@@ -101,9 +117,9 @@ dataset.
   gas handling.
 - No SIT/electrochemical/surface activity model.
 - No production kinetics dataset; zero-order active-set events, general
-  empirical schema serialization, enzyme/Michaelis-Menten, inhibition,
-  variable-volume/non-isothermal kinetics and hybrid equilibrium-kinetics
-  simulation remain future phases.
+  empirical total orders outside 1/2 schema units, enzyme/Michaelis-Menten,
+  inhibition, variable-volume/non-isothermal kinetics and hybrid
+  equilibrium-kinetics simulation remain future phases.
 - No transport/spatial engine, photochemistry, polymer or reaction-prediction
   subsystem. Reaction prediction remains a separate future subsystem and must
   label predictions as hypotheses.

@@ -8,8 +8,8 @@ use sim_cli::{
     format_iaea_decay_audit_report, format_kinetics_report, format_network_report,
     network_report_json, pack_to_json, parse_equilibrium_scenario_json,
     parse_equilibrium_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
-    parse_scenario_json, parse_scenario_toml, run_decay_scenario, run_equilibrium_scenario,
-    run_kinetics_scenario, verify_import_files,
+    parse_scenario_json, parse_scenario_toml, run_balance, run_decay_scenario,
+    run_equilibrium_scenario, run_kinetics_scenario, verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -20,6 +20,7 @@ Usage:
   damalab-cli --version
   damalab-cli validate <data-pack.toml|data-pack.json>
   damalab-cli network <data-pack.toml|data-pack.json> [--json]
+  damalab-cli balance --species ID=FORMULA:CHARGE [--species ...] --reactants ID,... --products ID,...
   damalab-cli verify-import <import-record.toml|import-record.json> --root <dir>
   damalab-cli convert <phreeqc|nasa-thermo|nasa-transport|iaea-ground-states> <import-record> <root-dir> <file-name> <output.json>
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
@@ -114,6 +115,7 @@ fn main() -> ExitCode {
         ["validate", path] => validate_file(path),
         ["network", path] => inspect_network_file(path, false),
         ["network", path, "--json"] => inspect_network_file(path, true),
+        ["balance", rest @ ..] => balance_command(rest),
         ["verify-import", path, "--root", root] => verify_import_file(path, root),
         ["convert", kind, record_path, root, file_name, output] => {
             convert_file(kind, record_path, root, file_name, output)
@@ -801,6 +803,28 @@ fn validate_file(path: &str) -> ExitCode {
         eprintln!("validation failed: {path}");
         eprintln!("{report}");
         ExitCode::FAILURE
+    }
+}
+
+fn balance_command(args: &[&str]) -> ExitCode {
+    match run_balance(args) {
+        Ok(output) => {
+            println!("balanced reaction: {}", output.equation);
+            println!(
+                "coefficients: {}",
+                output
+                    .terms
+                    .iter()
+                    .map(|(species, coefficient)| format!("{species}={coefficient}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
     }
 }
 

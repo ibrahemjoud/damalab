@@ -14,10 +14,34 @@ use sim_core::species::{Species, SpeciesClass, SpeciesPhase, StructureKind, Stru
 
 use crate::formula::Formula;
 use crate::schema::{
-    DataPack, KineticRateLawRecord, Phase as SchemaPhase, PropertyKind, ReactionMetadataRecord,
-    ReactionReversibilityRecord, StructureKindRecord, TemperatureRange,
+    AccuracyLabel, DataPack, KineticRateLawRecord, Phase as SchemaPhase, PropertyKind,
+    ReactionMetadataRecord, ReactionReversibilityRecord, RedoxCoupleStatus, StructureKindRecord,
+    TemperatureRange,
 };
 use crate::validate::validate_pack;
+
+/// Where a reaction in the resolved network came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReactionOrigin {
+    /// Declared in `DataPack::reactions`.
+    DeclaredReaction,
+    /// Generated from `equilibrium.phases` dissolution `solid + lhs = rhs`.
+    PhaseDissolution,
+    /// Generated from `equilibrium.gases` dissolution `gas + lhs = rhs`.
+    GasDissolution,
+}
+
+impl ReactionOrigin {
+    /// Stable lower-case name used in reports.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DeclaredReaction => "declared_reaction",
+            Self::PhaseDissolution => "phase_dissolution",
+            Self::GasDissolution => "gas_dissolution",
+        }
+    }
+}
 
 /// Link from a universal reaction to existing solver-ready data records.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +54,29 @@ pub struct ReactionLink {
     pub has_equilibrium_model: bool,
     /// Kinetic reaction record id, when a kinetics model references it.
     pub kinetic_reaction: Option<String>,
+    /// Origin of this reaction in the resolved network.
+    pub origin: ReactionOrigin,
+}
+
+/// Resolved redox-couple metadata from `equilibrium.redox_couples`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedRedoxCouple {
+    /// Stable couple identifier.
+    pub id: String,
+    /// Human-readable couple name.
+    pub name: String,
+    /// Element symbols involved.
+    pub elements: Vec<String>,
+    /// True when the pack marks the couple enabled.
+    pub enabled: bool,
+    /// Reaction ids linked to an enabled couple.
+    pub reaction_ids: Vec<String>,
+    /// Declared source/policy identifier.
+    pub source: String,
+    /// Raw source accuracy label.
+    pub accuracy: AccuracyLabel,
+    /// Explanatory note (mandatory for disabled couples in validated packs).
+    pub note: Option<String>,
 }
 
 /// Resolved reaction network plus pack provenance and legacy links.
@@ -47,6 +94,8 @@ pub struct ResolvedReactionNetwork {
     pub network: ReactionNetwork,
     /// Per-reaction solver-record links.
     pub links: Vec<ReactionLink>,
+    /// Resolved redox-couple metadata.
+    pub redox_couples: Vec<ResolvedRedoxCouple>,
     /// Source ids referenced by species/reaction records.
     pub source_ids: BTreeSet<String>,
     /// Non-fatal adapter notes.
@@ -175,6 +224,24 @@ fn kinetic_temperature_range(record: &crate::schema::KineticReactionRecord) -> O
                 .ok()
                 .flatten(),
             temperature_range(&activation_energy.temperature_range)
+                .ok()
+                .flatten(),
+        ),
+        KineticRateLawRecord::GeneralMassAction {
+            pre_exponential,
+            activation_energy,
+            temperature_exponent,
+            ..
+        } => intersect_ranges(
+            intersect_ranges(
+                temperature_range(&pre_exponential.temperature_range)
+                    .ok()
+                    .flatten(),
+                temperature_range(&activation_energy.temperature_range)
+                    .ok()
+                    .flatten(),
+            ),
+            temperature_range(&temperature_exponent.temperature_range)
                 .ok()
                 .flatten(),
         ),
@@ -316,6 +383,10 @@ pub fn reaction_network_from_pack(pack: &DataPack) -> Result<ResolvedReactionNet
 
     let mut reactions = Vec::with_capacity(pack.reactions.len());
     let mut links = Vec::with_capacity(pack.reactions.len());
+    let mut reaction_ids = BTreeSet::new();
+    for record in &pack.reactions {
+        reaction_ids.insert(record.id.clone());
+    }
     for record in &pack.reactions {
         let mut net: BTreeMap<usize, f64> = BTreeMap::new();
         for term in &record.lhs {
@@ -423,7 +494,108 @@ pub fn reaction_network_from_pack(pack: &DataPack) -> Result<ResolvedReactionNet
             source: record.source.clone(),
             has_equilibrium_model: equilibrium_record.is_some(),
             kinetic_reaction: kinetic_record.map(|record| record.id.clone()),
+            origin: ReactionOrigin::DeclaredReaction,
         });
+    }
+
+    let mut redox_couples = Vec::new();
+    if let Some(equilibrium) = &pack.equilibrium {
+        // Add pure solid phases and gases as full network species with phase labels.
+        for phase in &equilibrium.phases {
+            add_equilibrium_species(
+                &mut species,
+                &mut source_ids,
+                &phase.id,
+                &phase.name,
+                &phase.formula,
+                SpeciesPhase::Solid,
+                SpeciesClass::Mineral,
+                &phase.source,
+                "solid phase",
+            )?;
+        }
+        for gas in &equilibrium.gases {
+            add_equilibrium_species(
+                &mut species,
+                &mut source_ids,
+                &gas.id,
+                &gas.name,
+                &gas.formula,
+                SpeciesPhase::Gas,
+                SpeciesClass::Molecule,
+                &gas.source,
+                "gas component",
+            )?;
+        }
+        let species_index: BTreeMap<&str, usize> = species
+            .iter()
+            .enumerate()
+            .map(|(index, item)| (item.id.as_str(), index))
+            .collect();
+        for phase in &equilibrium.phases {
+            add_dissolution_reaction(
+                &species,
+                &species_index,
+                &mut source_ids,
+                &mut reaction_ids,
+                &mut reactions,
+                &mut links,
+                &format!("phase_dissolution:{}", phase.id),
+                &phase.name,
+                &phase.id,
+                &phase.lhs,
+                &phase.rhs,
+                &phase.model,
+                &phase.temperature_range,
+                &phase.source,
+                &format!("equilibrium.phase.{}", phase.id),
+                ReactionOrigin::PhaseDissolution,
+            )?;
+        }
+        for gas in &equilibrium.gases {
+            add_dissolution_reaction(
+                &species,
+                &species_index,
+                &mut source_ids,
+                &mut reaction_ids,
+                &mut reactions,
+                &mut links,
+                &format!("gas_dissolution:{}", gas.id),
+                &gas.name,
+                &gas.id,
+                &gas.lhs,
+                &gas.rhs,
+                &gas.model,
+                &gas.temperature_range,
+                &gas.source,
+                &format!("equilibrium.gas.{}", gas.id),
+                ReactionOrigin::GasDissolution,
+            )?;
+        }
+        for couple in &equilibrium.redox_couples {
+            let enabled = couple.status == RedoxCoupleStatus::Enabled;
+            if enabled {
+                for reaction_id in &couple.reaction_ids {
+                    if !reaction_ids.contains(reaction_id) {
+                        return Err(format!(
+                            "redox couple `{}` references unknown reaction id `{reaction_id}`",
+                            couple.id
+                        ));
+                    }
+                }
+            }
+            source_ids.insert(couple.source.clone());
+            redox_couples.push(ResolvedRedoxCouple {
+                id: couple.id.clone(),
+                name: couple.name.clone(),
+                elements: couple.elements.clone(),
+                enabled,
+                reaction_ids: coupling_reaction_ids(enabled, &couple.reaction_ids),
+                source: couple.source.clone(),
+                accuracy: couple.accuracy,
+                note: couple.note.clone(),
+            });
+        }
     }
 
     let network = ReactionNetwork::new(species, reactions).map_err(|error| error.to_string())?;
@@ -434,7 +606,162 @@ pub fn reaction_network_from_pack(pack: &DataPack) -> Result<ResolvedReactionNet
         schema_version: pack.schema_version,
         network,
         links,
+        redox_couples,
         source_ids,
         warnings,
     })
+}
+
+fn coupling_reaction_ids(enabled: bool, reaction_ids: &[String]) -> Vec<String> {
+    if enabled {
+        reaction_ids.to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_equilibrium_species(
+    species: &mut Vec<Species>,
+    source_ids: &mut BTreeSet<String>,
+    id: &str,
+    name: &str,
+    formula_text: &str,
+    phase: SpeciesPhase,
+    class: SpeciesClass,
+    source: &str,
+    label: &str,
+) -> Result<(), String> {
+    if species.iter().any(|item| item.id == id) {
+        return Err(format!(
+            "equilibrium {label} id `{id}` collides with an existing network species id"
+        ));
+    }
+    let formula = Formula::parse(formula_text).map_err(|error| {
+        format!("equilibrium {label} `{id}` has invalid formula `{formula_text}`: {error}")
+    })?;
+    let mut composition = BTreeMap::new();
+    for (number, count) in formula.iter() {
+        let symbol = crate::formula::element_symbol(number).ok_or_else(|| {
+            format!("invalid atomic number {number} in equilibrium {label} `{id}`")
+        })?;
+        composition.insert(symbol.to_owned(), count);
+    }
+    source_ids.insert(source.to_owned());
+    species.push(Species {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        formula: Some(formula_text.to_owned()),
+        composition,
+        charge: 0,
+        phase,
+        class,
+        structure: None,
+        molar_mass_kg_per_mol: None,
+        provenance_ref: Some(source.to_owned()),
+    });
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_dissolution_reaction(
+    species: &[Species],
+    species_index: &BTreeMap<&str, usize>,
+    source_ids: &mut BTreeSet<String>,
+    reaction_ids: &mut BTreeSet<String>,
+    reactions: &mut Vec<Reaction>,
+    links: &mut Vec<ReactionLink>,
+    id: &str,
+    name: &str,
+    phase_species_id: &str,
+    lhs: &[crate::schema::StoichiometricTerm],
+    rhs: &[crate::schema::StoichiometricTerm],
+    model: &crate::schema::Log10KModelRecord,
+    temperature_range_record: &TemperatureRange,
+    source: &str,
+    equilibrium_ref: &str,
+    origin: ReactionOrigin,
+) -> Result<(), String> {
+    if !reaction_ids.insert(id.to_owned()) {
+        return Err(format!(
+            "generated dissolution reaction id `{id}` collides with an existing reaction id"
+        ));
+    }
+    let phase_species_index = *species_index.get(phase_species_id).ok_or_else(|| {
+        format!("dissolution reaction `{id}` references missing phase species `{phase_species_id}`")
+    })?;
+    let mut net: BTreeMap<usize, f64> = BTreeMap::new();
+    *net.entry(phase_species_index).or_insert(0.0) -= 1.0;
+    for term in lhs {
+        let index = *species_index.get(term.species.as_str()).ok_or_else(|| {
+            format!(
+                "dissolution reaction `{id}` references unknown species `{}`",
+                term.species
+            )
+        })?;
+        *net.entry(index).or_insert(0.0) -= term.coefficient;
+    }
+    for term in rhs {
+        let index = *species_index.get(term.species.as_str()).ok_or_else(|| {
+            format!(
+                "dissolution reaction `{id}` references unknown species `{}`",
+                term.species
+            )
+        })?;
+        *net.entry(index).or_insert(0.0) += term.coefficient;
+    }
+    net.retain(|_, coefficient| coefficient.abs() > 1.0e-12);
+    if net.is_empty() {
+        return Err(format!(
+            "dissolution reaction `{id}` has no net stoichiometric terms"
+        ));
+    }
+    let terms: Vec<SpeciesCoefficient> = net
+        .into_iter()
+        .map(|(species_index, coefficient)| SpeciesCoefficient {
+            species_index,
+            coefficient,
+        })
+        .collect();
+    let participating_phases: BTreeSet<SpeciesPhase> = terms
+        .iter()
+        .map(|term| species[term.species_index].phase)
+        .collect();
+    let phase = if participating_phases.len() == 1 {
+        participating_phases.into_iter().next()
+    } else {
+        None
+    };
+    let temperature_range_k = temperature_range(temperature_range_record)?;
+    let temperature_dependence_ref = match model {
+        crate::schema::Log10KModelRecord::Constant { .. } => None,
+        _ => Some(equilibrium_ref.to_owned()),
+    };
+    reactions.push(Reaction {
+        id: id.to_owned(),
+        name: Some(name.to_owned()),
+        terms,
+        reversibility: Reversibility::Unspecified,
+        phase,
+        mechanism_id: None,
+        rate_law_ref: None,
+        equilibrium_constant_ref: Some(equilibrium_ref.to_owned()),
+        temperature_dependence_ref,
+        pressure_dependence_ref: None,
+        catalyst_indices: Vec::new(),
+        conditions: ReactionConditions {
+            temperature_range_k,
+            pressure_range_pa: None,
+        },
+        provenance_ref: Some(source.to_owned()),
+    });
+    source_ids.insert(source.to_owned());
+    links.push(ReactionLink {
+        reaction: id.to_owned(),
+        source: source.to_owned(),
+        has_equilibrium_model: true,
+        kinetic_reaction: None,
+        origin,
+    });
+    Ok(())
 }

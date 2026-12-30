@@ -287,7 +287,7 @@ impl Validator {
             self.report.push(
                 "schema_version",
                 format!(
-                    "unsupported schema version {}; expected {} (legacy schema v11 is accepted and upgraded in memory); schema v1-v10 packs are not accepted",
+                    "unsupported schema version {}; expected {} (legacy schema v11/v12 is accepted and upgraded in memory); schema v1-v10 packs are not accepted",
                     pack.schema_version, SUPPORTED_SCHEMA_VERSION
                 ),
             );
@@ -766,6 +766,137 @@ impl Validator {
                     self.require_reference_temperature(
                         &format!("{activation_path}.temperature_range"),
                         &activation_energy.temperature_range,
+                    );
+                }
+                KineticRateLawRecord::GeneralMassAction {
+                    orders,
+                    pre_exponential,
+                    activation_energy,
+                    temperature_exponent,
+                } => {
+                    if orders.is_empty() {
+                        self.report.push(
+                            format!("{path}.rate_law.orders"),
+                            "general mass-action rate law requires at least one order term",
+                        );
+                    }
+                    let mut order_species = BTreeSet::new();
+                    let mut total_order = 0.0_f64;
+                    let mut all_orders_valid = true;
+                    for (order_index, term) in orders.iter().enumerate() {
+                        let order_path = format!("{path}.rate_law.orders[{order_index}]");
+                        require_non_empty(
+                            &mut self.report,
+                            format!("{order_path}.species"),
+                            &term.species,
+                        );
+                        if !term.species.trim().is_empty() {
+                            if !kinetic_species.contains(term.species.as_str()) {
+                                self.report.push(
+                                    format!("{order_path}.species"),
+                                    format!(
+                                        "order species `{}` is not in kinetics.species",
+                                        term.species
+                                    ),
+                                );
+                            }
+                            if !order_species.insert(term.species.as_str()) {
+                                self.report.push(
+                                    format!("{order_path}.species"),
+                                    format!("duplicate order species `{}`", term.species),
+                                );
+                            }
+                        }
+                        if !term.order.is_finite() || term.order <= 0.0 {
+                            self.report.push(
+                                format!("{order_path}.order"),
+                                "general mass-action orders must be finite and positive",
+                            );
+                            all_orders_valid = false;
+                        } else {
+                            total_order += term.order;
+                        }
+                    }
+                    let expected_unit = if (total_order - 1.0).abs() <= 1.0e-9 {
+                        Some(Unit::PerSecond)
+                    } else if (total_order - 2.0).abs() <= 1.0e-9 {
+                        Some(Unit::CubicMetrePerMoleSecond)
+                    } else {
+                        None
+                    };
+                    if all_orders_valid && expected_unit.is_none() {
+                        self.report.push(
+                            format!("{path}.rate_law.orders"),
+                            format!(
+                                "schema v13 GeneralMassAction requires total order 1 or 2 consistent with available rate-constant units, got {total_order}"
+                            ),
+                        );
+                    }
+                    let pre_path = format!("{path}.rate_law.pre_exponential");
+                    if let Some(expected) = expected_unit
+                        && pre_exponential.unit != expected
+                    {
+                        self.report.push(
+                            format!("{pre_path}.unit"),
+                            format!(
+                                "total order {total_order} requires pre-exponential unit `{}`, got `{}`",
+                                expected.symbol(),
+                                pre_exponential.unit.symbol()
+                            ),
+                        );
+                    }
+                    let pre_si = self.validate_kinetic_value(&pre_path, pre_exponential, sources);
+                    if let Some(value) = pre_si
+                        && value <= 0.0
+                    {
+                        self.report.push(
+                            format!("{pre_path}.value"),
+                            "pre-exponential factor must be positive",
+                        );
+                    }
+                    self.require_reference_temperature(
+                        &format!("{pre_path}.temperature_range"),
+                        &pre_exponential.temperature_range,
+                    );
+                    let activation_path = format!("{path}.rate_law.activation_energy");
+                    if activation_energy.unit.dimension() != Dimension::EnergyPerAmount {
+                        self.report.push(
+                            format!("{activation_path}.unit"),
+                            format!(
+                                "activation energy must have energy-per-amount dimension, got `{}`",
+                                activation_energy.unit.symbol()
+                            ),
+                        );
+                    }
+                    let activation_si =
+                        self.validate_kinetic_value(&activation_path, activation_energy, sources);
+                    if let Some(value) = activation_si
+                        && value < 0.0
+                    {
+                        self.report.push(
+                            format!("{activation_path}.value"),
+                            "activation energy must be non-negative",
+                        );
+                    }
+                    self.require_reference_temperature(
+                        &format!("{activation_path}.temperature_range"),
+                        &activation_energy.temperature_range,
+                    );
+                    let exponent_path = format!("{path}.rate_law.temperature_exponent");
+                    if temperature_exponent.unit != Unit::Dimensionless {
+                        self.report.push(
+                            format!("{exponent_path}.unit"),
+                            format!(
+                                "temperature exponent must use dimensionless unit `1`, got `{}`",
+                                temperature_exponent.unit.symbol()
+                            ),
+                        );
+                    }
+                    let _ =
+                        self.validate_kinetic_value(&exponent_path, temperature_exponent, sources);
+                    self.require_reference_temperature(
+                        &format!("{exponent_path}.temperature_range"),
+                        &temperature_exponent.temperature_range,
                     );
                 }
             }
@@ -3569,7 +3700,7 @@ mod tests {
         let mut pack = minimal_pack();
         pack.schema_version = 1;
         let report = validate_pack(&pack);
-        assert!(has_issue(&report, "schema_version", "expected 12"));
+        assert!(has_issue(&report, "schema_version", "expected 13"));
     }
 
     #[test]

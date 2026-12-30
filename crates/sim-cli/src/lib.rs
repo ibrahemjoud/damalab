@@ -1,5 +1,6 @@
 //! Headless verification helpers for the DamaLab CLI.
 
+pub mod balance;
 pub mod decay_scenario;
 pub mod equilibrium_scenario;
 pub mod kinetics_scenario;
@@ -15,6 +16,7 @@ use sim_data::{
     parse_phreeqc, sha256_hex, validate_import_record, validate_pack,
 };
 
+pub use balance::{BALANCE_USAGE, BalanceOutput, run_balance};
 pub use decay_scenario::{
     DecayRun, DecayScenario, InitialNuclide, ScenarioTime, TimeResult, format_decay_report,
     format_iaea_decay_audit_report, parse_scenario_json, parse_scenario_toml, run_decay_scenario,

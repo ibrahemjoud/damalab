@@ -41,6 +41,18 @@ impl SpeciesPhase {
             Self::Surface => "surface",
         }
     }
+
+    /// Short phase suffix for reaction equations and compact reports.
+    #[must_use]
+    pub const fn suffix(self) -> &'static str {
+        match self {
+            Self::Aqueous => "(aq)",
+            Self::Gas => "(g)",
+            Self::Liquid => "(l)",
+            Self::Solid => "(s)",
+            Self::Surface => "(surface)",
+        }
+    }
 }
 
 impl fmt::Display for SpeciesPhase {

@@ -222,6 +222,87 @@ pub fn prepare_kinetics_pack(pack: &DataPack) -> Result<PreparedKinetics, String
                     temperature_range: (min_k, max_k),
                 }
             }
+            KineticRateLawRecord::GeneralMassAction {
+                orders,
+                pre_exponential,
+                activation_energy,
+                temperature_exponent,
+            } => {
+                let mut model_orders = Vec::with_capacity(orders.len());
+                let mut total_order = 0.0_f64;
+                for term in orders {
+                    let index = *species_ids.get(term.species.as_str()).ok_or_else(|| {
+                        format!(
+                            "rate law for `{}` references unknown species `{}`",
+                            kinetic_reaction.id, term.species
+                        )
+                    })?;
+                    if !term.order.is_finite() || term.order <= 0.0 {
+                        return Err(format!(
+                            "general rate law for `{}` requires finite positive orders",
+                            kinetic_reaction.id
+                        ));
+                    }
+                    model_orders.push((index, term.order));
+                    total_order += term.order;
+                }
+                if !((total_order - 1.0).abs() <= 1.0e-9 || (total_order - 2.0).abs() <= 1.0e-9) {
+                    return Err(format!(
+                        "schema GeneralMassAction for `{}` requires total order 1 or 2 matching available units, got {total_order}",
+                        kinetic_reaction.id
+                    ));
+                }
+                let pre_exponential_si = pre_exponential.unit.to_si(pre_exponential.value);
+                let activation_energy_j_per_mol =
+                    activation_energy.unit.to_si(activation_energy.value);
+                let temperature_exponent_value =
+                    temperature_exponent.unit.to_si(temperature_exponent.value);
+                if !pre_exponential_si.is_finite() || pre_exponential_si <= 0.0 {
+                    return Err(format!(
+                        "rate law for `{}` has non-positive or non-finite pre-exponential factor",
+                        kinetic_reaction.id
+                    ));
+                }
+                if !activation_energy_j_per_mol.is_finite() || activation_energy_j_per_mol < 0.0 {
+                    return Err(format!(
+                        "rate law for `{}` has negative or non-finite activation energy",
+                        kinetic_reaction.id
+                    ));
+                }
+                if !temperature_exponent_value.is_finite() {
+                    return Err(format!(
+                        "rate law for `{}` has non-finite temperature exponent",
+                        kinetic_reaction.id
+                    ));
+                }
+                let pre_range = valid_temperature_range(
+                    &pre_exponential.temperature_range,
+                    &format!("pre-exponential factor for `{}`", kinetic_reaction.id),
+                )?;
+                let activation_range = valid_temperature_range(
+                    &activation_energy.temperature_range,
+                    &format!("activation energy for `{}`", kinetic_reaction.id),
+                )?;
+                let exponent_range = valid_temperature_range(
+                    &temperature_exponent.temperature_range,
+                    &format!("temperature exponent for `{}`", kinetic_reaction.id),
+                )?;
+                let min_k = pre_range.0.max(activation_range.0).max(exponent_range.0);
+                let max_k = pre_range.1.min(activation_range.1).min(exponent_range.1);
+                if min_k > max_k {
+                    return Err(format!(
+                        "rate law parameters for `{}` have no overlapping valid temperature range",
+                        kinetic_reaction.id
+                    ));
+                }
+                KineticRateLaw::GeneralMassAction {
+                    orders: model_orders,
+                    pre_exponential_si,
+                    activation_energy_j_per_mol,
+                    temperature_exponent: temperature_exponent_value,
+                    temperature_range: (min_k, max_k),
+                }
+            }
         };
         let accuracy =
             kinetic_reaction
@@ -236,6 +317,16 @@ pub fn prepare_kinetics_pack(pack: &DataPack) -> Result<PreparedKinetics, String
                         .accuracy
                         .to_core()
                         .weakest(activation_energy.accuracy.to_core()),
+                    KineticRateLawRecord::GeneralMassAction {
+                        pre_exponential,
+                        activation_energy,
+                        temperature_exponent,
+                        ..
+                    } => pre_exponential
+                        .accuracy
+                        .to_core()
+                        .weakest(activation_energy.accuracy.to_core())
+                        .weakest(temperature_exponent.accuracy.to_core()),
                 });
         model_accuracy = model_accuracy.weakest(accuracy);
         model_reactions.push(KineticReaction {

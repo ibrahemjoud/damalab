@@ -26,7 +26,7 @@ fn load(relative: &str) -> DataPack {
 #[test]
 fn curated_m4_fe_o2_redox_pack_has_expected_provenance_and_metadata() {
     let pack = load("data/generated/damalab-m4-fe-o2-redox-davies-25c/pack.json");
-    assert_eq!(pack.schema_version, 12);
+    assert_eq!(pack.schema_version, 13);
     assert_eq!(pack.pack.origin, Origin::Generated);
     assert!(validate_pack(&pack).is_ok());
     assert_eq!(pack.species.len(), 20);

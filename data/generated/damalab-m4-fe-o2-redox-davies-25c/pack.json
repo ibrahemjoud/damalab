@@ -1,5 +1,5 @@
 {
-  "schema_version": 12,
+  "schema_version": 13,
   "pack": {
     "id": "damalab-m4-fe-o2-redox-davies-25c",
     "name": "DamaLab M4 Fe/O2 redox model (25 C)",

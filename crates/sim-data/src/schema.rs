@@ -21,10 +21,10 @@ use crate::models::{SourceModelRecord, TransformationRecord};
 use crate::units::{Dimension, Unit};
 
 /// Current data-pack schema version understood by this crate.
-pub const SUPPORTED_SCHEMA_VERSION: u32 = 12;
+pub const SUPPORTED_SCHEMA_VERSION: u32 = 13;
 
 /// Older data-pack schema versions still accepted and upgraded in memory.
-pub const LEGACY_SUPPORTED_SCHEMA_VERSIONS: &[u32] = &[11];
+pub const LEGACY_SUPPORTED_SCHEMA_VERSIONS: &[u32] = &[11, 12];
 
 /// Standard-state temperature fixed by the specification, in kelvin.
 pub const REFERENCE_TEMPERATURE_K: f64 = sim_core::units::STANDARD_TEMPERATURE_K;
@@ -36,8 +36,8 @@ pub const REFERENCE_PRESSURE_PA: f64 = sim_core::units::STANDARD_PRESSURE_PA;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DataPack {
-    /// Schema version; current is [`SUPPORTED_SCHEMA_VERSION`]; legacy v11 is
-    /// accepted and upgraded in memory.
+    /// Schema version; current is [`SUPPORTED_SCHEMA_VERSION`]; legacy v11
+    /// and v12 are accepted and upgraded in memory.
     pub schema_version: u32,
     /// Pack identity, version, licence, origin, and reference state.
     pub pack: PackMetadata,
@@ -1199,8 +1199,10 @@ pub struct KineticValue {
 pub struct KineticOrderTerm {
     /// Species identifier from the kinetics model species list.
     pub species: String,
-    /// Positive reaction order (M5 supports integer orders 1 or 2 with total
-    /// order 1 or 2).
+    /// Positive reaction order. `MassAction` keeps the original integer-order
+    /// 1 or 2 rule with total order 1 or 2; `GeneralMassAction` accepts finite
+    /// positive orders whose total order matches the available rate-constant
+    /// unit dimension (total order 1 or 2 in schema v13).
     pub order: f64,
 }
 
@@ -1219,6 +1221,26 @@ pub enum KineticRateLawRecord {
         pre_exponential: KineticValue,
         /// Arrhenius activation energy `Ea` (energy per amount).
         activation_energy: KineticValue,
+    },
+    /// General-order empirical mass-action law with modified Arrhenius
+    /// temperature dependence:
+    /// `r = k(T) * product_i (c_i)^order_i` and
+    /// `k(T) = A * T^b * exp(-Ea / (R T))`, with every order, `A`, `b` and
+    /// `Ea` carrying full provenance in `KineticValue` records.
+    ///
+    /// Schema v13 requires finite positive orders with total order 1 or 2 so
+    /// the pre-exponential unit is unambiguous (`1/s` or `m3/(mol*s)`).
+    /// Fractional total orders remain a core-API extension until a general
+    /// rate-constant unit representation is defined.
+    GeneralMassAction {
+        /// Explicit reaction-order terms.
+        orders: Vec<KineticOrderTerm>,
+        /// Modified Arrhenius pre-exponential factor `A`.
+        pre_exponential: KineticValue,
+        /// Modified Arrhenius activation energy `Ea` (energy per amount).
+        activation_energy: KineticValue,
+        /// Modified Arrhenius temperature exponent `b` (dimensionless).
+        temperature_exponent: KineticValue,
     },
 }
 

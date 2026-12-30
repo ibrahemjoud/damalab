@@ -845,19 +845,22 @@ mod tests {
 
     #[test]
     fn challenge_e_scripted_co2_addition_reaches_pressure_target() {
-        let (_data, def, engine, mut timeline) = setup("co2_pressure");
+        let (data, def, engine, mut timeline) = setup("co2_pressure");
         let before = solve(&engine, &timeline);
         assert!(
             before.total_gas_mol() < 1.0e-6,
             "{}",
             before.total_gas_mol()
         );
-        // Scripted valve delivery: hold adds 0.002 mol per fixed simulation step.
+        // Derive the valve increment from the same game data the UI uses:
+        // 0.01 mol/s * 0.1 s = 0.001 mol per fixed simulation step.
+        let step_mol = data.flow.gas_valve_flow_mol_per_s * data.sim.fixed_step_s();
+        assert!((step_mol - 0.001).abs() <= 1.0e-15, "{step_mol}");
         let mut steps = 0;
         loop {
             let after = solve(&engine, &timeline);
             let evaluation = evaluate_challenge(&def, timeline.current_input(), &after, None);
-            if evaluation.passed || steps >= 80 {
+            if evaluation.passed || steps >= 200 {
                 assert!(evaluation.passed, "{}", evaluation.headline);
                 assert!(evaluation.stars >= 1, "{}", evaluation.headline);
                 let pressure = after.gas_phase.unwrap().total_pressure_pa;
@@ -866,12 +869,27 @@ mod tests {
             }
             timeline
                 .append(LabCommand::AddGas {
-                    gas_id: "co2_gas".to_owned(),
-                    amount_mol: 0.002,
+                    gas_id: data.gas_valve_id.clone(),
+                    amount_mol: step_mol,
                 })
                 .unwrap();
             steps += 1;
         }
-        assert!(steps > 0 && steps < 80);
+        // First pass is reached at the UI-derived 0.001 mol step count
+        // (73 steps = 0.073 mol, ~197535 Pa, 1 star). One more fixed step
+        // (74 steps = 0.074 mol, ~200242 Pa) reaches the 3-star tier.
+        assert_eq!(steps, 73);
+        timeline
+            .append(LabCommand::AddGas {
+                gas_id: data.gas_valve_id.clone(),
+                amount_mol: step_mol,
+            })
+            .unwrap();
+        let after = solve(&engine, &timeline);
+        let evaluation = evaluate_challenge(&def, timeline.current_input(), &after, None);
+        assert!(evaluation.passed, "{}", evaluation.headline);
+        assert_eq!(evaluation.stars, 3, "{}", evaluation.headline);
+        let pressure = after.gas_phase.unwrap().total_pressure_pa;
+        assert!((pressure - 200_000.0).abs() / 200_000.0 <= 0.02);
     }
 }

@@ -282,6 +282,163 @@ fn validation_rejects_bad_kinetics_units_orders_and_references() {
     );
 }
 
+fn general_mass_action_fixture() -> KineticRateLawRecord {
+    KineticRateLawRecord::GeneralMassAction {
+        orders: vec![
+            KineticOrderTerm {
+                species: "A".to_owned(),
+                order: 0.5,
+            },
+            KineticOrderTerm {
+                species: "B".to_owned(),
+                order: 0.5,
+            },
+        ],
+        pre_exponential: value(2.0, Unit::PerSecond),
+        activation_energy: value(5_000.0, Unit::JoulePerMole),
+        temperature_exponent: value(0.25, Unit::Dimensionless),
+    }
+}
+
+#[test]
+fn general_mass_action_serializes_with_provenance_and_prepares_core_law() {
+    let mut pack = synthetic_kinetics_pack();
+    pack.kinetics.as_mut().unwrap().reactions[0].rate_law = general_mass_action_fixture();
+    let report = validate_pack(&pack);
+    assert!(report.is_ok(), "{report}");
+    let json = serde_json::to_string_pretty(&pack).unwrap();
+    assert!(json.contains("\"general_mass_action\""), "{json}");
+    let round_trip: DataPack = serde_json::from_str(&json).unwrap();
+    assert_eq!(round_trip, pack);
+    let prepared = prepare_kinetics_pack(&pack).unwrap();
+    match &prepared.model.reactions[0].rate_law {
+        sim_core::kinetics::KineticRateLaw::GeneralMassAction {
+            orders,
+            pre_exponential_si,
+            activation_energy_j_per_mol,
+            temperature_exponent,
+            temperature_range,
+        } => {
+            assert_eq!(orders, &vec![(0, 0.5), (1, 0.5)]);
+            assert!((pre_exponential_si - 2.0).abs() < 1.0e-15);
+            assert!((activation_energy_j_per_mol - 5_000.0).abs() < 1.0e-12);
+            assert!((temperature_exponent - 0.25).abs() < 1.0e-15);
+            assert_eq!(*temperature_range, (273.15, 373.15));
+        }
+        other => panic!("unexpected rate law variant {other:?}"),
+    }
+    assert_eq!(
+        prepared.model.reactions[0].accuracy,
+        sim_core::AccuracyLabel::Unknown
+    );
+}
+
+#[test]
+fn general_mass_action_validation_enforces_sourced_parameters_and_units() {
+    let mut pack = synthetic_kinetics_pack();
+    pack.kinetics.as_mut().unwrap().reactions[0].rate_law = general_mass_action_fixture();
+    if let Some(KineticRateLawRecord::GeneralMassAction {
+        temperature_exponent,
+        ..
+    }) = pack
+        .kinetics
+        .as_mut()
+        .and_then(|kinetics| kinetics.reactions.first_mut())
+        .map(|reaction| &mut reaction.rate_law)
+    {
+        temperature_exponent.source = "undeclared-general-rate-source".to_owned();
+    }
+    let report = validate_pack(&pack);
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.message.contains("not declared in sources")),
+        "{report}"
+    );
+
+    let mut pack = synthetic_kinetics_pack();
+    pack.kinetics.as_mut().unwrap().reactions[0].rate_law = general_mass_action_fixture();
+    if let Some(KineticRateLawRecord::GeneralMassAction {
+        temperature_exponent,
+        ..
+    }) = pack
+        .kinetics
+        .as_mut()
+        .and_then(|kinetics| kinetics.reactions.first_mut())
+        .map(|reaction| &mut reaction.rate_law)
+    {
+        temperature_exponent.unit = Unit::PerSecond;
+    }
+    let report = validate_pack(&pack);
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.message.contains("dimensionless unit `1`")),
+        "{report}"
+    );
+
+    let mut pack = synthetic_kinetics_pack();
+    pack.kinetics.as_mut().unwrap().reactions[0].rate_law = general_mass_action_fixture();
+    if let Some(KineticRateLawRecord::GeneralMassAction { orders, .. }) = pack
+        .kinetics
+        .as_mut()
+        .and_then(|kinetics| kinetics.reactions.first_mut())
+        .map(|reaction| &mut reaction.rate_law)
+    {
+        orders[0].order = 0.0;
+    }
+    let report = validate_pack(&pack);
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.message.contains("finite and positive")),
+        "{report}"
+    );
+
+    let mut pack = synthetic_kinetics_pack();
+    pack.kinetics.as_mut().unwrap().reactions[0].rate_law = general_mass_action_fixture();
+    if let Some(KineticRateLawRecord::GeneralMassAction { orders, .. }) = pack
+        .kinetics
+        .as_mut()
+        .and_then(|kinetics| kinetics.reactions.first_mut())
+        .map(|reaction| &mut reaction.rate_law)
+    {
+        orders.truncate(1);
+        orders[0].order = 0.75;
+    }
+    let report = validate_pack(&pack);
+    assert!(
+        report
+            .issues()
+            .iter()
+            .any(|issue| issue.message.contains("total order 1 or 2")),
+        "{report}"
+    );
+
+    let mut pack = synthetic_kinetics_pack();
+    pack.kinetics.as_mut().unwrap().reactions[0].rate_law = general_mass_action_fixture();
+    if let Some(KineticRateLawRecord::GeneralMassAction {
+        pre_exponential, ..
+    }) = pack
+        .kinetics
+        .as_mut()
+        .and_then(|kinetics| kinetics.reactions.first_mut())
+        .map(|reaction| &mut reaction.rate_law)
+    {
+        pre_exponential.unit = Unit::CubicMetrePerMoleSecond;
+    }
+    let report = validate_pack(&pack);
+    assert!(
+        report.issues().iter().any(|issue| issue
+            .message
+            .contains("requires pre-exponential unit `1/s`")),
+        "{report}"
+    );
+}
+
 #[test]
 fn validation_accepts_supported_second_order_rate_law() {
     let mut pack = synthetic_kinetics_pack();

@@ -69,7 +69,7 @@
       }
     },
     "schema_version": {
-      "description": "Schema version; current is [`SUPPORTED_SCHEMA_VERSION`]; legacy v11 is\naccepted and upgraded in memory.",
+      "description": "Schema version; current is [`SUPPORTED_SCHEMA_VERSION`]; legacy v11\nand v12 are accepted and upgraded in memory.",
       "type": "integer",
       "format": "uint32",
       "minimum": 0
@@ -965,7 +965,7 @@
       "type": "object",
       "properties": {
         "order": {
-          "description": "Positive reaction order (M5 supports integer orders 1 or 2 with total\norder 1 or 2).",
+          "description": "Positive reaction order. `MassAction` keeps the original integer-order\n1 or 2 rule with total order 1 or 2; `GeneralMassAction` accepts finite\npositive orders whose total order matches the available rate-constant\nunit dimension (total order 1 or 2 in schema v13).",
           "type": "number",
           "format": "double"
         },
@@ -1012,6 +1012,42 @@
             "orders",
             "pre_exponential",
             "activation_energy"
+          ]
+        },
+        {
+          "description": "General-order empirical mass-action law with modified Arrhenius\ntemperature dependence:\n`r = k(T) * product_i (c_i)^order_i` and\n`k(T) = A * T^b * exp(-Ea / (R T))`, with every order, `A`, `b` and\n`Ea` carrying full provenance in `KineticValue` records.\n\nSchema v13 requires finite positive orders with total order 1 or 2 so\nthe pre-exponential unit is unambiguous (`1/s` or `m3/(mol*s)`).\nFractional total orders remain a core-API extension until a general\nrate-constant unit representation is defined.",
+          "type": "object",
+          "properties": {
+            "activation_energy": {
+              "description": "Modified Arrhenius activation energy `Ea` (energy per amount).",
+              "$ref": "#/$defs/KineticValue"
+            },
+            "kind": {
+              "type": "string",
+              "const": "general_mass_action"
+            },
+            "orders": {
+              "description": "Explicit reaction-order terms.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/KineticOrderTerm"
+              }
+            },
+            "pre_exponential": {
+              "description": "Modified Arrhenius pre-exponential factor `A`.",
+              "$ref": "#/$defs/KineticValue"
+            },
+            "temperature_exponent": {
+              "description": "Modified Arrhenius temperature exponent `b` (dimensionless).",
+              "$ref": "#/$defs/KineticValue"
+            }
+          },
+          "required": [
+            "kind",
+            "orders",
+            "pre_exponential",
+            "activation_energy",
+            "temperature_exponent"
           ]
         }
       ]

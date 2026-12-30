@@ -407,21 +407,62 @@ impl UniversalLabState {
             if let Some(network) = &self.network_result {
                 match network {
                     Ok(resolved) => {
+                        let mut phase_counts: BTreeMap<&str, usize> = BTreeMap::new();
+                        for species in &resolved.network.species {
+                            *phase_counts.entry(species.phase.as_str()).or_insert(0) += 1;
+                        }
+                        let phase_summary = phase_counts
+                            .iter()
+                            .map(|(phase, count)| format!("{phase}={count}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
                         wrapped_colored(
                             ui,
                             Color32::from_rgb(40, 120, 70),
                             &format!(
-                                "Reaction network: {} species, {} reactions · stoichiometric matrix {}x{} (species × reactions, products positive) · all reactions conserve elements/components and charge",
+                                "Reaction network: {} species ({phase_summary}), {} reactions ({} solid/gas dissolution) · stoichiometric matrix {}x{} (species × reactions, products positive) · all reactions conserve elements/components and charge",
                                 resolved.network.species.len(),
                                 resolved.network.reactions.len(),
+                                resolved
+                                    .links
+                                    .iter()
+                                    .filter(|link| !matches!(link.origin, sim_data::ReactionOrigin::DeclaredReaction))
+                                    .count(),
                                 resolved.network.stoichiometry.dimensions().0,
                                 resolved.network.stoichiometry.dimensions().1
                             ),
                         );
                         ScrollArea::vertical()
                             .id_salt("universal_network")
-                            .max_height(150.0)
+                            .max_height(190.0)
                             .show(ui, |ui| {
+                                let non_aqueous: Vec<String> = resolved
+                                    .network
+                                    .species
+                                    .iter()
+                                    .filter(|species| species.phase != sim_core::species::SpeciesPhase::Aqueous)
+                                    .map(|species| {
+                                        format!(
+                                            "{} {}{}",
+                                            species.id,
+                                            species.phase.suffix(),
+                                            species
+                                                .formula
+                                                .as_deref()
+                                                .map(|formula| format!(" [{formula}]"))
+                                                .unwrap_or_default()
+                                        )
+                                    })
+                                    .collect();
+                                if !non_aqueous.is_empty() {
+                                    wrapped_small(
+                                        ui,
+                                        &format!(
+                                            "phases/gases in network: {}",
+                                            non_aqueous.join(", ")
+                                        ),
+                                    );
+                                }
                                 for reaction in &resolved.network.reactions {
                                     let mut lhs = Vec::new();
                                     let mut rhs = Vec::new();
@@ -433,19 +474,32 @@ impl UniversalLabState {
                                         } else {
                                             format!("{coefficient:.4} ")
                                         };
-                                        if term.coefficient < 0.0 {
-                                            lhs.push(format!("{factor}{}", species.id));
+                                        let label = if species.phase
+                                            == sim_core::species::SpeciesPhase::Aqueous
+                                        {
+                                            species.id.clone()
                                         } else {
-                                            rhs.push(format!("{factor}{}", species.id));
+                                            format!("{}{}", species.id, species.phase.suffix())
+                                        };
+                                        if term.coefficient < 0.0 {
+                                            lhs.push(format!("{factor}{label}"));
+                                        } else {
+                                            rhs.push(format!("{factor}{label}"));
                                         }
                                     }
+                                    let origin = resolved
+                                        .links
+                                        .iter()
+                                        .find(|link| link.reaction == reaction.id)
+                                        .map_or("unknown", |link| link.origin.as_str());
                                     wrapped_small(
                                         ui,
                                         &format!(
-                                            "{}: {} = {} · conserved · reversibility {} · source {} · eq_ref {} · rate_ref {}",
+                                            "{}: {} = {} · conserved · origin {} · reversibility {} · source {} · eq_ref {} · rate_ref {}",
                                             reaction.id,
                                             lhs.join(" + "),
                                             rhs.join(" + "),
+                                            origin,
                                             reaction.reversibility,
                                             reaction.provenance_ref.as_deref().unwrap_or("none"),
                                             reaction
@@ -455,6 +509,33 @@ impl UniversalLabState {
                                             reaction.rate_law_ref.as_deref().unwrap_or("none")
                                         ),
                                     );
+                                }
+                                if resolved.redox_couples.is_empty() {
+                                    wrapped_small(ui, "redox couples: none declared");
+                                } else {
+                                    for couple in &resolved.redox_couples {
+                                        wrapped_small(
+                                            ui,
+                                            &format!(
+                                                "redox couple {} [{}] · {} · elements [{}] · reactions [{}] · source {}{}",
+                                                couple.id,
+                                                couple.name,
+                                                if couple.enabled {
+                                                    "enabled"
+                                                } else {
+                                                    "disabled"
+                                                },
+                                                couple.elements.join(", "),
+                                                couple.reaction_ids.join(", "),
+                                                couple.source,
+                                                couple
+                                                    .note
+                                                    .as_deref()
+                                                    .map(|note| format!(" · note: {note}"))
+                                                    .unwrap_or_default()
+                                            ),
+                                        );
+                                    }
                                 }
                                 for warning in &resolved.warnings {
                                     wrapped_small(
@@ -1029,12 +1110,52 @@ mod tests {
         assert!(
             network
                 .network
+                .species
+                .iter()
+                .any(|species| species.phase == sim_core::species::SpeciesPhase::Solid)
+        );
+        assert!(
+            network
+                .network
+                .species
+                .iter()
+                .any(|species| species.phase == sim_core::species::SpeciesPhase::Gas)
+        );
+        assert!(
+            network
+                .network
                 .conservation_checks()
                 .iter()
                 .all(|check| check.balanced)
         );
         // The same embedded state can be driven interactively and re-rendered.
         state.embedded_bench.as_mut().unwrap().run_current();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = state.show(ui);
+        });
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn universal_lab_renders_phase_gas_and_redox_network_diagnostics() {
+        let descriptor = crate::packs::embedded_pack(crate::packs::M6_LAB_PACK_KEY).unwrap();
+        let pack = crate::packs::load_embedded_pack(descriptor).unwrap();
+        let resolved = reaction_network_from_pack(&pack).unwrap();
+        assert_eq!(resolved.redox_couples.len(), 4);
+        assert!(
+            resolved
+                .network
+                .species
+                .iter()
+                .filter(|species| species.phase == sim_core::species::SpeciesPhase::Solid)
+                .count()
+                == 3
+        );
+        let mut state = UniversalLabState::new();
+        state.auto_model_attempted = true;
+        state.last_pack = Some(pack);
+        state.network_result = Some(Ok(resolved));
+        let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let _ = state.show(ui);
         });
