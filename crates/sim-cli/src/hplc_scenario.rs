@@ -3,9 +3,10 @@
 use serde::{Deserialize, Serialize};
 use sim_core::AccuracyLabel;
 use sim_core::analytical::hplc::{
-    BaselineNoise, Column, EfficiencyModel, HplcError, IsocraticAnalyte, IsocraticRun,
-    LssRetention, PeakShape, integrate_trapezoid, measure_peak, simulate_isocratic,
-    simulation_disclaimer,
+    BaselineNoise, Column, EfficiencyModel, GradientProgram, GradientSegment, HplcError,
+    IsocraticAnalyte, IsocraticRun, LssRetention, PeakShape, dwell_time_s, gradient_retention_time,
+    integrate_trapezoid, linear_gradient_retention_time_closed_form, measure_peak,
+    simulate_isocratic, simulation_disclaimer,
 };
 
 /// HPLC scenario schema version.
@@ -454,4 +455,279 @@ pub fn run_hplc_isocratic_scenario(
 pub fn format_hplc_json(report: &HplcReportJson) -> Result<String, String> {
     serde_json::to_string_pretty(report)
         .map_err(|error| format!("failed to serialise HPLC report: {error}"))
+}
+
+/// One gradient segment in a gradient scenario.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GradientSegmentScenario {
+    /// Segment duration in seconds.
+    pub duration_s: f64,
+    /// Organic fraction at segment start.
+    pub start_phi: f64,
+    /// Organic fraction at segment end.
+    pub end_phi: f64,
+}
+
+/// Gradient-run section.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GradientRunScenario {
+    /// Dwell volume in millilitres.
+    pub dwell_volume_ml: f64,
+    /// Optional dynamic viscosity in Pa*s for pressure calculation.
+    #[serde(default)]
+    pub viscosity_pa_s: Option<f64>,
+}
+
+/// Analyte section for a gradient scenario.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GradientAnalyteScenario {
+    /// Analyte id.
+    pub id: String,
+    /// Extrapolated log10 k at phi=0.
+    pub log10_kw: f64,
+    /// LSS slope S.
+    pub s: f64,
+    /// Minimum valid organic fraction.
+    pub phi_min: f64,
+    /// Maximum valid organic fraction.
+    pub phi_max: f64,
+}
+
+/// Gradient HPLC scenario TOML/JSON shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HplcGradientScenario {
+    /// Schema version; must equal [`HPLC_SCENARIO_SCHEMA_VERSION`].
+    pub schema_version: u32,
+    /// Human description/name.
+    pub description: String,
+    /// Explicit provenance label (`synthetic_fixture`, `user_defined`, ...).
+    pub provenance: String,
+    /// Column definition.
+    pub column: ColumnScenario,
+    /// Gradient run settings.
+    pub run: GradientRunScenario,
+    /// Piecewise-linear gradient segments.
+    pub gradient_segments: Vec<GradientSegmentScenario>,
+    /// Analytes to calculate.
+    pub analytes: Vec<GradientAnalyteScenario>,
+}
+
+/// Per-analyte gradient retention JSON record.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GradientAnalyteJson {
+    /// Analyte id.
+    pub id: String,
+    /// Numerical retention time in seconds.
+    pub retention_time_s: f64,
+    /// Numerical migration time `tR - t0`.
+    pub migration_time_s: f64,
+    /// Solver iterations/integration refinements.
+    pub iterations: usize,
+    /// Absolute integral residual.
+    pub integral_residual: f64,
+    /// Integration tolerance.
+    pub integration_tolerance: f64,
+    /// Optional closed-form reference when the program is one linear ramp and
+    /// elution occurs during that ramp.
+    pub closed_form_retention_time_s: Option<f64>,
+    /// Method description.
+    pub method: String,
+}
+
+/// Gradient HPLC report serialised to JSON.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HplcGradientReportJson {
+    /// Report name.
+    pub report: String,
+    /// Mandatory disclaimer.
+    pub disclaimer: String,
+    /// Scenario description.
+    pub description: String,
+    /// Scenario provenance.
+    pub provenance: String,
+    /// Overall accuracy label.
+    pub accuracy: String,
+    /// Method description.
+    pub method: String,
+    /// Assumptions.
+    pub assumptions: Vec<String>,
+    /// Warnings.
+    pub warnings: Vec<String>,
+    /// Optional calculated backpressure in pascals.
+    pub pressure_pa: Option<f64>,
+    /// Dwell time used in seconds.
+    pub dwell_time_s: f64,
+    /// Per-analyte retention results.
+    pub analytes: Vec<GradientAnalyteJson>,
+}
+
+/// Parse a gradient scenario from TOML.
+pub fn parse_hplc_gradient_scenario_toml(input: &str) -> Result<HplcGradientScenario, String> {
+    toml::from_str(input).map_err(|error| format!("HPLC gradient scenario parse error: {error}"))
+}
+
+/// Parse a gradient scenario from JSON.
+pub fn parse_hplc_gradient_scenario_json(input: &str) -> Result<HplcGradientScenario, String> {
+    serde_json::from_str(input)
+        .map_err(|error| format!("HPLC gradient scenario parse error: {error}"))
+}
+
+fn build_column(scenario: &ColumnScenario) -> Result<Column, String> {
+    Ok(Column {
+        id: scenario.id.clone(),
+        length_m: scenario.length_mm * 1.0e-3,
+        internal_diameter_m: scenario.internal_diameter_mm * 1.0e-3,
+        particle_diameter_m: scenario.particle_diameter_um * 1.0e-6,
+        porosity_total: scenario.porosity_total,
+        external_porosity: scenario.external_porosity,
+        flow_m3_per_s: scenario.flow_ml_per_min * 1.0e-6 / 60.0,
+        temperature_k: scenario.temperature_k,
+        efficiency: match &scenario.efficiency {
+            EfficiencyScenario::PlateCount { n } => EfficiencyModel::PlateCount { n: *n },
+            EfficiencyScenario::VanDeemter {
+                a_m,
+                b_m2_per_s,
+                c_s,
+            } => EfficiencyModel::VanDeemter {
+                a_m: *a_m,
+                b_m2_per_s: *b_m2_per_s,
+                c_s: *c_s,
+            },
+        },
+        valid_temperature_range_k: scenario.valid_temperature_range_k,
+        max_pressure_pa: scenario.max_pressure_pa,
+    })
+}
+
+/// Run one gradient scenario and produce a JSON-ready report.
+pub fn run_hplc_gradient_scenario(
+    scenario: &HplcGradientScenario,
+) -> Result<HplcGradientReportJson, String> {
+    if scenario.schema_version != HPLC_SCENARIO_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported HPLC scenario schema version {}; expected {}",
+            scenario.schema_version, HPLC_SCENARIO_SCHEMA_VERSION
+        ));
+    }
+    if scenario.description.trim().is_empty() || scenario.provenance.trim().is_empty() {
+        return Err("description and provenance must not be empty".to_owned());
+    }
+    let column = build_column(&scenario.column)?;
+    let program = GradientProgram {
+        segments: scenario
+            .gradient_segments
+            .iter()
+            .map(|segment| GradientSegment {
+                duration_s: segment.duration_s,
+                start_phi: segment.start_phi,
+                end_phi: segment.end_phi,
+            })
+            .collect(),
+    };
+    program.validate().map_err(map_error)?;
+    if !scenario.run.dwell_volume_ml.is_finite() || scenario.run.dwell_volume_ml < 0.0 {
+        return Err("dwell_volume_ml must be finite and non-negative".to_owned());
+    }
+    let dwell_s =
+        dwell_time_s(&column, scenario.run.dwell_volume_ml * 1.0e-6).map_err(map_error)?;
+    let mut warnings = Vec::new();
+    let mut accuracy = AccuracyLabel::Estimated;
+    if scenario.provenance.contains("synthetic") {
+        warnings.push(
+            "scenario parameters are a synthetic test fixture — not scientific data".to_owned(),
+        );
+    } else {
+        warnings.push(
+            "scenario parameters are user-defined unless separately cited; result is Estimated"
+                .to_owned(),
+        );
+    }
+    let pressure_pa = if let Some(viscosity) = scenario.run.viscosity_pa_s {
+        let pressure = column.pressure_drop_pa(viscosity).map_err(map_error)?;
+        if let Some(limit) = column.max_pressure_pa
+            && pressure > limit
+        {
+            warnings.push(format!(
+                "calculated backpressure {pressure:.3e} Pa exceeds column limit {limit:.3e} Pa"
+            ));
+            accuracy = accuracy.weakest(AccuracyLabel::Estimated);
+        }
+        Some(pressure)
+    } else {
+        None
+    };
+    if scenario.analytes.is_empty() {
+        return Err("gradient scenario requires at least one analyte".to_owned());
+    }
+    let single_linear = scenario.gradient_segments.len() == 1;
+    let mut analytes = Vec::with_capacity(scenario.analytes.len());
+    for analyte in &scenario.analytes {
+        let retention = LssRetention {
+            log10_kw: analyte.log10_kw,
+            s: analyte.s,
+            phi_min: analyte.phi_min,
+            phi_max: analyte.phi_max,
+        };
+        let result =
+            gradient_retention_time(&column, &retention, &program, dwell_s).map_err(map_error)?;
+        let closed_form_retention_time_s = if single_linear {
+            let segment = &scenario.gradient_segments[0];
+            linear_gradient_retention_time_closed_form(
+                &column,
+                &retention,
+                segment.start_phi,
+                segment.end_phi,
+                segment.duration_s,
+                dwell_s,
+            )
+            .ok()
+            .map(|result| result.retention_time_s)
+        } else {
+            None
+        };
+        if result.integral_residual > 1.0e-7 {
+            warnings.push(format!(
+                "{}: gradient integral residual {:.3e} exceeds 1e-7",
+                analyte.id, result.integral_residual
+            ));
+            accuracy = accuracy.weakest(AccuracyLabel::Estimated);
+        }
+        analytes.push(GradientAnalyteJson {
+            id: analyte.id.clone(),
+            retention_time_s: result.retention_time_s,
+            migration_time_s: result.migration_time_s,
+            iterations: result.iterations,
+            integral_residual: result.integral_residual,
+            integration_tolerance: result.integration_tolerance,
+            closed_form_retention_time_s,
+            method: result.method,
+        });
+    }
+    Ok(HplcGradientReportJson {
+        report: "DamaLab HPLC gradient simulation".to_owned(),
+        disclaimer: simulation_disclaimer().to_owned(),
+        description: scenario.description.clone(),
+        provenance: scenario.provenance.clone(),
+        accuracy: accuracy_text(accuracy),
+        method: "Gradient LSS retention: integral_0^(tR-t0) dt/(t0*k(phi_col(t))) = 1 with dwell delay; numerical composite Simpson + bisection".to_owned(),
+        assumptions: vec![
+            simulation_disclaimer().to_owned(),
+            "constant flow and hold-up time; linear LSS segments; column composition delayed by dwell volume/flow".to_owned(),
+            "no gradient-induced viscosity/flow change, column re-equilibration lag or extra-column delay beyond declared dwell".to_owned(),
+        ],
+        warnings,
+        pressure_pa,
+        dwell_time_s: dwell_s,
+        analytes,
+    })
+}
+
+/// Format a gradient report as pretty JSON.
+pub fn format_hplc_gradient_json(report: &HplcGradientReportJson) -> Result<String, String> {
+    serde_json::to_string_pretty(report)
+        .map_err(|error| format!("failed to serialise HPLC gradient report: {error}"))
 }

@@ -38,10 +38,13 @@ pub use equilibrium_scenario::{
     parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, run_equilibrium_scenario,
 };
 pub use hplc_scenario::{
-    AnalyteScenario, ColumnScenario, EfficiencyScenario, HPLC_SCENARIO_SCHEMA_VERSION,
+    AnalyteScenario, ColumnScenario, EfficiencyScenario, GradientAnalyteJson,
+    GradientAnalyteScenario, GradientRunScenario, GradientSegmentScenario,
+    HPLC_SCENARIO_SCHEMA_VERSION, HplcGradientReportJson, HplcGradientScenario,
     HplcIsocraticScenario, HplcPeakJson, HplcReportJson, ImperfectionsScenario, MeasuredPeakJson,
-    RunScenario, SignalPointJson, format_hplc_json, parse_hplc_scenario_json,
-    parse_hplc_scenario_toml, run_hplc_isocratic_scenario,
+    RunScenario, SignalPointJson, format_hplc_gradient_json, format_hplc_json,
+    parse_hplc_gradient_scenario_json, parse_hplc_gradient_scenario_toml, parse_hplc_scenario_json,
+    parse_hplc_scenario_toml, run_hplc_gradient_scenario, run_hplc_isocratic_scenario,
 };
 pub use isotopes::format_isotope_report;
 pub use kinetics_scenario::{

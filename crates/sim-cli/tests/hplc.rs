@@ -8,7 +8,10 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use sim_cli::{format_hplc_json, parse_hplc_scenario_toml, run_hplc_isocratic_scenario};
+use sim_cli::{
+    format_hplc_gradient_json, format_hplc_json, parse_hplc_gradient_scenario_toml,
+    parse_hplc_scenario_toml, run_hplc_gradient_scenario, run_hplc_isocratic_scenario,
+};
 
 const SYNTHETIC_SCENARIO: &str = r#"
 schema_version = 1
@@ -132,6 +135,89 @@ fn overload_scenario_warns_and_is_estimated() {
     assert!(report.peaks.iter().any(|peak| peak.overloaded));
     assert!(report.warnings.iter().any(|w| w.contains("linear range")));
     assert_eq!(report.accuracy, "estimated");
+}
+
+const SYNTHETIC_GRADIENT_SCENARIO: &str = r#"
+schema_version = 1
+description = "Synthetic H2 gradient fixture (not scientific data)"
+provenance = "synthetic_fixture"
+
+[column]
+id = "synthetic-gradient-column"
+length_mm = 100.0
+internal_diameter_mm = 4.6
+particle_diameter_um = 5.0
+porosity_total = 0.65
+external_porosity = 0.40
+flow_ml_per_min = 1.0
+temperature_k = 298.15
+efficiency = { kind = "plate_count", n = 8000.0 }
+
+[run]
+dwell_volume_ml = 0.25
+
+[[gradient_segments]]
+duration_s = 1000.0
+start_phi = 0.10
+end_phi = 0.90
+
+[[analytes]]
+id = "synthetic-gradient-analyte"
+log10_kw = 3.0
+s = 15.0
+phi_min = 0.05
+phi_max = 0.95
+"#;
+
+#[test]
+fn gradient_scenario_reports_numeric_and_closed_form_match() {
+    let scenario = parse_hplc_gradient_scenario_toml(SYNTHETIC_GRADIENT_SCENARIO).unwrap();
+    let report = run_hplc_gradient_scenario(&scenario).unwrap();
+    assert_eq!(report.report, "DamaLab HPLC gradient simulation");
+    assert_eq!(report.accuracy, "estimated");
+    assert!(report.dwell_time_s > 0.0);
+    assert_eq!(report.analytes.len(), 1);
+    let analyte = &report.analytes[0];
+    let closed = analyte.closed_form_retention_time_s.unwrap();
+    assert!(
+        (analyte.retention_time_s - closed).abs() < 1.0e-5,
+        "numeric {} vs closed {closed}",
+        analyte.retention_time_s
+    );
+    assert!(analyte.integral_residual < 1.0e-8);
+    assert!(report.warnings.iter().any(|w| w.contains("synthetic")));
+    let json = format_hplc_gradient_json(&report).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed["accuracy"], "estimated");
+    assert!(parsed["analytes"][0]["retention_time_s"].as_f64().unwrap() > 0.0);
+}
+
+#[test]
+fn cli_hplc_gradient_prints_valid_json() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path: PathBuf = std::env::temp_dir().join(format!(
+        "damalab-hplc-gradient-synthetic-{}-{nanos}.toml",
+        std::process::id()
+    ));
+    fs::write(&path, SYNTHETIC_GRADIENT_SCENARIO).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_damalab-cli"))
+        .args(["hplc", "gradient"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&path);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(parsed["report"], "DamaLab HPLC gradient simulation");
+    assert_eq!(parsed["analytes"].as_array().unwrap().len(), 1);
+    assert_eq!(parsed["accuracy"], "estimated");
 }
 
 #[test]
