@@ -78,6 +78,7 @@ pub struct EquilibriumLabState {
     amount_text: String,
     water_mass_text: String,
     result: Option<Result<EquilibriumDisplay, String>>,
+    result_input_key: Option<(String, String, String)>,
 }
 
 impl EquilibriumLabState {
@@ -92,6 +93,7 @@ impl EquilibriumLabState {
             amount_text: "0.001".to_owned(),
             water_mass_text: "1.0".to_owned(),
             result: None,
+            result_input_key: None,
         };
         if state.load_error.is_none()
             && let Some(pack) = &state.pack
@@ -108,9 +110,23 @@ impl EquilibriumLabState {
         self.reagent_formula = formula.to_owned();
         self.amount_text = amount.to_owned();
         self.result = None;
+        self.result_input_key = None;
+    }
+
+    fn input_key(&self) -> (String, String, String) {
+        (
+            self.reagent_formula.clone(),
+            self.amount_text.clone(),
+            self.water_mass_text.clone(),
+        )
+    }
+
+    fn result_is_stale(&self) -> bool {
+        self.result.is_some() && self.result_input_key.as_ref() != Some(&self.input_key())
     }
 
     fn run(&mut self) {
+        self.result_input_key = Some(self.input_key());
         let Some(prepared) = &self.prepared else {
             self.result = Some(Err("equilibrium data is not loaded".to_owned()));
             return;
@@ -212,6 +228,12 @@ impl EquilibriumLabState {
             self.run();
         }
         ui.small("Timing: Unknown (equilibrium state only; no time or kinetics modelled in M3).");
+        if self.result_is_stale() {
+            ui.colored_label(
+                Color32::from_rgb(220, 150, 40),
+                "Inputs changed — the result below is stale. Run equilibrium again.",
+            );
+        }
         ui.separator();
         match &self.result {
             None => {
@@ -353,5 +375,21 @@ mod tests {
         let acetic = run_equilibrium(&prepared, "CH3COOH", 0.1, 1.0).unwrap();
         let ph = acetic.solution.ph.unwrap();
         assert!((ph - 2.88).abs() <= 0.05, "acetic acid pH = {ph}");
+    }
+
+    #[test]
+    fn changing_inputs_marks_displayed_result_stale() {
+        let descriptor = embedded_pack(EQUILIBRIUM_PACK_KEY).unwrap();
+        let pack = Arc::new(load_embedded_pack(descriptor).unwrap());
+        let mut state = EquilibriumLabState::new(Some(pack), None);
+        state.run();
+        assert!(state.result.is_some());
+        assert!(!state.result_is_stale());
+
+        state.amount_text = "0.002".to_owned();
+        assert!(state.result_is_stale());
+        state.apply_preset("NaOH", "0.001");
+        assert!(state.result.is_none());
+        assert!(!state.result_is_stale());
     }
 }

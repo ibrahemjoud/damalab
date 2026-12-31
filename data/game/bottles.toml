@@ -79,6 +79,16 @@ shelf_order = 6
 note = "Sodium carbonate recipe."
 
 [[bottle]]
+id = "naoh_0_01"
+label = "0.01 M NaOH"
+formula = "NaOH"
+fill_ml = 500.0
+concentration_mol_per_l = 0.01
+cap_colour = "#9ad0ec"
+shelf_order = 8
+note = "Dilute sodium hydroxide recipe for phenolphthalein endpoint practice; one 0.05 mL drop delivers 0.0005 mmol OH-."
+
+[[bottle]]
 id = "h2so4_0_1"
 label = "0.1 M H2SO4"
 formula = "H2SO4"

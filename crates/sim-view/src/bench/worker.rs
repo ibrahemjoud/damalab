@@ -4,7 +4,50 @@
 //! dedicated Web Worker with its own solver module, so no shared memory or
 //! cross-origin isolation is required.
 
+#[cfg(any(target_arch = "wasm32", test))]
+use std::collections::VecDeque;
+
 use super::protocol::{EngineJob, EngineReply};
+
+/// One queued item from the Web Worker. Keeping replies and transport errors
+/// in one FIFO queue preserves the order in which the browser delivered them.
+#[cfg(any(target_arch = "wasm32", test))]
+enum IncomingItem {
+    Text(String),
+    TransportError(String),
+}
+
+/// Target-independent FIFO buffer used by the Web Worker backend. Keeping the
+/// queue outside the wasm-only bindings allows host tests to exercise FIFO
+/// ordering and transport-error delivery.
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Default)]
+struct IncomingQueue {
+    items: VecDeque<IncomingItem>,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl IncomingQueue {
+    fn push_text(&mut self, text: String) {
+        self.items.push_back(IncomingItem::Text(text));
+    }
+
+    fn push_transport_error(&mut self, error: String) {
+        self.items.push_back(IncomingItem::TransportError(error));
+    }
+
+    fn next_event(&mut self) -> Option<ClientEvent> {
+        match self.items.pop_front()? {
+            IncomingItem::TransportError(error) => Some(ClientEvent::TransportError(error)),
+            IncomingItem::Text(text) => match serde_json::from_str::<EngineReply>(&text) {
+                Ok(reply) => Some(ClientEvent::Reply(Box::new(reply))),
+                Err(error) => Some(ClientEvent::TransportError(format!(
+                    "invalid solver worker reply: {error}"
+                ))),
+            },
+        }
+    }
+}
 
 /// Event delivered by the solver worker.
 #[derive(Debug, Clone, PartialEq)]
@@ -85,7 +128,7 @@ impl SolverClient {
 #[cfg(target_arch = "wasm32")]
 pub struct SolverClient {
     worker: web_sys::Worker,
-    incoming: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    incoming: std::rc::Rc<std::cell::RefCell<IncomingQueue>>,
     _on_message: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::MessageEvent)>,
     _on_error: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::ErrorEvent)>,
 }
@@ -102,23 +145,22 @@ impl SolverClient {
 
         let worker = web_sys::Worker::new("./solver-worker.js")
             .map_err(|error| format!("failed to start solver Web Worker: {error:?}"))?;
-        let incoming = Rc::new(RefCell::new(Vec::<String>::new()));
+        let incoming = Rc::new(RefCell::new(IncomingQueue::default()));
         let sink = Rc::clone(&incoming);
         let on_message = Closure::<dyn FnMut(web_sys::MessageEvent)>::wrap(Box::new(
             move |event: web_sys::MessageEvent| {
                 if let Some(text) = event.data().as_string() {
-                    sink.borrow_mut().push(text);
+                    sink.borrow_mut().push_text(text);
                 }
             },
         ));
         worker.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-        let transport_errors = Rc::new(RefCell::new(Vec::<String>::new()));
-        let error_sink = Rc::clone(&transport_errors);
+        let error_sink = Rc::clone(&incoming);
         let on_error = Closure::<dyn FnMut(web_sys::ErrorEvent)>::wrap(Box::new(
             move |event: web_sys::ErrorEvent| {
                 error_sink
                     .borrow_mut()
-                    .push(format!("solver worker error: {}", event.message()));
+                    .push_transport_error(format!("solver worker error: {}", event.message()));
             },
         ));
         worker.set_onerror(Some(on_error.as_ref().unchecked_ref()));
@@ -142,13 +184,7 @@ impl SolverClient {
     /// Poll for a worker event without blocking.
     #[must_use]
     pub fn try_recv(&self) -> Option<ClientEvent> {
-        let text = self.incoming.borrow_mut().pop()?;
-        match serde_json::from_str::<EngineReply>(&text) {
-            Ok(reply) => Some(ClientEvent::Reply(Box::new(reply))),
-            Err(error) => Some(ClientEvent::TransportError(format!(
-                "invalid solver worker reply: {error}"
-            ))),
-        }
+        self.incoming.borrow_mut().next_event()
     }
 }
 
@@ -160,6 +196,51 @@ mod tests {
     use crate::bench::data::{GAME_PACK_KEY, GameData};
     use crate::bench::session::initial_engine_input;
     use std::time::{Duration, Instant};
+
+    fn reply_json(seq: u64) -> String {
+        serde_json::to_string(&EngineReply {
+            seq,
+            result: Err("synthetic".to_owned()),
+            solve_ms: None,
+            bottle_checks: Vec::new(),
+            solid_checks: Vec::new(),
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn incoming_queue_is_fifo_and_surfaces_transport_errors() {
+        let mut queue = IncomingQueue::default();
+        queue.push_text(reply_json(1));
+        queue.push_transport_error("worker failed to start".to_owned());
+        queue.push_text(reply_json(2));
+
+        match queue.next_event().unwrap() {
+            ClientEvent::Reply(reply) => assert_eq!(reply.seq, 1),
+            ClientEvent::TransportError(error) => panic!("unexpected error: {error}"),
+        }
+        match queue.next_event().unwrap() {
+            ClientEvent::TransportError(error) => assert_eq!(error, "worker failed to start"),
+            ClientEvent::Reply(reply) => panic!("unexpected reply {}", reply.seq),
+        }
+        match queue.next_event().unwrap() {
+            ClientEvent::Reply(reply) => assert_eq!(reply.seq, 2),
+            ClientEvent::TransportError(error) => panic!("unexpected error: {error}"),
+        }
+        assert!(queue.next_event().is_none());
+    }
+
+    #[test]
+    fn invalid_worker_reply_becomes_transport_error() {
+        let mut queue = IncomingQueue::default();
+        queue.push_text("not json".to_owned());
+        match queue.next_event().unwrap() {
+            ClientEvent::TransportError(error) => {
+                assert!(error.contains("invalid solver worker reply"));
+            }
+            ClientEvent::Reply(_) => panic!("invalid reply must not become a reply"),
+        }
+    }
 
     #[test]
     fn native_worker_solves_bootstrap_off_thread() {

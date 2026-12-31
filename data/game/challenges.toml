@@ -22,6 +22,23 @@ star_2_error_ph = 0.05
 note = "At equivalence the solution pH is computed by the solver; a 0.05 mL drop of 1 M NaOH adds 0.00005 mol and overshoots strongly."
 
 [[challenge]]
+id = "phenolphthalein_endpoint"
+title = "Phenolphthalein endpoint"
+brief = "100 mL of 0.001 M HCl is in the beaker. Add 0.01 M NaOH with the burette until phenolphthalein turns faint pink (pH 8.2–10.0). The visual transition is an illustrative rendering of the approved indicator record; avoid overshooting into deep red."
+kind = "ph_range"
+vessel = "beaker"
+initial_fill_ml = 100.0
+initial_reagents = [{ formula = "HCl", moles = 0.0001 }]
+available_bottles = ["naoh_0_01"]
+available_tools = ["ph_probe", "burette"]
+indicator = "phenolphthalein"
+target_min_ph = 8.2
+target_max_ph = 10.0
+star_2_error_ph = 0.45
+star_3_error_ph = 0.10
+note = "Uses the embedded phenolphthalein record (Tamura et al. 1996 pKa values; IUPAC transition interval 8.2-10.0, explicitly mixed sources). Colour is illustrative; the engine scores the real solver pH and the recorded transition interval, not a stored endpoint."
+
+[[challenge]]
 id = "acetate_buffer"
 title = "Make an acetate buffer"
 brief = "100 mL of 0.1 M acetic acid is in the beaker. Add 1.0 M NaOH with the burette to reach pH 4.7 ± 0.1."

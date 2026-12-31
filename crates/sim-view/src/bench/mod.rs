@@ -8,6 +8,7 @@
 pub mod challenge;
 pub mod data;
 pub mod effects;
+pub mod indicator;
 pub mod mystery;
 pub mod notebook;
 pub mod protocol;

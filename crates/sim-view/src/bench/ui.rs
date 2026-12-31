@@ -9,6 +9,8 @@ use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Layout, Pos2, Rect, RichText,
     ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
+use sim_core::AccuracyLabel;
+use sim_core::analytical::{TitrationCurve, TitrationPoint, endpoint_volume_from_ph_curve};
 
 use super::challenge::{ChallengeDef, ChallengeEvaluation, evaluate_challenge};
 use super::data::{GAME_PACK_KEY, GameData, RgbColour, VesselSpec, VesselStyle};
@@ -654,59 +656,65 @@ impl BenchScreen {
             events.push(event);
         }
         for event in events {
-            match event {
-                ClientEvent::Reply(reply) => {
-                    let Some(pending) = self.pending else {
-                        continue;
-                    };
-                    if pending.seq != reply.seq {
-                        continue;
+            self.handle_client_event(event, now_s);
+        }
+        if self.pending.is_none() {
+            self.request_active_state_if_missing();
+        }
+    }
+
+    fn handle_client_event(&mut self, event: ClientEvent, now_s: f64) {
+        match event {
+            ClientEvent::Reply(reply) => {
+                let Some(pending) = self.pending else {
+                    return;
+                };
+                if pending.seq != reply.seq {
+                    // A reply from an older in-flight request must never
+                    // overwrite the result of the current request.
+                    return;
+                }
+                self.pending = None;
+                self.solver_last_ms = reply.solve_ms;
+                match pending.target {
+                    PendingTarget::Bootstrap => {
+                        self.last_reply_s = Some(now_s);
+                        self.finish_bootstrap(*reply);
                     }
-                    self.pending = None;
-                    self.solver_last_ms = reply.solve_ms;
-                    match pending.target {
-                        PendingTarget::Bootstrap => {
+                    PendingTarget::State { vessel, index } => {
+                        if vessel == self.active_vessel {
                             self.last_reply_s = Some(now_s);
-                            self.finish_bootstrap(*reply);
                         }
-                        PendingTarget::State { vessel, index } => {
-                            if vessel == self.active_vessel {
-                                self.last_reply_s = Some(now_s);
-                            }
-                            if let Some(slot) = self.vessels.get_mut(vessel)
-                                && let Some(entry) = slot.results.get_mut(index)
-                            {
-                                *entry = Some(reply.result);
-                            }
-                            if vessel == self.active_vessel
-                                && self
-                                    .active_timeline()
-                                    .is_some_and(|timeline| timeline.cursor() == index)
-                            {
-                                self.refresh_challenge_eval();
-                            }
+                        if let Some(slot) = self.vessels.get_mut(vessel)
+                            && let Some(entry) = slot.results.get_mut(index)
+                        {
+                            *entry = Some(reply.result);
+                        }
+                        if vessel == self.active_vessel
+                            && self
+                                .active_timeline()
+                                .is_some_and(|timeline| timeline.cursor() == index)
+                        {
+                            self.refresh_challenge_eval();
                         }
                     }
                 }
-                ClientEvent::TransportError(error) => {
-                    self.message = Some(error.clone());
-                    if let Some(pending) = self.pending.take() {
-                        match pending.target {
-                            PendingTarget::Bootstrap => self.setup_error = Some(error),
-                            PendingTarget::State { vessel, index } => {
-                                if let Some(slot) = self.vessels.get_mut(vessel)
-                                    && let Some(entry) = slot.results.get_mut(index)
-                                {
-                                    *entry = Some(Err(error));
-                                }
+            }
+            ClientEvent::TransportError(error) => {
+                self.message = Some(error.clone());
+                if let Some(pending) = self.pending.take() {
+                    match pending.target {
+                        PendingTarget::Bootstrap => self.setup_error = Some(error),
+                        PendingTarget::State { vessel, index } => {
+                            if let Some(slot) = self.vessels.get_mut(vessel)
+                                && let Some(entry) = slot.results.get_mut(index)
+                            {
+                                *entry = Some(Err(error));
                             }
                         }
                     }
                 }
             }
-        }
-        if self.pending.is_none() {
-            self.request_active_state_if_missing();
         }
     }
 
@@ -5902,6 +5910,28 @@ impl BenchScreen {
         if !self.probe_attached {
             ui.small("Drag the pH probe from Tools into the active vessel's liquid.");
         }
+        if let Some(indicator_id) = self
+            .challenge_def
+            .as_ref()
+            .and_then(|def| def.indicator.as_deref())
+            && let Some(ph) = self.latest_science().and_then(|science| science.ph)
+        {
+            let text = super::indicator::bench_indicator_text(indicator_id, ph);
+            if indicator_id == "phenolphthalein"
+                && let Some(visual) = super::indicator::phenolphthalein_visual(ph)
+            {
+                ui.colored_label(
+                    Color32::from_rgb(visual.colour[0], visual.colour[1], visual.colour[2]),
+                    text,
+                );
+                ui.small(format!(
+                    "Illustrative indicator colour; recorded source: {}",
+                    visual.source
+                ));
+            } else {
+                ui.small(text);
+            }
+        }
         if self.thermometer_attached
             && tree
                 .as_ref()
@@ -6154,7 +6184,9 @@ impl BenchScreen {
         };
         let cursor = timeline.cursor();
         let active_results = self.active_results();
+        let initial_volume_ml = timeline.dispensed_ml_at(0).unwrap_or(0.0);
         let mut points: Vec<(f64, f64)> = Vec::new();
+        let mut titration_points: Vec<TitrationPoint> = Vec::new();
         for index in 0..=cursor {
             let Some(Some(Ok(science))) = active_results.get(index) else {
                 continue;
@@ -6164,8 +6196,48 @@ impl BenchScreen {
             };
             if let Some(volume) = timeline.dispensed_ml_at(index) {
                 points.push((volume, ph));
+                let point_accuracy = match science.accuracy.as_str() {
+                    "calculated" => AccuracyLabel::Calculated,
+                    "estimated" => AccuracyLabel::Estimated,
+                    "unknown" => AccuracyLabel::Unknown,
+                    _ => AccuracyLabel::Estimated,
+                };
+                titration_points.push(TitrationPoint {
+                    volume_ml: (volume - initial_volume_ml).max(0.0),
+                    true_ph: ph,
+                    observed_ph: ph,
+                    ph_noise_standard_deviation: 0.0,
+                    accuracy: point_accuracy,
+                    converged: science.residuals.converged,
+                    max_element_relative_residual: science.residuals.max_element_relative_residual,
+                    charge_balance_mol: science.residuals.charge_balance_mol,
+                    iterations: science.iterations,
+                });
             }
         }
+        let endpoint_text = if self.probe_attached && titration_points.len() >= 2 {
+            let curve = TitrationCurve {
+                points: titration_points,
+                method: "Bench pH-probe observations".to_owned(),
+                assumptions: Vec::new(),
+                warnings: Vec::new(),
+                accuracy: AccuracyLabel::Estimated,
+                max_element_relative_residual: 0.0,
+                max_charge_balance_mol: 0.0,
+                all_converged: true,
+            };
+            endpoint_volume_from_ph_curve(&curve)
+                .ok()
+                .map(|endpoint| {
+                    format!(
+                        "Observed pH endpoint: {:.3} mL titrant (±{:.3} mL; Estimated, analysis of observed pH only — not equivalence)",
+                        endpoint.endpoint_volume_ml,
+                        endpoint.volume_uncertainty_ml.unwrap_or(0.0)
+                    )
+                })
+        } else {
+            None
+        };
         let current_badge = self
             .latest_science()
             .map(|science| AccuracyBadge::from_engine(&science.accuracy))
@@ -6276,6 +6348,9 @@ impl BenchScreen {
                 FontId::proportional(12.0),
                 axis,
             );
+        }
+        if let Some(text) = endpoint_text {
+            ui.small(text);
         }
         let _ = data;
         let _ = tree;
@@ -7488,6 +7563,60 @@ mod tests {
     #[test]
     fn headless_scene_probe_is_honest() {
         assert!(headless_scene_probe());
+    }
+
+    fn test_reply(seq: u64, message: &str) -> ClientEvent {
+        ClientEvent::Reply(Box::new(super::super::protocol::EngineReply {
+            seq,
+            result: Err(message.to_owned()),
+            solve_ms: Some(1.0),
+            bottle_checks: Vec::new(),
+            solid_checks: Vec::new(),
+        }))
+    }
+
+    #[test]
+    fn stale_solver_reply_is_discarded() {
+        let (mut screen, _) = bootstrap_sandbox();
+        add_glass(&mut screen, 1);
+        screen.vessels[0].results = vec![None];
+        screen.pending = Some(PendingJob {
+            seq: 10,
+            target: PendingTarget::State {
+                vessel: 0,
+                index: 0,
+            },
+        });
+
+        screen.handle_client_event(test_reply(9, "stale"), 1.0);
+        assert_eq!(screen.pending.unwrap().seq, 10);
+        assert!(screen.vessels[0].results[0].is_none());
+
+        screen.handle_client_event(test_reply(10, "fresh"), 2.0);
+        assert!(screen.pending.is_none());
+        assert_eq!(screen.vessels[0].results[0], Some(Err("fresh".to_owned())));
+    }
+
+    #[test]
+    fn worker_transport_error_is_surfaced_and_fails_pending_job() {
+        let (mut screen, _) = bootstrap_sandbox();
+        add_glass(&mut screen, 1);
+        screen.vessels[0].results = vec![None];
+        screen.pending = Some(PendingJob {
+            seq: 11,
+            target: PendingTarget::State {
+                vessel: 0,
+                index: 0,
+            },
+        });
+
+        screen.handle_client_event(ClientEvent::TransportError("worker failed".to_owned()), 1.0);
+        assert!(screen.pending.is_none());
+        assert_eq!(screen.message.as_deref(), Some("worker failed"));
+        assert_eq!(
+            screen.vessels[0].results[0],
+            Some(Err("worker failed".to_owned()))
+        );
     }
 
     #[test]

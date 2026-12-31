@@ -47,6 +47,9 @@ pub struct ChallengeDef {
     /// Available tool keys.
     #[serde(default)]
     pub available_tools: Vec<String>,
+    /// Optional curated indicator id shown as an illustrative endpoint test.
+    #[serde(default)]
+    pub indicator: Option<String>,
     /// Target minimum pH.
     #[serde(default)]
     pub target_min_ph: Option<f64>,
@@ -201,6 +204,14 @@ fn validate_challenge(
         if !check_tools.contains(&tool.as_str()) {
             return Err(format!("{prefix}: unknown tool `{tool}`"));
         }
+    }
+    if let Some(indicator) = &def.indicator
+        && (indicator.trim().is_empty()
+            || crate::bench::indicator::indicator_record(indicator).is_none())
+    {
+        return Err(format!(
+            "{prefix}: unknown or empty indicator `{indicator}`"
+        ));
     }
     match def.kind.as_str() {
         "ph_range" => {
@@ -710,14 +721,15 @@ mod tests {
     }
 
     #[test]
-    fn all_five_challenges_load_with_expected_kinds() {
+    fn all_six_challenges_load_with_expected_kinds() {
         let data = GameData::load_embedded().unwrap();
         let set = ChallengeSet::load_embedded(&data).unwrap();
-        assert_eq!(set.challenges.len(), 5);
+        assert_eq!(set.challenges.len(), 6);
         let kinds: Vec<_> = set.challenges.iter().map(ChallengeDef::kind).collect();
         assert_eq!(
             kinds,
             vec![
+                ChallengeKind::PhRange,
                 ChallengeKind::PhRange,
                 ChallengeKind::PhRange,
                 ChallengeKind::AgCl,
@@ -728,6 +740,36 @@ mod tests {
         for def in &set.challenges {
             assert!(def.tool_available("ph_probe"));
         }
+        let indicator_challenge = set
+            .challenges
+            .iter()
+            .find(|challenge| challenge.id == "phenolphthalein_endpoint")
+            .unwrap();
+        assert_eq!(
+            indicator_challenge.indicator.as_deref(),
+            Some("phenolphthalein")
+        );
+    }
+
+    #[test]
+    fn phenolphthalein_challenge_uses_real_ph_and_indicator_record() {
+        let (_data, def, engine, mut timeline) = setup("phenolphthalein_endpoint");
+        for _ in 0..203 {
+            timeline
+                .append(LabCommand::BuretteDrop {
+                    bottle_id: "naoh_0_01".to_owned(),
+                    volume_ml: 0.05,
+                })
+                .unwrap();
+        }
+        let after = solve(&engine, &timeline);
+        let ph = after.ph.unwrap();
+        let evaluation = evaluate_challenge(&def, timeline.current_input(), &after, None);
+        assert!(evaluation.passed, "pH={ph} {}", evaluation.headline);
+        assert_eq!(evaluation.stars, 3, "{}", evaluation.headline);
+        let visual = crate::bench::indicator::phenolphthalein_visual(ph).unwrap();
+        assert!(visual.in_transition, "pH={ph} visual={}", visual.label);
+        assert!(visual.illustrative);
     }
 
     #[test]

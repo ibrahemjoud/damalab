@@ -653,10 +653,10 @@ impl EffectsConfig {
     }
 }
 
-impl GameData {
-    /// Load all embedded game data.
-    pub fn load_embedded() -> Result<Self, String> {
-        Self::parse_all(
+fn embedded_game_data() -> &'static Result<GameData, String> {
+    static CACHE: std::sync::OnceLock<Result<GameData, String>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        GameData::parse_all(
             include_str!("../../../../data/game/sim.toml"),
             include_str!("../../../../data/game/flow.toml"),
             include_str!("../../../../data/game/bottles.toml"),
@@ -665,6 +665,15 @@ impl GameData {
             include_str!("../../../../data/game/species_colours.toml"),
             include_str!("../../../../data/game/effects.toml"),
         )
+    })
+}
+
+impl GameData {
+    /// Load all embedded game data, parsing and validating it once per
+    /// process. The cached value is cloned so callers keep the existing owned
+    /// API while avoiding repeated TOML parsing in UI and worker startup.
+    pub fn load_embedded() -> Result<Self, String> {
+        embedded_game_data().clone()
     }
 
     /// Parse and validate the original four configuration files (kept for
@@ -1298,8 +1307,14 @@ mod tests {
 
     #[test]
     fn embedded_game_data_is_valid_and_deterministic() {
+        let first = embedded_game_data().as_ref().unwrap();
+        let second = embedded_game_data().as_ref().unwrap();
+        assert!(
+            std::ptr::eq(first, second),
+            "embedded game data must be parsed and cached once"
+        );
         let data = GameData::load_embedded().unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!(data.bottles.len(), 8);
+        assert_eq!(data.bottles.len(), 9);
         assert_eq!(data.bottles[0].id, "hcl_0_1");
         assert!(data.bottle("h2so4_0_1").is_some());
         assert!(data.bottle("nacl_0_01").is_some());
