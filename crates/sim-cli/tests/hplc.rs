@@ -1,0 +1,164 @@
+//! H1 HPLC isocratic scenario/CLI tests. All parameter values are synthetic
+//! fixture values, not scientific data.
+
+#![allow(clippy::unwrap_used)]
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sim_cli::{format_hplc_json, parse_hplc_scenario_toml, run_hplc_isocratic_scenario};
+
+const SYNTHETIC_SCENARIO: &str = r#"
+schema_version = 1
+description = "Synthetic H1 isocratic two-peak fixture (not scientific data)"
+provenance = "synthetic_fixture"
+
+[column]
+id = "synthetic-column"
+length_mm = 100.0
+internal_diameter_mm = 4.6
+particle_diameter_um = 5.0
+porosity_total = 0.65
+external_porosity = 0.40
+flow_ml_per_min = 1.0
+temperature_k = 298.15
+valid_temperature_range_k = [288.15, 308.15]
+max_pressure_pa = 40000000.0
+efficiency = { kind = "plate_count", n = 8000.0 }
+
+[run]
+mobile_phase_organic_fraction = 0.4
+duration_s = 500.0
+sampling_interval_s = 0.05
+
+[imperfections]
+baseline_offset = 0.0
+drift_per_s = 0.0
+noise_sigma = 0.0
+seed = 42
+
+[[analytes]]
+id = "synthetic-A"
+log10_kw = 1.0
+s = 2.0
+phi_min = 0.1
+phi_max = 0.8
+injected_amount_mol = 2.0e-9
+response_factor_area_per_mol = 100.0
+peak_shape = "gaussian"
+extra_column_variance_s2 = 0.0
+
+[[analytes]]
+id = "synthetic-B"
+log10_kw = 1.0
+s = 1.0
+phi_min = 0.1
+phi_max = 0.8
+injected_amount_mol = 2.0e-9
+response_factor_area_per_mol = 100.0
+peak_shape = "gaussian"
+extra_column_variance_s2 = 0.0
+"#;
+
+#[test]
+fn isocratic_scenario_emits_json_with_peaks_figures_and_labels() {
+    let scenario = parse_hplc_scenario_toml(SYNTHETIC_SCENARIO).unwrap();
+    let report = run_hplc_isocratic_scenario(&scenario).unwrap();
+    assert_eq!(
+        report.disclaimer,
+        sim_core::analytical::hplc::simulation_disclaimer()
+    );
+    assert_eq!(report.accuracy, "estimated");
+    assert!(report.accuracy != "measured");
+    assert!(report.warnings.iter().any(|w| w.contains("synthetic")));
+    assert!(report.time_series.len() > 1000);
+    assert_eq!(report.peaks.len(), 2);
+    for peak in &report.peaks {
+        assert!(peak.retention_time_s > 0.0);
+        let measured = peak.measured.as_ref().unwrap();
+        assert!(
+            ((measured.plate_number - 8000.0) / 8000.0).abs() < 0.03,
+            "{} measured N {}",
+            peak.id,
+            measured.plate_number
+        );
+        assert!(
+            (measured.tailing_factor - 1.0).abs() < 0.05,
+            "{} tailing {}",
+            peak.id,
+            measured.tailing_factor
+        );
+        assert!(measured.integrated_area > 0.0);
+        assert!(peak.warnings.is_empty());
+    }
+    let second = &report.peaks[1];
+    let measured = second.measured.as_ref().unwrap();
+    assert!(second.retention_time_s > report.peaks[0].retention_time_s);
+    assert!(measured.resolution_to_previous.unwrap() > 1.5);
+    let json = format_hplc_json(&report).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert!(parsed["time_series"].as_array().unwrap().len() > 1000);
+    assert_eq!(parsed["peaks"].as_array().unwrap().len(), 2);
+    assert_eq!(parsed["accuracy"], "estimated");
+    assert!(
+        parsed["disclaimer"]
+            .as_str()
+            .unwrap()
+            .contains("not a prediction")
+    );
+}
+
+#[test]
+fn out_of_range_scenario_fails_explicitly() {
+    let text = SYNTHETIC_SCENARIO.replace(
+        "mobile_phase_organic_fraction = 0.4",
+        "mobile_phase_organic_fraction = 0.9",
+    );
+    let scenario = parse_hplc_scenario_toml(&text).unwrap();
+    let error = run_hplc_isocratic_scenario(&scenario).unwrap_err();
+    assert!(error.contains("outside declared validity"), "{error}");
+}
+
+#[test]
+fn overload_scenario_warns_and_is_estimated() {
+    let text = SYNTHETIC_SCENARIO.replace(
+        "injected_amount_mol = 2.0e-9",
+        "injected_amount_mol = 2.0e-9\noverload_limit_mol = 1.0e-9",
+    );
+    let scenario = parse_hplc_scenario_toml(&text).unwrap();
+    let report = run_hplc_isocratic_scenario(&scenario).unwrap();
+    assert!(report.peaks.iter().any(|peak| peak.overloaded));
+    assert!(report.warnings.iter().any(|w| w.contains("linear range")));
+    assert_eq!(report.accuracy, "estimated");
+}
+
+#[test]
+fn cli_hplc_isocratic_prints_valid_json() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path: PathBuf = std::env::temp_dir().join(format!(
+        "damalab-hplc-synthetic-{}-{nanos}.toml",
+        std::process::id()
+    ));
+    fs::write(&path, SYNTHETIC_SCENARIO).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_damalab-cli"))
+        .args(["hplc", "isocratic"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&path);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(parsed["report"], "DamaLab HPLC isocratic simulation");
+    assert_eq!(parsed["peaks"].as_array().unwrap().len(), 2);
+    assert_eq!(parsed["accuracy"], "estimated");
+    assert!(parsed["time_series"].as_array().unwrap().len() > 1000);
+}

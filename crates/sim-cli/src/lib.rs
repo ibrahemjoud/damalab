@@ -4,6 +4,7 @@ pub mod analytical_scenario;
 pub mod balance;
 pub mod decay_scenario;
 pub mod equilibrium_scenario;
+pub mod hplc_scenario;
 pub mod isotopes;
 pub mod kinetics_scenario;
 pub mod network;
@@ -35,6 +36,12 @@ pub use equilibrium_scenario::{
     EQUILIBRIUM_SCENARIO_SCHEMA_VERSION, EquilibriumScenario, GasPhaseScenario, HeatModeScenario,
     HeatScenario, InitialGas, InitialSolid, ReagentAddition, format_equilibrium_report,
     parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, run_equilibrium_scenario,
+};
+pub use hplc_scenario::{
+    AnalyteScenario, ColumnScenario, EfficiencyScenario, HPLC_SCENARIO_SCHEMA_VERSION,
+    HplcIsocraticScenario, HplcPeakJson, HplcReportJson, ImperfectionsScenario, MeasuredPeakJson,
+    RunScenario, SignalPointJson, format_hplc_json, parse_hplc_scenario_json,
+    parse_hplc_scenario_toml, run_hplc_isocratic_scenario,
 };
 pub use isotopes::format_isotope_report;
 pub use kinetics_scenario::{

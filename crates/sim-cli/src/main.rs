@@ -5,16 +5,17 @@ use std::process::ExitCode;
 
 use sim_cli::{
     ConversionKind, cod_report_json, convert_imported_file, curate_cod_catalog, format_cod_report,
-    format_decay_report, format_equilibrium_report, format_gravimetry_report,
+    format_decay_report, format_equilibrium_report, format_gravimetry_report, format_hplc_json,
     format_iaea_decay_audit_report, format_isotope_report, format_jpl_report,
     format_kinetics_report, format_network_report, format_ord_report, format_titration_report,
     jpl_report_json, load_cod_catalog, load_jpl_catalog, load_ord_catalog, network_report_json,
     ord_report_json, pack_to_json, parse_analytical_scenario_json, parse_analytical_scenario_toml,
     parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml,
-    parse_gravimetry_scenario_json, parse_gravimetry_scenario_toml, parse_kinetics_scenario_json,
-    parse_kinetics_scenario_toml, parse_scenario_json, parse_scenario_toml, run_balance,
-    run_decay_scenario, run_equilibrium_scenario, run_gravimetry_scenario, run_kinetics_scenario,
-    run_titration_scenario, verify_import_files,
+    parse_gravimetry_scenario_json, parse_gravimetry_scenario_toml, parse_hplc_scenario_json,
+    parse_hplc_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
+    parse_scenario_json, parse_scenario_toml, run_balance, run_decay_scenario,
+    run_equilibrium_scenario, run_gravimetry_scenario, run_hplc_isocratic_scenario,
+    run_kinetics_scenario, run_titration_scenario, verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -37,6 +38,7 @@ Usage:
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
   damalab-cli titration <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
   damalab-cli gravimetry <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
+  damalab-cli hplc isocratic <scenario.toml|scenario.json>
   damalab-cli isotopes <ground_states.csv> --formula <formula> [--charge <int>] [--resolution <R>]
   damalab-cli gas-equilibrium --database <gas-pack.json> --temperature <K> --pressure <Pa> --elements C=0.1,H=0.4,O=0.2
   damalab-cli kinetics <scenario.toml|scenario.json> --database <kinetics-pack.json>
@@ -151,6 +153,7 @@ fn main() -> ExitCode {
         ["gravimetry", scenario_path, "--database", database_path] => {
             run_gravimetry_file(scenario_path, database_path)
         }
+        ["hplc", "isocratic", scenario_path] => run_hplc_isocratic_file(scenario_path),
         ["isotopes", csv_path, rest @ ..] => run_isotopes_file(csv_path, rest),
         ["kinetics", scenario_path, "--database", database_path] => {
             run_kinetics_file(scenario_path, database_path)
@@ -1323,6 +1326,45 @@ fn run_gravimetry_file(scenario_path: &str, database_path: &str) -> ExitCode {
         format_gravimetry_report(&pack, scenario_path, &scenario, &report)
     );
     ExitCode::SUCCESS
+}
+
+fn run_hplc_isocratic_file(scenario_path: &str) -> ExitCode {
+    let text = match std::fs::read_to_string(scenario_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{scenario_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scenario = if scenario_path.ends_with(".json") {
+        parse_hplc_scenario_json(&text)
+    } else {
+        parse_hplc_scenario_toml(&text)
+    };
+    let scenario = match scenario {
+        Ok(scenario) => scenario,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let report = match run_hplc_isocratic_scenario(&scenario) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("HPLC isocratic scenario failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match format_hplc_json(&report) {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn run_isotopes_file(csv_path: &str, args: &[&str]) -> ExitCode {
