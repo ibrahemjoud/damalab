@@ -1,8 +1,10 @@
 //! Headless verification helpers for the DamaLab CLI.
 
+pub mod analytical_scenario;
 pub mod balance;
 pub mod decay_scenario;
 pub mod equilibrium_scenario;
+pub mod isotopes;
 pub mod kinetics_scenario;
 pub mod network;
 pub mod reference;
@@ -17,6 +19,13 @@ use sim_data::{
     parse_phreeqc, sha256_hex, validate_import_record, validate_pack,
 };
 
+pub use analytical_scenario::{
+    ANALYTICAL_SCENARIO_SCHEMA_VERSION, AnalyticalTitrationScenario, GravimetryReagent,
+    GravimetryReport, GravimetryScenario, HiddenTrueSample, TitrantSpec, TitrationReport,
+    format_gravimetry_report, format_titration_report, parse_analytical_scenario_json,
+    parse_analytical_scenario_toml, parse_gravimetry_scenario_json, parse_gravimetry_scenario_toml,
+    run_gravimetry_scenario, run_titration_scenario,
+};
 pub use balance::{BALANCE_USAGE, BalanceOutput, run_balance};
 pub use decay_scenario::{
     DecayRun, DecayScenario, InitialNuclide, ScenarioTime, TimeResult, format_decay_report,
@@ -27,6 +36,7 @@ pub use equilibrium_scenario::{
     HeatScenario, InitialGas, InitialSolid, ReagentAddition, format_equilibrium_report,
     parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml, run_equilibrium_scenario,
 };
+pub use isotopes::format_isotope_report;
 pub use kinetics_scenario::{
     InitialKineticsSpecies, KINETICS_SCENARIO_SCHEMA_VERSION, KineticsScenario, KineticsTime,
     format_kinetics_report, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,

@@ -5,13 +5,16 @@ use std::process::ExitCode;
 
 use sim_cli::{
     ConversionKind, cod_report_json, convert_imported_file, curate_cod_catalog, format_cod_report,
-    format_decay_report, format_equilibrium_report, format_iaea_decay_audit_report,
-    format_jpl_report, format_kinetics_report, format_network_report, format_ord_report,
+    format_decay_report, format_equilibrium_report, format_gravimetry_report,
+    format_iaea_decay_audit_report, format_isotope_report, format_jpl_report,
+    format_kinetics_report, format_network_report, format_ord_report, format_titration_report,
     jpl_report_json, load_cod_catalog, load_jpl_catalog, load_ord_catalog, network_report_json,
-    ord_report_json, pack_to_json, parse_equilibrium_scenario_json,
-    parse_equilibrium_scenario_toml, parse_kinetics_scenario_json, parse_kinetics_scenario_toml,
-    parse_scenario_json, parse_scenario_toml, run_balance, run_decay_scenario,
-    run_equilibrium_scenario, run_kinetics_scenario, verify_import_files,
+    ord_report_json, pack_to_json, parse_analytical_scenario_json, parse_analytical_scenario_toml,
+    parse_equilibrium_scenario_json, parse_equilibrium_scenario_toml,
+    parse_gravimetry_scenario_json, parse_gravimetry_scenario_toml, parse_kinetics_scenario_json,
+    parse_kinetics_scenario_toml, parse_scenario_json, parse_scenario_toml, run_balance,
+    run_decay_scenario, run_equilibrium_scenario, run_gravimetry_scenario, run_kinetics_scenario,
+    run_titration_scenario, verify_import_files,
 };
 use sim_data::ImportRecord;
 
@@ -32,6 +35,9 @@ Usage:
   damalab-cli decay <scenario.toml|scenario.json> --database <generated-iaea-pack.json>
   damalab-cli decay-audit --database <generated-iaea-pack.json>
   damalab-cli equilibrium <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
+  damalab-cli titration <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
+  damalab-cli gravimetry <scenario.toml|scenario.json> --database <curated-equilibrium-pack.json>
+  damalab-cli isotopes <ground_states.csv> --formula <formula> [--charge <int>] [--resolution <R>]
   damalab-cli gas-equilibrium --database <gas-pack.json> --temperature <K> --pressure <Pa> --elements C=0.1,H=0.4,O=0.2
   damalab-cli kinetics <scenario.toml|scenario.json> --database <kinetics-pack.json>
   damalab-cli curate equilibrium-m3 <phreeqc-source-pack.json> <chnosz-import-record> <chnosz-root-dir> <output.json>
@@ -139,6 +145,13 @@ fn main() -> ExitCode {
         ["equilibrium", scenario_path, "--database", database_path] => {
             run_equilibrium_file(scenario_path, database_path)
         }
+        ["titration", scenario_path, "--database", database_path] => {
+            run_titration_file(scenario_path, database_path)
+        }
+        ["gravimetry", scenario_path, "--database", database_path] => {
+            run_gravimetry_file(scenario_path, database_path)
+        }
+        ["isotopes", csv_path, rest @ ..] => run_isotopes_file(csv_path, rest),
         ["kinetics", scenario_path, "--database", database_path] => {
             run_kinetics_file(scenario_path, database_path)
         }
@@ -1214,6 +1227,175 @@ fn run_equilibrium_file(scenario_path: &str, database_path: &str) -> ExitCode {
         format_equilibrium_report(&pack, scenario_path, &scenario, &solution)
     );
     ExitCode::SUCCESS
+}
+
+fn run_titration_file(scenario_path: &str, database_path: &str) -> ExitCode {
+    let scenario_text = match std::fs::read_to_string(scenario_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{scenario_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scenario = if scenario_path.ends_with(".json") {
+        parse_analytical_scenario_json(&scenario_text)
+    } else {
+        parse_analytical_scenario_toml(&scenario_text)
+    };
+    let scenario = match scenario {
+        Ok(scenario) => scenario,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack_text = match std::fs::read_to_string(database_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{database_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::load_json(&pack_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("database pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let report = match run_titration_scenario(&scenario, &pack) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("titration scenario failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!(
+        "{}",
+        format_titration_report(&pack, scenario_path, &scenario, &report)
+    );
+    ExitCode::SUCCESS
+}
+
+fn run_gravimetry_file(scenario_path: &str, database_path: &str) -> ExitCode {
+    let scenario_text = match std::fs::read_to_string(scenario_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{scenario_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let scenario = if scenario_path.ends_with(".json") {
+        parse_gravimetry_scenario_json(&scenario_text)
+    } else {
+        parse_gravimetry_scenario_toml(&scenario_text)
+    };
+    let scenario = match scenario {
+        Ok(scenario) => scenario,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack_text = match std::fs::read_to_string(database_path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read `{database_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let pack = match sim_data::load_json(&pack_text) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("database pack error: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let report = match run_gravimetry_scenario(&scenario, &pack) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("gravimetry scenario failed: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    print!(
+        "{}",
+        format_gravimetry_report(&pack, scenario_path, &scenario, &report)
+    );
+    ExitCode::SUCCESS
+}
+
+fn run_isotopes_file(csv_path: &str, args: &[&str]) -> ExitCode {
+    let mut formula: Option<String> = None;
+    let mut charge = 0_i32;
+    let mut resolution: Option<f64> = None;
+    let mut index = 0_usize;
+    while index < args.len() {
+        match args[index] {
+            "--formula" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--formula requires a value");
+                    return ExitCode::from(2);
+                };
+                formula = Some((*value).to_owned());
+            }
+            "--charge" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--charge requires an integer");
+                    return ExitCode::from(2);
+                };
+                match value.parse::<i32>() {
+                    Ok(parsed) => charge = parsed,
+                    Err(_) => {
+                        eprintln!("invalid charge `{value}`");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            "--resolution" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("--resolution requires a positive number");
+                    return ExitCode::from(2);
+                };
+                match value.parse::<f64>() {
+                    Ok(parsed) if parsed.is_finite() && parsed > 0.0 => resolution = Some(parsed),
+                    _ => {
+                        eprintln!("invalid resolution `{value}`");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            other => {
+                eprintln!("unknown isotopes option `{other}`");
+                return ExitCode::from(2);
+            }
+        }
+        index += 1;
+    }
+    let Some(formula) = formula else {
+        eprintln!("--formula is required");
+        return ExitCode::from(2);
+    };
+    let bytes = match std::fs::read(csv_path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("cannot read `{csv_path}`: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match format_isotope_report(&bytes, &formula, charge, resolution) {
+        Ok(report) => {
+            print!("{report}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("isotope report failed: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn run_kinetics_file(scenario_path: &str, database_path: &str) -> ExitCode {
