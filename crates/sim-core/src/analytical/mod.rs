@@ -11,6 +11,7 @@ pub mod complexometry;
 pub mod diffraction;
 pub mod electrochem;
 pub mod gravimetry;
+pub mod hplc;
 pub mod mass_spec;
 pub mod optical;
 pub mod rng;
