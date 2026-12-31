@@ -250,6 +250,77 @@ pub fn measure_peak(
     })
 }
 
+/// Integrate a peak with a straight baseline/drop line joining the signal
+/// values at the window endpoints.
+pub fn integrate_with_linear_baseline(
+    time_s: &[f64],
+    signal: &[f64],
+    start_s: f64,
+    end_s: f64,
+) -> Result<f64, HplcError> {
+    if time_s.len() != signal.len() || time_s.len() < 2 {
+        return Err(HplcError::InvalidInput(
+            "time and signal arrays must have the same length >= 2".to_owned(),
+        ));
+    }
+    finite(start_s, "start_s")?;
+    finite(end_s, "end_s")?;
+    if end_s <= start_s {
+        return Err(HplcError::InvalidInput(
+            "baseline integration end_s must exceed start_s".to_owned(),
+        ));
+    }
+    let left_index = time_s
+        .iter()
+        .position(|time| *time >= start_s)
+        .ok_or_else(|| HplcError::InvalidInput("start outside time grid".to_owned()))?;
+    let right_index = time_s
+        .iter()
+        .rposition(|time| *time <= end_s)
+        .ok_or_else(|| HplcError::InvalidInput("end outside time grid".to_owned()))?;
+    if right_index <= left_index + 1 {
+        return Err(HplcError::InvalidInput(
+            "baseline integration window is too narrow".to_owned(),
+        ));
+    }
+    let t_left = time_s[left_index];
+    let t_right = time_s[right_index];
+    let y_left = signal[left_index];
+    let y_right = signal[right_index];
+    if !t_left.is_finite()
+        || !t_right.is_finite()
+        || !y_left.is_finite()
+        || !y_right.is_finite()
+        || t_right <= t_left
+    {
+        return Err(HplcError::InvalidInput(
+            "invalid baseline endpoints".to_owned(),
+        ));
+    }
+    let baseline =
+        |time: f64| -> f64 { y_left + (y_right - y_left) * (time - t_left) / (t_right - t_left) };
+    let mut area = 0.0;
+    for index in left_index..right_index {
+        let t0 = time_s[index];
+        let t1 = time_s[index + 1];
+        if t0 < start_s || t1 > end_s {
+            return Err(HplcError::InvalidInput(
+                "integration window must align to time-grid points for drop-line baseline"
+                    .to_owned(),
+            ));
+        }
+        let y0 = signal[index] - baseline(t0);
+        let y1 = signal[index + 1] - baseline(t1);
+        if !y0.is_finite() || !y1.is_finite() {
+            return Err(HplcError::InvalidInput(
+                "baseline-corrected signal is not finite".to_owned(),
+            ));
+        }
+        area += 0.5 * (y0 + y1) * (t1 - t0);
+    }
+    Ok(area)
+}
+
 /// Resolution from half-height widths: `1.18 (tR2 - tR1) / (w_h1 + w_h2)`.
 #[must_use]
 pub fn resolution_half_height(first: &PeakMeasurement, second: &PeakMeasurement) -> f64 {
