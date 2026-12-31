@@ -12,6 +12,9 @@ use sim_cli::{
     format_hplc_gradient_json, format_hplc_json, parse_hplc_gradient_scenario_toml,
     parse_hplc_scenario_toml, run_hplc_gradient_scenario, run_hplc_isocratic_scenario,
 };
+use sim_core::analytical::hplc::{
+    IonisableRetention, IonisationType, observed_retention_from_equilibrium,
+};
 
 const SYNTHETIC_SCENARIO: &str = r#"
 schema_version = 1
@@ -190,6 +193,51 @@ fn gradient_scenario_reports_numeric_and_closed_form_match() {
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed["accuracy"], "estimated");
     assert!(parsed["analytes"][0]["retention_time_s"].as_f64().unwrap() > 0.0);
+}
+
+#[test]
+fn ph_dependent_retention_uses_equilibrium_solution_ph_and_activity() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../data/generated/damalab-m3-aqueous-davies-25c/pack.json");
+    let pack = sim_data::load_json(&fs::read_to_string(path).unwrap()).unwrap();
+    let prepared = sim_data::prepare_equilibrium_pack(&pack).unwrap();
+    let model = IonisableRetention {
+        ionisation_type: IonisationType::Acid,
+        pka: 4.76,
+        k_neutral: 10.0,
+        k_ion: 0.5,
+        gamma_ion: 1.0,
+    };
+    let run_for = |naoh_mol: f64| {
+        let input = sim_data::build_aqueous_input_for_pack(
+            &pack,
+            298.15,
+            100_000.0,
+            1.0,
+            &[("CH3COOH".to_owned(), 0.1), ("NaOH".to_owned(), naoh_mol)],
+            &[],
+            0.0,
+            &[],
+        )
+        .unwrap();
+        let solution = sim_core::equilibrium::solve_equilibrium(
+            &prepared.model,
+            prepared.activity.as_ref(),
+            &input,
+        )
+        .unwrap();
+        let k = observed_retention_from_equilibrium(&model, &solution, "CH3COO-").unwrap();
+        (solution.ph.unwrap(), k)
+    };
+    let (ph_low, k_low) = run_for(0.05);
+    let (ph_high, k_high) = run_for(0.09);
+    assert!(ph_high > ph_low);
+    assert!(
+        k_low > k_high,
+        "acid retention should fall as pH rises: {k_low} -> {k_high}"
+    );
+    assert!(k_low <= model.k_neutral && k_high >= model.k_ion);
+    assert!(ph_low > 3.0 && ph_high < 10.0);
 }
 
 #[test]
