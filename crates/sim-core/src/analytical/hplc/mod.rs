@@ -6,6 +6,7 @@
 //! specific real column.
 
 pub mod column;
+pub mod gradient;
 pub mod imperfections;
 pub mod peak;
 pub mod processing;
@@ -17,6 +18,10 @@ use crate::analytical::chromatography::retention_time_s;
 use crate::analytical::rng::{SeededRng, derive_stream_seed};
 
 pub use column::{Column, EfficiencyModel};
+pub use gradient::{
+    GradientProgram, GradientRetentionResult, GradientSegment, dwell_time_s,
+    gradient_retention_time, linear_gradient_retention_time_closed_form,
+};
 pub use imperfections::BaselineNoise;
 pub use peak::{PeakShape, emg_signal, erfc_approx, gaussian_signal, peak_sigma_s};
 pub use processing::{PeakMeasurement, integrate_trapezoid, measure_peak, resolution_half_height};
