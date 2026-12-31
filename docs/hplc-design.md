@@ -240,43 +240,51 @@ synthetic fixture; **needs user-defined parameters** otherwise.
 
 ### 4.3 Gradient elution with dwell volume
 
-Let `t` be time from injection, `t_D = V_D / F` the dwell (delay) time, and
-`φ(t)` the programmed mobile-phase organic fraction at time `t` (for `t>=0`).
-The composition reaching the column inlet is delayed:
-`φ_col(t) = φ(0)` for `t < t_D`, `φ_col(t) = φ(t - t_D)` for `t >= t_D`.
+Let `t` be time from injection, `t0` the column hold-up time, `t_D = V_D / F`
+the dwell (delay) time, and `φ(τ)` the programmed mobile-phase organic
+fraction at program time `τ` (`τ>=0`). The composition reaching the column
+inlet is delayed: `φ_col(t) = φ(0)` for `t < t_D`,
+`φ_col(t) = φ(t - t_D)` for `t >= t_D`.
+
 The fundamental gradient migration condition for a retained band (constant
 flow, linear partition, zero initial band width) is:
 
 ```
-∫_0^{tR} dt / [t0 * k(φ_col(t))] = 1
+∫_0^{tR - t0} dt / [t0 * k(φ_col(t))] = 1
 ```
 
-For `tR > t_D` this is equivalently
+(The upper limit is `tR - t0`, the band's adjusted migration time; for
+constant `k` this reduces to `tR = t0(1+k)`. An earlier H0 draft incorrectly
+wrote `tR` as the upper limit; H2 corrects it against standard gradient
+theory.)
+
+With `u = tR - t0 > t_D`, splitting at the dwell time gives:
 
 ```
-tD / [t0 * k(φ0)] + ∫_0^(tR - tD) dτ / [t0 * k(φ(τ))] = 1
+tD / [t0 * k0] + ∫_0^(u - tD) dτ / [t0 * k(φ(τ))] = 1
 ```
 
-where `φ0 = φ(0)` is the initial composition. If `tR <= t_D`, the elution is
-isocratic at `φ0`: `tR = t0 (1 + k(φ0))` (subject to the LSS range).
+where `φ0 = φ(0)` and `k0 = k(φ0)`. If `u <= t_D`, the elution is isocratic
+at `φ0`: `tR = t0 (1 + k0)` (subject to the LSS range).
 
-For a linear gradient `φ(τ) = φ0 + B τ` over gradient time `t_G`
-(`B = Δφ / t_G`), with LSS `k(φ) = k0 * 10^(-S B τ)` and
-`a = S B ln 10`, the closed-form solution for `tR > t_D` is:
+For a single linear gradient `φ(τ) = φ0 + B τ` over gradient time `t_G`
+(`B = (φ1 - φ0) / t_G`, `φ1 > φ0`), with LSS
+`k(φ) = k0 * 10^(-S B τ)` and `a = S B ln 10`, the closed-form solution for
+elution during the ramp (`t0*k0 > t_D` and `u - t_D <= t_G`) is:
 
 ```
-tR = tD + (1/a) * ln(1 + a * (t0*k0 - tD))
+tR = t0 + tD + (1/a) * ln(1 + a * (t0*k0 - tD))
 ```
 
 provided `a > 0`, `k0 > 0`, and the argument is positive; if
-`t0*k0 <= tD`, the band is still on-column/elutes before the gradient effect
-and the isocratic branch must be used. Non-linear/multi-segment gradients
-are integrated numerically: split at segment boundaries/dwell, use adaptive
-Gauss–Legendre or Simpson integration with absolute/relative error targets
-(`atol=1e-10`, `rtol=1e-8` model defaults), bracket the root of
-`I(tR) - 1 = 0` with a monotone solver (Brent/secant with bracket), and
-report solver iterations/residual. If no root is bracketed within the
-declared run window, return `Unknown`/timeout error, never a guessed peak.
+`t0*k0 <= t_D`, the isocratic branch applies. Non-linear/multi-segment
+gradients are integrated numerically: split at dwell and program segment
+boundaries, use composite Simpson panel refinement until
+`|I_2n - I_n|/15 <= tol` (`tol = 1e-10` allocated per smooth piece; panels
+start at 8 and double to a cap of 65,536), bracket the root of
+`I(u) - 1 = 0` by doubling, and bisect to `1e-9 s` or integral residual
+`1e-10`, reporting iterations/residual. If no root is bracketed within the
+declared search window, return an explicit error, never a guessed peak.
 
 Units: `t0`, `tR`, `t_D`, `t_G` seconds or minutes consistently; `V_D` volume;
 `F` volume/time; `φ` fraction; `B` fraction/time; `a` inverse time.
