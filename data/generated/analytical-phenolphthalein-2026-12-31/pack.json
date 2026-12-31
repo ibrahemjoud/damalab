@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "pack_id": "analytical-phenolphthalein-2026-12-31",
+  "name": "Phenolphthalein indicator record (cited single-source facts)",
+  "origin": "generated",
+  "note": "Single cited scientific records curated for the analytical layer; no article PDF is redistributed. Owner instruction 2026-12-31: 'Ok, go for what do you think is more accurate, search more for the missing, after that pull them integrate them then add the new test to the virtual lab'.",
+  "sources": [
+    {
+      "id": "tamura-1996",
+      "title": "Spectrophotometric Analysis of the Relationship between Dissociation and Coloration, and of the Structural Formulas of Phenolphthalein in Aqueous Solution",
+      "version": "Analytical Sciences 12(6), 927-930 (1996)",
+      "reference": "Tamura, Z.; Abe, S.; Ito, K.; Maeda, M. Analytical Sciences 1996, 12(6), 927-930. DOI: 10.2116/analsci.12.927",
+      "licence": "Single cited scientific facts; article copyright retained by publisher; no article redistribution",
+      "accessed": "2026-12-31"
+    },
+    {
+      "id": "iupac-transition-interval",
+      "title": "IUPAC Compendium of Chemical Terminology (Gold Book), transition interval, entry T06457",
+      "version": "online version 5.0.0 (2025), DOI 10.1351/goldbook.T06457",
+      "reference": "IUPAC Gold Book, 'transition interval', T06457, https://goldbook.iupac.org/terms/view/T06457 (CC BY-SA 4.0 for individual terms)",
+      "licence": "CC BY-SA 4.0 (individual IUPAC Gold Book term)",
+      "accessed": "2026-12-31"
+    }
+  ],
+  "indicators": [
+    {
+      "id": "phenolphthalein",
+      "name": "Phenolphthalein",
+      "pka_values": [9.05, 9.5],
+      "transition_low_ph": 8.2,
+      "transition_high_ph": 10.0,
+      "lambda_max_nm": 552.8,
+      "temperature_k": 298.15,
+      "medium": "0.2 M phosphate buffers",
+      "uncertainty": "not stated in source",
+      "source": "tamura-1996",
+      "transition_source": "iupac-transition-interval",
+      "status": "sourced",
+      "accuracy": "calculated",
+      "notes": "Tamura 1996 reports H2PP/HPP-/PP2- with pK1=9.05 and pK2=9.50 (25 +/- 2 C, phosphate buffers), only PP2- red with visible maximum 552.8 nm; slow PP2- + OH- (pK3 ~ 12, rate about 30 M^-1 h^-1 at 25 C) is not included in the fast visible speciation record. Transition interval 8.2-10.0 is the IUPAC-recorded phenolphthalein visual interval and is linked separately from the Tamura pKa values. Mixing sources is explicit."
+    }
+  ]
+}

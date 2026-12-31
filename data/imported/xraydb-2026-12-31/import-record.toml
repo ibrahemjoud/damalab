@@ -1,0 +1,41 @@
+schema_version = 1
+dataset_id = "xraydb-2026-12-31"
+maintainer = "XrayDB project (xraypy/XrayDB)"
+upstream_location = "https://github.com/xraypy/XrayDB"
+upstream_version = "commit 5d6cc37680563350c745be84df5daadcc50e6b5b (2026-12-27)"
+accessed = "2026-12-31"
+licence = "CC0-1.0"
+origin = "imported"
+attribution = "XrayDB (xraypy/XrayDB); data and documentation files dedicated to the public domain under CC0 1.0. Original file header credits DABAX and Waasmaier & Kirfel; retain LICENSE and source notices."
+modifications = { kind = "none" }
+
+[[references]]
+citation = "Waasmaier, D. & Kirfel, A. (1995). New analytical scattering-factor functions for free atoms and ions. Acta Crystallographica A51, 416-431."
+url = "https://github.com/xraypy/XrayDB"
+
+[[references]]
+citation = "XrayDB: X-ray Reference Data in SQLite, xraypy/XrayDB, commit 5d6cc37680563350c745be84df5daadcc50e6b5b."
+url = "https://github.com/xraypy/XrayDB"
+
+[[files]]
+path = "waasmaeir_kirfel.dat"
+sha256 = "047208c2e0e48808cc8a01eaf1e79cd133ba448c583d922ef162000771339089"
+role = "data"
+
+[[files]]
+path = "LICENSE"
+sha256 = "ed0e88d833d0ad5bd19a393e6e3331ae4bbf0606acbd75924389cf41f0082159"
+role = "licence"
+
+[[files]]
+path = "SOURCE.md"
+sha256 = "69fafbd8f894abe479d6412a376e075ac3f43e1c4929fbd205fe8b995babeada"
+role = "reference"
+
+[check]
+completed_by = "DamaLab dataset check for owner-directed XrayDB import"
+completed_date = "2026-12-31"
+owner_approved = true
+owner_approval_date = "2026-12-31"
+owner_approval_reference = "Owner message: 'Ok, go for what do you think is more accurate, search more for the missing, after that pull them integrate them then add the new test to the virtual lab' (2026-12-31)"
+notes = "One unmodified XrayDB data source file (Waasmaier-Kirfel elastic scattering factors) selected for XRD structure-factor support; raw file and CC0 licence retained."

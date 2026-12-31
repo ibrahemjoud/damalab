@@ -5,6 +5,7 @@
 //! [`validate::validate_import_record`]. No scientific data is bundled with
 //! this crate.
 
+pub mod analytical;
 pub mod catalog;
 pub mod chnosz;
 pub mod cod;
@@ -15,6 +16,7 @@ pub mod formula;
 pub mod gas;
 pub mod iaea;
 pub mod import;
+pub mod isotopes;
 pub mod joback_data;
 pub mod jpl;
 pub mod kinetics;
@@ -29,7 +31,9 @@ pub mod reaction_network;
 pub mod schema;
 pub mod units;
 pub mod validate;
+pub mod xray;
 
+pub use analytical::{IndicatorPack, IndicatorSourceInfo, parse_indicator_pack};
 pub use catalog::{
     CatalogConversionReport, CatalogExclusion, CatalogKind, CatalogMetadata, CatalogPhase,
     CatalogReaction, CatalogSpecies, CatalogTerm, THERMO_CATALOG_SCHEMA_VERSION, ThermoCatalog,
@@ -63,6 +67,7 @@ pub use import::{
     DatasetCheck, FileRole, IMPORT_RECORD_SCHEMA_VERSION, ImportFile, ImportOrigin, ImportRecord,
     ModificationRecord, Modifications, Reference,
 };
+pub use isotopes::parse_iaea_isotope_table;
 pub use jpl::{
     AVOGADRO_MOL_INV, JPL_CATALOG_SCHEMA_VERSION, JplError, JplEvaluation, JplKineticCatalog,
     JplNumber, JplReactionEntry, JplUnits,
@@ -104,6 +109,7 @@ pub use schema::{
 };
 pub use units::{Dimension, Unit};
 pub use validate::{ValidationIssue, ValidationReport, validate_import_record, validate_pack};
+pub use xray::{WaasmaierKirfelEntry, neutral_scattering_tables, parse_xraydb_waasmaier_kirfel};
 
 /// Error returned while parsing a data pack or import record.
 #[derive(Debug, thiserror::Error)]
