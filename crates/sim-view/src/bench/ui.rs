@@ -260,6 +260,7 @@ pub struct BenchScreen {
     panel_generation: u64,
     hplc_mode: bool,
     hplc_lab: crate::hplc_lab::HplcLabState,
+    compact_drawer: u8,
 }
 
 impl std::fmt::Debug for BenchScreen {
@@ -381,6 +382,7 @@ impl BenchScreen {
             panel_generation: 0,
             hplc_mode: false,
             hplc_lab: crate::hplc_lab::HplcLabState::new(),
+            compact_drawer: 0,
         };
         match GameData::load_embedded() {
             Ok(data) => {
@@ -3868,38 +3870,93 @@ impl BenchScreen {
             return;
         }
 
-        let tools_width = if self.tools_open {
-            TOOLS_PANEL_WIDTH
-        } else {
-            COLLAPSED_TAB_WIDTH
-        };
-        egui::Panel::left("virtual_lab_tools_cabinet")
-            .resizable(false)
-            .exact_size(tools_width)
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| {
-                self.show_tools_cabinet(ui, now_s);
+        let compact = ui.available_width() < 760.0;
+        if compact {
+            // Phone/tablet layout: never reserve two fixed side cabinets on a
+            // narrow viewport. Cabinets become a single bottom drawer so the
+            // scene gets the full screen width.
+            let drawer_height = (ui.available_height() * 0.42).clamp(170.0, 380.0);
+            if self.compact_drawer != 0 {
+                egui::Panel::bottom("virtual_lab_compact_drawer")
+                    .resizable(false)
+                    .exact_size(drawer_height)
+                    .show_separator_line(false)
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| match self.compact_drawer {
+                        1 => {
+                            self.tools_open = true;
+                            self.show_tools_cabinet(ui, now_s);
+                            if !self.tools_open {
+                                self.compact_drawer = 0;
+                            }
+                        }
+                        2 => {
+                            self.chemicals_open = true;
+                            self.show_chemicals_cabinet(ui, now_s);
+                            if !self.chemicals_open {
+                                self.compact_drawer = 0;
+                            }
+                        }
+                        _ => {}
+                    });
+            }
+            ui.vertical(|ui| {
+                self.show_center_toolbar(ui, now_s);
+                ui.horizontal_wrapped(|ui| {
+                    ui.small("Phone layout:");
+                    if ui
+                        .selectable_label(self.compact_drawer == 1, "Tools")
+                        .clicked()
+                    {
+                        self.compact_drawer = if self.compact_drawer == 1 { 0 } else { 1 };
+                    }
+                    if ui
+                        .selectable_label(self.compact_drawer == 2, "Chemicals")
+                        .clicked()
+                    {
+                        self.compact_drawer = if self.compact_drawer == 2 { 0 } else { 2 };
+                    }
+                    if self.compact_drawer != 0 && ui.button("Hide drawer").clicked() {
+                        self.compact_drawer = 0;
+                    }
+                });
+                let size = ui.available_size();
+                self.show_scene(ui, size, now_s);
             });
-        let chemicals_width = if self.chemicals_open {
-            CHEMICALS_PANEL_WIDTH
         } else {
-            COLLAPSED_TAB_WIDTH
-        };
-        egui::Panel::right("virtual_lab_chemicals_cabinet")
-            .resizable(false)
-            .exact_size(chemicals_width)
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| {
-                self.show_chemicals_cabinet(ui, now_s);
-            });
+            let tools_width = if self.tools_open {
+                TOOLS_PANEL_WIDTH
+            } else {
+                COLLAPSED_TAB_WIDTH
+            };
+            egui::Panel::left("virtual_lab_tools_cabinet")
+                .resizable(false)
+                .exact_size(tools_width)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    self.show_tools_cabinet(ui, now_s);
+                });
+            let chemicals_width = if self.chemicals_open {
+                CHEMICALS_PANEL_WIDTH
+            } else {
+                COLLAPSED_TAB_WIDTH
+            };
+            egui::Panel::right("virtual_lab_chemicals_cabinet")
+                .resizable(false)
+                .exact_size(chemicals_width)
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    self.show_chemicals_cabinet(ui, now_s);
+                });
 
-        ui.vertical(|ui| {
-            self.show_center_toolbar(ui, now_s);
-            let size = ui.available_size();
-            self.show_scene(ui, size, now_s);
-        });
+            ui.vertical(|ui| {
+                self.show_center_toolbar(ui, now_s);
+                let size = ui.available_size();
+                self.show_scene(ui, size, now_s);
+            });
+        }
         self.paint_drag_ghost(ui);
 
         if self.pending.is_some()
@@ -7575,6 +7632,24 @@ mod tests {
         screen.handle_panel_click(PanelItem::Glassware(option), 0.0);
         assert_eq!(screen.vessels.len(), before + 1);
         screen.active_vessel
+    }
+
+    #[test]
+    fn compact_phone_layout_renders_with_bottom_drawer() {
+        let (mut screen, _) = bootstrap_sandbox();
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(390.0, 844.0))),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input.clone(), |ui| screen.show(ui));
+        output.textures_delta.clear();
+        screen.compact_drawer = 1;
+        let mut output = ctx.run_ui(input.clone(), |ui| screen.show(ui));
+        output.textures_delta.clear();
+        screen.compact_drawer = 2;
+        let mut output = ctx.run_ui(input, |ui| screen.show(ui));
+        output.textures_delta.clear();
     }
 
     #[test]

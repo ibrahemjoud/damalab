@@ -491,7 +491,7 @@ impl HplcLabState {
 
     fn draw_chromatogram(&self, ui: &mut Ui) {
         let (rect, _) =
-            ui.allocate_exact_size(vec2(ui.available_width().max(320.0), 260.0), Sense::hover());
+            ui.allocate_exact_size(vec2(ui.available_width().max(200.0), 240.0), Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(
             rect,
