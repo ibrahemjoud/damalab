@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accuracy;
+pub mod analytical;
 pub mod decay;
 pub mod equilibrium;
 pub mod gas_equilibrium;
