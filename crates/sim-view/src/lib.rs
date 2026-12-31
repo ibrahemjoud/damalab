@@ -10,6 +10,7 @@ pub mod browser;
 pub mod decay_lab;
 pub mod equilibrium_lab;
 pub mod experiments;
+pub mod hplc_lab;
 pub mod inspector;
 pub mod legacy_bench;
 pub mod packs;

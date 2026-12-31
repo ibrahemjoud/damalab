@@ -258,6 +258,8 @@ pub struct BenchScreen {
     chemical_filter: String,
     chemical_section: u8,
     panel_generation: u64,
+    hplc_mode: bool,
+    hplc_lab: crate::hplc_lab::HplcLabState,
 }
 
 impl std::fmt::Debug for BenchScreen {
@@ -377,6 +379,8 @@ impl BenchScreen {
             chemical_filter: String::new(),
             chemical_section: 0,
             panel_generation: 0,
+            hplc_mode: false,
+            hplc_lab: crate::hplc_lab::HplcLabState::new(),
         };
         match GameData::load_embedded() {
             Ok(data) => {
@@ -3832,6 +3836,12 @@ impl BenchScreen {
             ui.colored_label(Color32::from_rgb(230, 120, 100), error);
             return;
         }
+        if self.hplc_mode {
+            if self.hplc_lab.show(ui) {
+                self.hplc_mode = false;
+            }
+            return;
+        }
         if self.science_view {
             self.show_science_view(ui);
             return;
@@ -4507,6 +4517,13 @@ impl BenchScreen {
                 .clicked()
             {
                 self.reset_bench();
+            }
+            if ui
+                .button("HPLC bench")
+                .on_hover_text("Open the gesture-only HPLC Virtual Bench (synthetic teaching method).")
+                .clicked()
+            {
+                self.hplc_mode = true;
             }
             let mystery_locked = self.mystery_def.is_some() && !self.mystery_solved;
             if ui
